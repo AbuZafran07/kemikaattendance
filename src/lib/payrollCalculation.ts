@@ -110,10 +110,15 @@ export interface TERRate {
 }
 
 /**
- * Find applicable TER rate for a given bruto amount
+ * Find applicable TER rate for a given bruto amount.
+ * Order-independent: sorts a copy by bruto_min then bruto_max before searching,
+ * so a bruto that exactly equals the shared boundary between two tiers always
+ * resolves to the LOWER tier, regardless of the input array's original order.
+ * Does not mutate the input array.
  */
 export function findTERRate(brutoMonthly: number, terRates: TERRate[]): TERRate | null {
-  return terRates.find(
+  const sorted = [...terRates].sort((a, b) => a.bruto_min - b.bruto_min || a.bruto_max - b.bruto_max);
+  return sorted.find(
     r => brutoMonthly >= r.bruto_min && brutoMonthly <= r.bruto_max
   ) || null;
 }
@@ -514,4 +519,27 @@ export function formatRupiah(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+/**
+ * Rounds a tax amount to full rupiah per PER-11/PJ/2025 Pasal 129 ayat (3):
+ * round half-up (>=0.5 rounds up, <0.5 rounds down) — never Math.floor/truncate.
+ * Two-step: round to 2 decimals (half-up, float-safe via toFixed), then round
+ * that to a whole rupiah (half-up). Symmetric for negative values. Invalid
+ * input (NaN/null/undefined/non-number) returns 0.
+ * For display/exported tax output ONLY — never apply to stored payroll data.
+ */
+export function roundRupiahTax(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  const fixed = Math.abs(value).toFixed(2);
+  const dotIndex = fixed.indexOf(".");
+  const intPart = parseInt(fixed.slice(0, dotIndex), 10);
+  const decPart = parseInt(fixed.slice(dotIndex + 1), 10);
+  return sign * (decPart >= 50 ? intPart + 1 : intPart);
+}
+
+/** Rounds a DPP (bruto)/PPh21 pair to full rupiah for e-Bupot-style export rows. */
+export function toBupotRow(dpp: number, pph: number): { dpp: number; pph: number } {
+  return { dpp: roundRupiahTax(dpp), pph: roundRupiahTax(pph) };
 }

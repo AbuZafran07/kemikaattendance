@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { FileText, Loader2, Download } from "lucide-react";
-import { formatRupiah, PTKP_VALUES, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel } from "@/lib/payrollCalculation";
+import { formatRupiah, PTKP_VALUES, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax } from "@/lib/payrollCalculation";
 import { loadTaxConfig } from "@/lib/payrollTaxData";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -179,19 +179,27 @@ const BuktiPotong1721A1 = () => {
     doc.setFont("helvetica", "bold"); doc.setFontSize(10);
     doc.text("B. RINCIAN PENGHASILAN DAN PENGHITUNGAN PPh 21", mx, y); y += 5;
 
+    // DPP (bruto) dan PPh 21 terutang/dipotong dibulatkan ke rupiah penuh untuk bukti
+    // potong cetak (PER-11/PJ/2025 ps.129(3)): jumlahkan data mentah dulu (sudah terjadi
+    // di fetchData), baru dibulatkan sekali di sini. Tidak mengubah data tersimpan/layar.
+    const brutoR = roundRupiahTax(emp.total_bruto);
+    const terutangR = roundRupiahTax(emp.yearly_tax);
+    const dipotongR = roundRupiahTax(emp.total_pph21);
+    const selisihR = terutangR - dipotongR;
+
     autoTable(doc, {
       startY: y,
       head: [["No", "Uraian", "Jumlah (Rp)"]],
       body: [
-        ["1", "Penghasilan Bruto Setahun", formatRupiah(emp.total_bruto)],
+        ["1", "Penghasilan Bruto Setahun", formatRupiah(brutoR)],
         ["2", "Biaya Jabatan (proporsional masa kerja)", `(${formatRupiah(emp.biaya_jabatan)})`],
         ["3", "Iuran JHT + JP Karyawan", `(${formatRupiah(emp.total_bpjs_kt)})`],
         ["4", "Penghasilan Netto Setahun", formatRupiah(emp.total_netto)],
         ["5", `PTKP (${emp.ptkp_status})`, `(${formatRupiah(emp.ptkp_value)})`],
         ["6", "Penghasilan Kena Pajak (PKP)", formatRupiah(emp.pkp)],
-        ["7", "PPh 21 Terutang Setahun", formatRupiah(emp.yearly_tax)],
-        ["8", "PPh 21 Telah Dipotong", formatRupiah(emp.total_pph21)],
-        ["9", emp.yearly_tax - emp.total_pph21 < 0 ? "Pengembalian kelebihan PPh 21" : "Selisih (Kurang/Lebih Bayar)", formatRupiah(emp.yearly_tax - emp.total_pph21)],
+        ["7", "PPh 21 Terutang Setahun", formatRupiah(terutangR)],
+        ["8", "PPh 21 Telah Dipotong", formatRupiah(dipotongR)],
+        ["9", selisihR < 0 ? "Pengembalian kelebihan PPh 21" : "Selisih (Kurang/Lebih Bayar)", formatRupiah(selisihR)],
       ],
       margin: { left: mx, right: mx },
       styles: { fontSize: 9, cellPadding: 3 },

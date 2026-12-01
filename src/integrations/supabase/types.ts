@@ -269,10 +269,14 @@ export type Database = {
       }
       attendance: {
         Row: {
+          check_in_gps_accuracy: number | null
+          check_in_gps_timestamp: string | null
           check_in_latitude: number
           check_in_longitude: number
           check_in_photo_url: string | null
           check_in_time: string
+          check_out_gps_accuracy: number | null
+          check_out_gps_timestamp: string | null
           check_out_latitude: number | null
           check_out_longitude: number | null
           check_out_photo_url: string | null
@@ -288,10 +292,14 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          check_in_gps_accuracy?: number | null
+          check_in_gps_timestamp?: string | null
           check_in_latitude: number
           check_in_longitude: number
           check_in_photo_url?: string | null
           check_in_time: string
+          check_out_gps_accuracy?: number | null
+          check_out_gps_timestamp?: string | null
           check_out_latitude?: number | null
           check_out_longitude?: number | null
           check_out_photo_url?: string | null
@@ -307,10 +315,14 @@ export type Database = {
           user_id: string
         }
         Update: {
+          check_in_gps_accuracy?: number | null
+          check_in_gps_timestamp?: string | null
           check_in_latitude?: number
           check_in_longitude?: number
           check_in_photo_url?: string | null
           check_in_time?: string
+          check_out_gps_accuracy?: number | null
+          check_out_gps_timestamp?: string | null
           check_out_latitude?: number | null
           check_out_longitude?: number | null
           check_out_photo_url?: string | null
@@ -422,6 +434,51 @@ export type Database = {
           related_id?: string | null
           target_role?: string | null
           title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      attendance_security_log: {
+        Row: {
+          attendance_id: string
+          created_at: string
+          event: string
+          flags: string[]
+          gps_accuracy: number | null
+          gps_timestamp: string | null
+          id: string
+          ip_address: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          user_id: string
+        }
+        Insert: {
+          attendance_id: string
+          created_at?: string
+          event: string
+          flags?: string[]
+          gps_accuracy?: number | null
+          gps_timestamp?: string | null
+          id?: string
+          ip_address?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          user_id: string
+        }
+        Update: {
+          attendance_id?: string
+          created_at?: string
+          event?: string
+          flags?: string[]
+          gps_accuracy?: number | null
+          gps_timestamp?: string | null
+          id?: string
+          ip_address?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           user_id?: string
         }
         Relationships: []

@@ -4,7 +4,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MapPin, Clock, CheckCircle2, XCircle, RefreshCw, Camera, Calendar, Eye, Pencil, Trash2, Search, RotateCcw, UserPlus } from "lucide-react";
+import { MapPin, Clock, CheckCircle2, XCircle, RefreshCw, Camera, Calendar, Eye, Pencil, Trash2, Search, RotateCcw, UserPlus, ShieldAlert } from "lucide-react";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import ManualAttendanceDialog from "@/components/ManualAttendanceDialog";
 import LateReasonApproval from "@/pages/LateReasonApproval";
@@ -530,6 +530,12 @@ const Attendance = () => {
                 <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/attendance/audit-log")}>
                   <Calendar className="h-4 w-4 mr-1" />
                   Audit Log
+                </Button>
+              )}
+              {isAdmin && (
+                <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/attendance/security-review")}>
+                  <ShieldAlert className="h-4 w-4 mr-1" />
+                  Absensi Perlu Ditinjau
                 </Button>
               )}
               {isAdmin && (

@@ -36,6 +36,16 @@ import MyDelegatedTasks from "@/components/MyDelegatedTasks";
 
 // Office coordinates and work hours will be fetched from system settings
 
+// Translates server-side rejections into Indonesian toasts. Never surfaces internal
+// flag/rule details to employees — only this one generic, friendly message.
+const describeAttendanceError = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (message.includes("LOKASI_DI_LUAR_AREA_KANTOR")) {
+    return "Lokasi absensi di luar area kantor. Pastikan GPS aktif dan Anda berada di lokasi kantor.";
+  }
+  return message;
+};
+
 interface WorkHoursConfig {
   check_in_start: string;
   check_in_end: string;
@@ -287,6 +297,8 @@ const EmployeeView = () => {
   const getCurrentLocation = (): Promise<{
     latitude: number;
     longitude: number;
+    accuracy: number | null;
+    timestamp: string | null;
   }> => {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -298,6 +310,8 @@ const EmployeeView = () => {
           resolve({
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
+            accuracy: typeof position.coords.accuracy === "number" ? position.coords.accuracy : null,
+            timestamp: position.timestamp ? new Date(position.timestamp).toISOString() : null,
           });
         },
         (error) => {
@@ -404,6 +418,8 @@ const EmployeeView = () => {
         user_id: profile.id,
         check_in_latitude: location.latitude,
         check_in_longitude: location.longitude,
+        check_in_gps_accuracy: location.accuracy,
+        check_in_gps_timestamp: location.timestamp,
         check_in_photo_url: photoPath,
         gps_validated: !isHybridWorker,
         face_recognition_validated: false,
@@ -508,6 +524,8 @@ const EmployeeView = () => {
         check_out_time: new Date().toISOString(),
         check_out_latitude: location.latitude,
         check_out_longitude: location.longitude,
+        check_out_gps_accuracy: location.accuracy,
+        check_out_gps_timestamp: location.timestamp,
         check_out_photo_url: photoPath,
         notes: checkoutLocationNote,
       }, todayAttendance.id);
@@ -559,7 +577,7 @@ const EmployeeView = () => {
     } catch (error: any) {
       toast({
         title: "Check-In Gagal",
-        description: error.message,
+        description: describeAttendanceError(error),
         variant: "destructive",
       });
       return null;
@@ -588,7 +606,7 @@ const EmployeeView = () => {
     } catch (error: any) {
       toast({
         title: "Check-Out Gagal",
-        description: error.message,
+        description: describeAttendanceError(error),
         variant: "destructive",
       });
     }

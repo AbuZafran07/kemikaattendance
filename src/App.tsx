@@ -47,6 +47,7 @@ import SpecialLeaveTypesSettings from "./pages/SpecialLeaveTypesSettings";
 import AttendanceAllowanceReport from "./pages/AttendanceAllowanceReport";
 import BusinessTravelAllowanceSettings from "./pages/BusinessTravelAllowanceSettings";
 import AttendanceAuditLog from "./pages/AttendanceAuditLog";
+import AttendanceSecurityReview from "./pages/AttendanceSecurityReview";
 import LupaAbsenAuditLog from "./pages/LupaAbsenAuditLog";
 import ApprovalAuditLog from "./pages/ApprovalAuditLog";
 import EmployeeCoaching from "./pages/EmployeeCoaching";
@@ -110,6 +111,7 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/dashboard/settings/special-leave-types" element={<ProtectedRoute requireAdmin><SpecialLeaveTypesSettings /></ProtectedRoute>} />
             <Route path="/dashboard/reports/attendance-allowance" element={<ProtectedRoute requireAdmin><AttendanceAllowanceReport /></ProtectedRoute>} />
             <Route path="/dashboard/attendance/audit-log" element={<ProtectedRoute requireAdmin><AttendanceAuditLog /></ProtectedRoute>} />
+            <Route path="/dashboard/attendance/security-review" element={<ProtectedRoute requireAdmin><AttendanceSecurityReview /></ProtectedRoute>} />
             <Route path="/dashboard/attendance/lupa-absen-log" element={<ProtectedRoute requireAdmin><LupaAbsenAuditLog /></ProtectedRoute>} />
             {/* Alasan Telat & Disiplin Absensi sekarang jadi tab di halaman Absensi; rute lama diarahkan ke tab yang sesuai supaya bookmark lama tidak rusak. */}
             <Route path="/dashboard/attendance/late-reasons" element={<Navigate to="/dashboard/attendance?tab=late-reasons" replace />} />

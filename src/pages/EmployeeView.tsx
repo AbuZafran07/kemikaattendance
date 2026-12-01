@@ -418,8 +418,6 @@ const EmployeeView = () => {
         user_id: profile.id,
         check_in_latitude: location.latitude,
         check_in_longitude: location.longitude,
-        check_in_gps_accuracy: location.accuracy,
-        check_in_gps_timestamp: location.timestamp,
         check_in_photo_url: photoPath,
         gps_validated: !isHybridWorker,
         face_recognition_validated: false,
@@ -524,8 +522,6 @@ const EmployeeView = () => {
         check_out_time: new Date().toISOString(),
         check_out_latitude: location.latitude,
         check_out_longitude: location.longitude,
-        check_out_gps_accuracy: location.accuracy,
-        check_out_gps_timestamp: location.timestamp,
         check_out_photo_url: photoPath,
         notes: checkoutLocationNote,
       }, todayAttendance.id);

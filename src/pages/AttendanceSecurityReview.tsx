@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import { id } from "date-fns/locale";
 import { ArrowLeft, ShieldAlert, Search, MapPin, Image as ImageIcon, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface SecurityLogRow {
   id: string;
@@ -49,6 +50,8 @@ const ALL_FLAGS = [
 const AttendanceSecurityReview = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { userRole } = useAuth();
+  const isAdmin = userRole === "admin";
   const [logs, setLogs] = useState<SecurityLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -63,7 +66,10 @@ const AttendanceSecurityReview = () => {
   const [saving, setSaving] = useState(false);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string | null>>({});
 
-  useEffect(() => { fetchLogs(); }, []);
+  useEffect(() => {
+    if (isAdmin) fetchLogs();
+    else setLoading(false);
+  }, [isAdmin]);
 
   const fetchLogs = async () => {
     setLoading(true);
@@ -193,6 +199,13 @@ const AttendanceSecurityReview = () => {
           </div>
         </div>
 
+        {!isAdmin ? (
+          <Card>
+            <CardContent className="py-8 text-center text-muted-foreground">
+              Halaman ini khusus untuk admin. Hubungi admin jika Anda perlu meninjau absensi bertanda.
+            </CardContent>
+          </Card>
+        ) : (
         <Card>
           <CardHeader>
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -306,6 +319,7 @@ const AttendanceSecurityReview = () => {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
 
       <Dialog open={!!reviewTarget} onOpenChange={(open) => !open && setReviewTarget(null)}>

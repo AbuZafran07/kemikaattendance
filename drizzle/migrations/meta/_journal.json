@@ -134,6 +134,13 @@
       "when": 1796109600000,
       "tag": "0018_mandatory_late_reason_before_save",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796356800000,
+      "tag": "0019_annual_leave_balance_per_year",
+      "breakpoints": true
     }
   ]
 }

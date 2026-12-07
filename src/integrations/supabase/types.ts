@@ -274,12 +274,14 @@ export type Database = {
           check_in_latitude: number
           check_in_longitude: number
           check_in_photo_url: string | null
+          check_in_reason: string | null
           check_in_time: string
           check_out_gps_accuracy: number | null
           check_out_gps_timestamp: string | null
           check_out_latitude: number | null
           check_out_longitude: number | null
           check_out_photo_url: string | null
+          check_out_reason: string | null
           check_out_time: string | null
           created_at: string
           duration_minutes: number | null
@@ -297,12 +299,14 @@ export type Database = {
           check_in_latitude: number
           check_in_longitude: number
           check_in_photo_url?: string | null
+          check_in_reason?: string | null
           check_in_time: string
           check_out_gps_accuracy?: number | null
           check_out_gps_timestamp?: string | null
           check_out_latitude?: number | null
           check_out_longitude?: number | null
           check_out_photo_url?: string | null
+          check_out_reason?: string | null
           check_out_time?: string | null
           created_at?: string
           duration_minutes?: number | null
@@ -320,12 +324,14 @@ export type Database = {
           check_in_latitude?: number
           check_in_longitude?: number
           check_in_photo_url?: string | null
+          check_in_reason?: string | null
           check_in_time?: string
           check_out_gps_accuracy?: number | null
           check_out_gps_timestamp?: string | null
           check_out_latitude?: number | null
           check_out_longitude?: number | null
           check_out_photo_url?: string | null
+          check_out_reason?: string | null
           check_out_time?: string | null
           created_at?: string
           duration_minutes?: number | null
@@ -1516,6 +1522,72 @@ export type Database = {
           },
         ]
       }
+      leave_balances: {
+        Row: {
+          adjustment: number
+          created_at: string
+          expired: boolean
+          expired_remaining: number | null
+          id: string
+          quota: number
+          updated_at: string
+          used: number
+          user_id: string
+          year: number
+        }
+        Insert: {
+          adjustment?: number
+          created_at?: string
+          expired?: boolean
+          expired_remaining?: number | null
+          id?: string
+          quota?: number
+          updated_at?: string
+          used?: number
+          user_id: string
+          year: number
+        }
+        Update: {
+          adjustment?: number
+          created_at?: string
+          expired?: boolean
+          expired_remaining?: number | null
+          id?: string
+          quota?: number
+          updated_at?: string
+          used?: number
+          user_id?: string
+          year?: number
+        }
+        Relationships: []
+      }
+      leave_request_allocations: {
+        Row: {
+          created_at: string
+          days: number
+          id: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          days: number
+          id?: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          days?: number
+          id?: string
+          leave_request_id?: string
+          user_id?: string
+          year?: number
+        }
+        Relationships: []
+      }
       leave_requests: {
         Row: {
           approval_notes: string | null
@@ -2292,6 +2364,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      adjust_leave_balance: {
+        Args: { p_delta: number; p_reason: string; p_user_id: string; p_year: number }
+        Returns: undefined
+      }
       approve_business_travel_request: {
         Args: { document_url_param?: string; request_id: string }
         Returns: undefined
@@ -2332,6 +2408,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      close_leave_year: { Args: { p_year: number }; Returns: undefined }
       create_attendance_violation: {
         Args: {
           p_attendance_id: string
@@ -2426,6 +2503,11 @@ export type Database = {
         Args: { p_reason_id: string }
         Returns: undefined
       }
+      preview_attendance_status: { Args: { p_action: string }; Returns: Json }
+      preview_leave_allocation: {
+        Args: { p_end: string; p_start: string }
+        Returns: Json
+      }
       reconcile_attendance_discipline: {
         Args: { p_attendance_id: string; p_month: string; p_user_id: string }
         Returns: undefined
@@ -2459,6 +2541,10 @@ export type Database = {
       set_unlock_letter_document: {
         Args: { p_document_url: string; p_letter_id: string }
         Returns: undefined
+      }
+      split_leave_days_by_year: {
+        Args: { p_end: string; p_start: string }
+        Returns: { days: number; year: number }[]
       }
       submit_late_reason: {
         Args: {

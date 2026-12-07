@@ -26,7 +26,6 @@ import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
 import { useNavigate } from "react-router-dom";
 import { uploadAttendancePhoto } from "@/lib/attendancePhotoUpload";
 import LateReasonDialog from "@/components/LateReasonDialog";
-import { useLateReasonWindow } from "@/hooks/use-late-reason-window";
 import CompanyCalendar from "@/components/dashboard/CompanyCalendar";
 import AccountLockedCard from "@/components/AccountLockedCard";
 import { format } from "date-fns";
@@ -43,8 +42,21 @@ const describeAttendanceError = (error: unknown): string => {
   if (message.includes("LOKASI_DI_LUAR_AREA_KANTOR")) {
     return "Lokasi absensi di luar area kantor. Pastikan GPS aktif dan Anda berada di lokasi kantor.";
   }
+  if (message.includes("ALASAN_WAJIB_TERLAMBAT") || message.includes("ALASAN_WAJIB_PULANG_CEPAT")) {
+    return "Alasan wajib diisi minimal 20 karakter.";
+  }
   return message;
 };
+
+const MIN_LATE_REASON_LENGTH = 20;
+
+interface AttendanceStatusPreview {
+  status: "hadir" | "terlambat" | "pulang_cepat";
+  late_minutes: number;
+  requires_reason: boolean;
+  min_reason_length: number;
+  server_now: string;
+}
 
 interface WorkHoursConfig {
   check_in_start: string;
@@ -60,7 +72,6 @@ interface StatsData {
   attendanceCount: number;
 }
 const EmployeeView = () => {
-  const { deadlineHours } = useLateReasonWindow();
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [checkInTime, setCheckInTime] = useState<string | null>(null);
   const [todayAttendance, setTodayAttendance] = useState<any>(null);
@@ -98,7 +109,7 @@ const EmployeeView = () => {
     type: "terlambat" | "pulang_cepat";
     durationText: string;
   }>({ open: false, type: "terlambat", durationText: "" });
-  const pendingAttendanceRef = useRef<any>(null);
+  const lateReasonResolverRef = useRef<((reason: string | null) => void) | null>(null);
   const { signOut, profile, user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -325,6 +336,29 @@ const EmployeeView = () => {
       );
     });
   };
+
+  // Opens the mandatory-reason dialog and waits for the employee to either submit a
+  // valid reason (resolves with the trimmed text) or cancel (resolves with null).
+  // Nothing is saved while this promise is pending.
+  const requestMandatoryReason = (type: "terlambat" | "pulang_cepat", durationText: string): Promise<string | null> => {
+    return new Promise((resolve) => {
+      lateReasonResolverRef.current = resolve;
+      setLateReasonDialog({ open: true, type, durationText });
+    });
+  };
+
+  const handleLateReasonConfirm = (reason: string) => {
+    setLateReasonDialog((prev) => ({ ...prev, open: false }));
+    lateReasonResolverRef.current?.(reason);
+    lateReasonResolverRef.current = null;
+  };
+
+  const handleLateReasonCancel = () => {
+    setLateReasonDialog((prev) => ({ ...prev, open: false }));
+    lateReasonResolverRef.current?.(null);
+    lateReasonResolverRef.current = null;
+  };
+
   const handleCheckIn = async (photoUrl: string) => {
     if (profile?.account_status === "locked") {
       toast({
@@ -407,37 +441,78 @@ const EmployeeView = () => {
         }
       }
 
-      // Step 4: Upload photo to storage
-      const photoPath = await uploadAttendancePhoto(blob, profile.id, 'checkin');
-
       const locationNote = isHybridWorker
         ? `Check-in Hybrid di ${nearestOffice?.name || 'lokasi'} (${Math.round(nearestOffice?.distance || 0)}m)`
         : `Check-in di ${nearestOffice?.name} (${Math.round(nearestOffice?.distance || 0)}m)`;
-      // The database supplies the timestamp, lateness and status, never the phone clock.
-      const inserted = await completeCheckIn({
-        user_id: profile.id,
-        check_in_latitude: location.latitude,
-        check_in_longitude: location.longitude,
-        check_in_gps_accuracy: location.accuracy,
-        check_in_gps_timestamp: location.timestamp,
-        check_in_photo_url: photoPath,
-        gps_validated: !isHybridWorker,
-        face_recognition_validated: false,
-        status: "hadir",
-        notes: locationNote,
-      }, nearestOffice, isHybridWorker);
-      if (inserted?.status === "terlambat") {
-        pendingAttendanceRef.current = { type: "checkin", inserted };
-        setLateReasonDialog({
-          open: true,
-          type: "terlambat",
-          durationText: `Terlambat ${inserted.late_minutes || 0} menit`,
-        });
+
+      // Step 4: Ask the server whether this check-in will be late BEFORE saving anything.
+      // If it will, the reason dialog must be answered (or cancelled) before any photo
+      // upload or INSERT happens.
+      let photoPath: string | null = null;
+      const maxAttempts = 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const { data: preview, error: previewError } = (await supabase.rpc("preview_attendance_status", {
+          p_action: "checkin",
+        })) as { data: AttendanceStatusPreview | null; error: any };
+        if (previewError) {
+          toast({
+            title: "Gagal Memeriksa Status Absen",
+            description: "Silakan coba lagi.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        let reason: string | null = null;
+        if (preview?.requires_reason) {
+          reason = await requestMandatoryReason("terlambat", `Perkiraan terlambat ${preview.late_minutes || 0} menit`);
+          if (reason === null) {
+            toast({
+              title: "Absen Dibatalkan",
+              description: "Absen dibatalkan dan belum tercatat. Silakan absen ulang dan isi alasan.",
+            });
+            return;
+          }
+        }
+
+        // Step 5: Upload photo only once the reason step (if any) is settled.
+        if (photoPath === null) {
+          photoPath = await uploadAttendancePhoto(blob, profile.id, 'checkin');
+        }
+
+        // The database supplies the timestamp, lateness and status, never the phone clock.
+        try {
+          await completeCheckIn({
+            user_id: profile.id,
+            check_in_latitude: location.latitude,
+            check_in_longitude: location.longitude,
+            check_in_gps_accuracy: location.accuracy,
+            check_in_gps_timestamp: location.timestamp,
+            check_in_photo_url: photoPath,
+            check_in_reason: reason,
+            gps_validated: !isHybridWorker,
+            face_recognition_validated: false,
+            status: "hadir",
+            notes: locationNote,
+          }, nearestOffice, isHybridWorker);
+          return;
+        } catch (saveError: any) {
+          const saveMessage = saveError?.message || "";
+          if (saveMessage.includes("ALASAN_WAJIB_TERLAMBAT") && attempt < maxAttempts) {
+            continue; // server timing shifted between preview and save; ask again
+          }
+          toast({
+            title: "Check-In Gagal",
+            description: describeAttendanceError(saveError),
+            variant: "destructive",
+          });
+          return;
+        }
       }
     } catch (error: any) {
       toast({
         title: "Check-In Gagal",
-        description: error.message,
+        description: describeAttendanceError(error),
         variant: "destructive",
       });
     } finally {
@@ -513,156 +588,129 @@ const EmployeeView = () => {
         }
       }
 
-      // Step 3: Upload photo to storage
-      const photoPath = await uploadAttendancePhoto(blob, profile.id, 'checkout');
-
       const checkoutLocationNote = isHybridWorker
         ? `${todayAttendance.notes || ''}, Check-out Hybrid di ${nearestOffice?.name || 'lokasi'} (${Math.round(nearestOffice?.distance || 0)}m)`
         : `${todayAttendance.notes || ''}, Check-out di ${nearestOffice?.name || 'lokasi'} (${Math.round(nearestOffice?.distance || 0)}m)`;
-      const updated = await completeCheckOut({
-        // A non-null value requests checkout; the database replaces it with server time.
-        check_out_time: new Date().toISOString(),
-        check_out_latitude: location.latitude,
-        check_out_longitude: location.longitude,
-        check_out_gps_accuracy: location.accuracy,
-        check_out_gps_timestamp: location.timestamp,
-        check_out_photo_url: photoPath,
-        notes: checkoutLocationNote,
-      }, todayAttendance.id);
-      if (updated?.status === "pulang_cepat") {
-        pendingAttendanceRef.current = {
-          type: "checkout",
-          updateData: { notes: checkoutLocationNote },
-          attendanceId: updated.id,
-        };
-        setLateReasonDialog({ open: true, type: "pulang_cepat", durationText: "Pulang lebih awal dari jadwal" });
+
+      // Step 3: Ask the server whether this check-out will be early BEFORE saving
+      // anything. If it will, the reason dialog must be answered (or cancelled) before
+      // any photo upload or UPDATE happens.
+      let photoPath: string | null = null;
+      const maxAttempts = 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const { data: preview, error: previewError } = (await supabase.rpc("preview_attendance_status", {
+          p_action: "checkout",
+        })) as { data: AttendanceStatusPreview | null; error: any };
+        if (previewError) {
+          toast({
+            title: "Gagal Memeriksa Status Absen",
+            description: "Silakan coba lagi.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        let reason: string | null = null;
+        if (preview?.requires_reason) {
+          reason = await requestMandatoryReason("pulang_cepat", "Pulang lebih awal dari jadwal");
+          if (reason === null) {
+            toast({
+              title: "Absen Dibatalkan",
+              description: "Absen dibatalkan dan belum tercatat. Silakan absen ulang dan isi alasan.",
+            });
+            return;
+          }
+        }
+
+        // Step 4: Upload photo only once the reason step (if any) is settled.
+        if (photoPath === null) {
+          photoPath = await uploadAttendancePhoto(blob, profile.id, 'checkout');
+        }
+
+        try {
+          await completeCheckOut({
+            // A non-null value requests checkout; the database replaces it with server time.
+            check_out_time: new Date().toISOString(),
+            check_out_latitude: location.latitude,
+            check_out_longitude: location.longitude,
+            check_out_gps_accuracy: location.accuracy,
+            check_out_gps_timestamp: location.timestamp,
+            check_out_photo_url: photoPath,
+            check_out_reason: reason,
+            notes: reason ? `${checkoutLocationNote} | Alasan: ${reason}` : checkoutLocationNote,
+          }, todayAttendance.id);
+          return;
+        } catch (saveError: any) {
+          const saveMessage = saveError?.message || "";
+          if (saveMessage.includes("ALASAN_WAJIB_PULANG_CEPAT") && attempt < maxAttempts) {
+            continue; // server timing shifted between preview and save; ask again
+          }
+          toast({
+            title: "Check-Out Gagal",
+            description: describeAttendanceError(saveError),
+            variant: "destructive",
+          });
+          return;
+        }
       }
     } catch (error: any) {
       toast({
         title: "Check-Out Gagal",
-        description: error.message,
+        description: describeAttendanceError(error),
         variant: "destructive",
       });
     } finally {
       setIsProcessing(false);
     }
   };
+  // Errors propagate to the caller (handleCheckIn/handleCheckOut), which decides
+  // whether to retry (server-side reason rejection) or show a final toast.
   const completeCheckIn = async (insertData: any, nearestOffice: any, isHybridWorker: boolean) => {
-    try {
-      const { data, error } = await supabase
-        .from("attendance")
-        .insert([insertData])
-        .select()
-        .single();
+    const { data, error } = await supabase
+      .from("attendance")
+      .insert([insertData])
+      .select()
+      .single();
 
-      if (error) throw error;
+    if (error) throw error;
 
-      setIsCheckedIn(true);
-      setTodayAttendance(data);
-      setCheckInTime(
-        new Date(data.check_in_time).toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Asia/Jakarta",
-        }),
-      );
-      toast({
-        title: "Check-In Berhasil",
-        description: isHybridWorker
-          ? `Check-in Hybrid berhasil! Lokasi: ${nearestOffice?.name || 'Lokasi saat ini'}`
-          : `Terima kasih! Check-in di ${nearestOffice?.name} (${Math.round(nearestOffice?.distance || 0)}m)`,
-      });
-      fetchRecentAttendance();
-      return data;
-    } catch (error: any) {
-      toast({
-        title: "Check-In Gagal",
-        description: describeAttendanceError(error),
-        variant: "destructive",
-      });
-      return null;
-    }
+    setIsCheckedIn(true);
+    setTodayAttendance(data);
+    setCheckInTime(
+      new Date(data.check_in_time).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+      }),
+    );
+    toast({
+      title: "Check-In Berhasil",
+      description: isHybridWorker
+        ? `Check-in Hybrid berhasil! Lokasi: ${nearestOffice?.name || 'Lokasi saat ini'}`
+        : `Terima kasih! Check-in di ${nearestOffice?.name} (${Math.round(nearestOffice?.distance || 0)}m)`,
+    });
+    fetchRecentAttendance();
+    return data;
   };
 
   const completeCheckOut = async (updateData: any, attendanceId: string) => {
-    try {
-      const { data: updatedData, error } = await supabase
-        .from("attendance")
-        .update(updateData)
-        .eq("id", attendanceId)
-        .select()
-        .single();
-      
-      if (error) throw error;
+    const { data: updatedData, error } = await supabase
+      .from("attendance")
+      .update(updateData)
+      .eq("id", attendanceId)
+      .select()
+      .single();
 
-      setTodayAttendance(updatedData);
-      toast({
-        title: "Check-Out Berhasil",
-        description:
-          updatedData.status === "pulang_cepat" ? "Anda pulang lebih awal dari jadwal" : "Sampai jumpa besok!",
-      });
-      fetchRecentAttendance();
-      return updatedData;
-    } catch (error: any) {
-      toast({
-        title: "Check-Out Gagal",
-        description: describeAttendanceError(error),
-        variant: "destructive",
-      });
-    }
-  };
+    if (error) throw error;
 
-  const handleLateReasonConfirm = async (reason: string) => {
-    const pending = pendingAttendanceRef.current;
-    if (!pending) return;
-
-    setLateReasonDialog({ ...lateReasonDialog, open: false });
-    setIsProcessing(true);
-
-    if (pending.type === "checkin") {
-      // Alasan keterlambatan disimpan sebagai row late_reasons berstatus "pending"
-      // untuk direview HR, bukan lagi ditempel sebagai teks ke attendance.notes.
-      const inserted = pending.inserted;
-      if (inserted?.id) {
-
-        const { error: lateReasonError } = await supabase.rpc("submit_late_reason", {
-          p_attendance_id: inserted.id,
-          p_reason: reason,
-        });
-        if (lateReasonError) {
-          logger.error("Failed to submit late reason:", lateReasonError);
-          toast({
-            title: "Peringatan",
-            description: lateReasonError.message || "Absensi tersimpan, tetapi alasan keterlambatan gagal disimpan. Hubungi HR.",
-            variant: "destructive",
-          });
-        } else {
-
-        }
-      }
-    } else {
-      const updateData = {
-        ...pending.updateData,
-        notes: `${pending.updateData.notes} | Alasan: ${reason}`,
-      };
-      await completeCheckOut(updateData, pending.attendanceId);
-    }
-
-    pendingAttendanceRef.current = null;
-    setIsProcessing(false);
-  };
-
-  const handleLateReasonCancel = () => {
-    const isCheckIn = pendingAttendanceRef.current?.type === "checkin";
-    setLateReasonDialog({ ...lateReasonDialog, open: false });
-    pendingAttendanceRef.current = null;
+    setTodayAttendance(updatedData);
     toast({
-      title: "Absensi Tersimpan",
-      description: isCheckIn
-        ? `Alasan wajib dikirim dari riwayat maksimal ${deadlineHours ? `${deadlineHours} jam setelah check-in` : "sesuai batas waktu pengaturan"}. Setelah batas waktu lewat, hubungi HR; tanpa alasan dihitung sebagai pelanggaran.`
-        : "Check-out tersimpan tanpa keterangan pulang cepat.",
-      variant: "destructive",
+      title: "Check-Out Berhasil",
+      description:
+        updatedData.status === "pulang_cepat" ? "Anda pulang lebih awal dari jadwal" : "Sampai jumpa besok!",
     });
+    fetchRecentAttendance();
+    return updatedData;
   };
 
   const formatStatus = (status: string) => {
@@ -986,7 +1034,7 @@ const EmployeeView = () => {
         open={lateReasonDialog.open}
         type={lateReasonDialog.type}
         durationText={lateReasonDialog.durationText}
-        deadlineHours={deadlineHours}
+        minLength={MIN_LATE_REASON_LENGTH}
         onConfirm={handleLateReasonConfirm}
         onCancel={handleLateReasonCancel}
       />

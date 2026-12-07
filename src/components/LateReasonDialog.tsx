@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,26 +19,59 @@ interface LateReasonDialogProps {
   onCancel: () => void;
   isSubmitting?: boolean;
   deadlineHours?: number;
+  /** When set (>0), the reason is mandatory before the dialog can be confirmed,
+   * and the Batal/X/outside-click/Esc paths all cancel instead of being inert. */
+  minLength?: number;
 }
 
-const LateReasonDialog = ({ open, type, durationText, onConfirm, onCancel, isSubmitting = false, deadlineHours }: LateReasonDialogProps) => {
+const LateReasonDialog = ({
+  open,
+  type,
+  durationText,
+  onConfirm,
+  onCancel,
+  isSubmitting = false,
+  deadlineHours,
+  minLength = 0,
+}: LateReasonDialogProps) => {
   const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    if (open) setReason("");
+  }, [open]);
 
   const isLate = type === "terlambat";
   const title = isLate ? "Keterangan Terlambat" : "Keterangan Pulang Cepat";
+  const trimmedLength = reason.trim().length;
+  const meetsMinLength = minLength > 0 ? trimmedLength >= minLength : reason.trim().length > 0;
   const description = isLate
-    ? `Anda terdeteksi terlambat check-in. Alasan wajib dikirim maksimal ${deadlineHours ?? "sesuai pengaturan batas waktu"}${deadlineHours ? " jam setelah check-in" : ""}. Setelah batas waktu lewat, hubungi HR.`
-    : "Anda terdeteksi pulang lebih awal. Silakan isi alasan pulang cepat Anda.";
+    ? minLength > 0
+      ? `Anda akan tercatat terlambat check-in. Alasan wajib diisi (minimal ${minLength} karakter) sebelum absen ini tersimpan.`
+      : `Anda terdeteksi terlambat check-in. Alasan wajib dikirim maksimal ${deadlineHours ?? "sesuai pengaturan batas waktu"}${deadlineHours ? " jam setelah check-in" : ""}. Setelah batas waktu lewat, hubungi HR.`
+    : minLength > 0
+      ? `Anda akan tercatat pulang lebih awal. Alasan wajib diisi (minimal ${minLength} karakter) sebelum check-out ini tersimpan.`
+      : "Anda terdeteksi pulang lebih awal. Silakan isi alasan pulang cepat Anda.";
+
+  const handleCancel = () => {
+    if (isSubmitting) return;
+    setReason("");
+    onCancel();
+  };
 
   const handleConfirm = () => {
-    if (reason.trim() && !isSubmitting) {
+    if (meetsMinLength && !isSubmitting) {
       onConfirm(reason.trim());
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) handleCancel();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-destructive" />
@@ -61,13 +94,15 @@ const LateReasonDialog = ({ open, type, durationText, onConfirm, onCancel, isSub
             maxLength={500}
             disabled={isSubmitting}
           />
-          <p className="text-xs text-muted-foreground text-right">{reason.length}/500</p>
+          <p className="text-xs text-muted-foreground text-right">
+            {minLength > 0 ? `${trimmedLength}/${minLength} (maks 500)` : `${reason.length}/500`}
+          </p>
         </div>
         <DialogFooter className="gap-2">
-          <Button variant="outline" disabled={isSubmitting} onClick={() => { setReason(""); onCancel(); }}>
+          <Button variant="outline" disabled={isSubmitting} onClick={handleCancel}>
             Batal
           </Button>
-          <Button onClick={handleConfirm} disabled={!reason.trim() || isSubmitting}>
+          <Button onClick={handleConfirm} disabled={!meetsMinLength || isSubmitting}>
             {isSubmitting ? "Mengirim..." : "Kirim & Lanjutkan"}
           </Button>
         </DialogFooter>

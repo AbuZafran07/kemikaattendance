@@ -18,6 +18,8 @@ interface ApprovalReasonDialogProps {
   action: "approve" | "reject";
   onConfirm: (reason: string) => Promise<void>;
   title?: string;
+  /** Optional extra content rendered above the reason field (e.g. a balance breakdown). */
+  children?: React.ReactNode;
 }
 
 const ApprovalReasonDialog = ({
@@ -26,6 +28,7 @@ const ApprovalReasonDialog = ({
   action,
   onConfirm,
   title = "Permintaan",
+  children,
 }: ApprovalReasonDialogProps) => {
   const [reason, setReason] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -71,6 +74,7 @@ const ApprovalReasonDialog = ({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
+          {children}
           <div className="space-y-2">
             <Label htmlFor="reason">
               {isApprove ? "Keterangan Persetujuan" : "Alasan Penolakan"} *

@@ -41,6 +41,15 @@ interface SpecialLeaveType {
   requires_document: boolean;
 }
 
+const describeLeaveSubmitError = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? "");
+  const expiredMatch = message.match(/SALDO_CUTI_TAHUN_SUDAH_TUTUP_(\d+)/);
+  if (expiredMatch) {
+    return `Saldo cuti tahun ${expiredMatch[1]} sudah ditutup (hangus). Hubungi HR jika ini tidak sesuai.`;
+  }
+  return message || "Terjadi kesalahan.";
+};
+
 const LeaveRequest = () => {
   const navigate = useNavigate();
   const { profile } = useAuth();
@@ -53,6 +62,9 @@ const LeaveRequest = () => {
   const [colleagues, setColleagues] = useState<DepartmentColleague[]>([]);
   const [specialLeaveTypes, setSpecialLeaveTypes] = useState<SpecialLeaveType[]>([]);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [yearBreakdown, setYearBreakdown] = useState<
+    { year: number; days: number; available: number; expired: boolean; sufficient: boolean }[] | null
+  >(null);
 
   const isAnnualLeaveInactive = profile?.annual_leave_quota === 0 && profile?.remaining_leave === 0;
 
@@ -283,6 +295,43 @@ const LeaveRequest = () => {
     setValidationErrors(errors);
   }, [leaveType, startDate, endDate, totalDays, policy, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile]);
 
+  // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
+  // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi
+  // pergantian tahun terlihat rinciannya sebelum dikirim.
+  useEffect(() => {
+    if (leaveType !== "cuti_tahunan" || !startDate || !endDate || totalDays <= 0) {
+      setYearBreakdown(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase.rpc("preview_leave_allocation", {
+        p_start: startDate,
+        p_end: endDate,
+      });
+      if (cancelled) return;
+      if (error) {
+        console.error("Error fetching leave year breakdown:", error);
+        setYearBreakdown(null);
+        return;
+      }
+      const breakdown = (data as { breakdown?: typeof yearBreakdown })?.breakdown;
+      setYearBreakdown(Array.isArray(breakdown) ? breakdown : null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [leaveType, startDate, endDate, totalDays]);
+
+  const yearBreakdownError = useMemo(() => {
+    if (!yearBreakdown) return null;
+    const insufficientYear = yearBreakdown.find((b) => !b.sufficient);
+    if (!insufficientYear) return null;
+    return insufficientYear.expired
+      ? `Saldo cuti tahun ${insufficientYear.year} sudah ditutup (hangus).`
+      : `Saldo cuti tahun ${insufficientYear.year} tidak cukup (tersisa ${insufficientYear.available} hari, dibutuhkan ${insufficientYear.days} hari).`;
+  }, [yearBreakdown]);
+
   const getQuotaInfo = () => {
     return {
       annual: {
@@ -310,6 +359,14 @@ const LeaveRequest = () => {
       toast({
         title: "Validasi Gagal",
         description: validationErrors[0],
+        variant: "destructive",
+      });
+      return;
+    }
+    if (yearBreakdownError) {
+      toast({
+        title: "Validasi Gagal",
+        description: yearBreakdownError,
         variant: "destructive",
       });
       return;
@@ -365,7 +422,7 @@ const LeaveRequest = () => {
     } catch (error: any) {
       toast({
         title: "Gagal Mengirim",
-        description: error.message || "Terjadi kesalahan.",
+        description: describeLeaveSubmitError(error),
         variant: "destructive",
       });
     } finally {
@@ -518,6 +575,30 @@ const LeaveRequest = () => {
                       )}
                     />
 
+                    {leaveType === "cuti_tahunan" && (
+                      <p className="text-xs text-muted-foreground -mt-2">
+                        Sisa cuti tahun ini hangus pada 31 Desember. Cuti bertanggal tahun berikutnya memakai jatah tahun tersebut.
+                      </p>
+                    )}
+
+                    {leaveType === "cuti_tahunan" && yearBreakdown && yearBreakdown.length > 0 && (
+                      <Alert variant={yearBreakdownError ? "destructive" : "default"} className="py-2">
+                        <Info className="h-4 w-4" />
+                        <AlertDescription>
+                          <div className="space-y-1">
+                            {yearBreakdown.map((b) => (
+                              <div key={b.year} className="flex items-center justify-between text-xs">
+                                <span>Tahun {b.year}: {b.days} hari</span>
+                                <span className={b.sufficient ? "text-muted-foreground" : "text-destructive font-medium"}>
+                                  {b.expired ? "sudah hangus" : `sisa saldo ${b.available} hari`}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </AlertDescription>
+                      </Alert>
+                    )}
+
                     {leaveType === "izin_khusus" && selectedSpecialType?.requires_document && (
                       <div className="space-y-2">
                         <Label htmlFor="attachment" className="text-sm font-medium leading-none">
@@ -628,7 +709,7 @@ const LeaveRequest = () => {
                     <Button
                       type="submit"
                       className="w-full"
-                      disabled={isSubmitting || validationErrors.length > 0}
+                      disabled={isSubmitting || validationErrors.length > 0 || Boolean(yearBreakdownError)}
                     >
                       {isSubmitting ? "Mengirim..." : "Kirim Pengajuan"}
                     </Button>

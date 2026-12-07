@@ -38,6 +38,23 @@ Deno.serve(async (req) => {
     if (reminderError) throw reminderError;
     await drainAttendancePush(attendancePushStore(supabase));
 
+    // Saldo cuti per tahun (migration 0019_annual_leave_balance_per_year.sql). Ditumpangkan
+    // di cron harian ini daripada jadwal cron baru - kedua fungsi idempotent/date-gated
+    // sendiri (close_leave_year aman dipanggil berkali-kali; send_leave_expiry_reminders
+    // hanya benar-benar mengirim pada 1 & 15 Desember WIB). Dibungkus terpisah supaya
+    // kegagalan di sini TIDAK PERNAH menggagalkan violation engine di atas.
+    try {
+      const nowUtcForLeave = new Date();
+      const wibForLeave = new Date(nowUtcForLeave.getTime() + 7 * 60 * 60 * 1000);
+      const previousWibYear = wibForLeave.getUTCFullYear() - 1;
+      const { error: closeYearError } = await supabase.rpc("close_leave_year", { p_year: previousWibYear });
+      if (closeYearError) console.error("close_leave_year failed:", closeYearError);
+      const { error: leaveReminderError } = await supabase.rpc("send_leave_expiry_reminders");
+      if (leaveReminderError) console.error("send_leave_expiry_reminders failed:", leaveReminderError);
+    } catch (leaveCronError) {
+      console.error("Leave balance cron tasks failed:", leaveCronError);
+    }
+
     let force = false;
     if (req.method === "POST") {
       try {

@@ -29,6 +29,8 @@ export default function LeaveSettings() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [closeYear, setCloseYear] = useState(new Date().getFullYear());
+  const [isClosingYear, setIsClosingYear] = useState(false);
   const [config, setConfig] = useState<LeavePolicyConfig>({
     annual_leave_quota: 12,
     sick_leave_quota: 12,
@@ -114,6 +116,29 @@ export default function LeaveSettings() {
       });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleCloseYear = async () => {
+    if (!window.confirm(`Tutup saldo cuti tahun ${closeYear} untuk semua karyawan? Tindakan ini aman dijalankan berkali-kali.`)) {
+      return;
+    }
+    setIsClosingYear(true);
+    try {
+      const { error } = await supabase.rpc("close_leave_year", { p_year: closeYear });
+      if (error) throw error;
+      toast({
+        title: "Penutupan Tahun Selesai",
+        description: `Saldo cuti tahun ${closeYear} telah ditutup dan tahun ${closeYear + 1} telah disiapkan.`,
+      });
+    } catch (error: any) {
+      toast({
+        title: "Gagal Menutup Tahun",
+        description: error.message || "Terjadi kesalahan.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsClosingYear(false);
     }
   };
 
@@ -343,6 +368,33 @@ export default function LeaveSettings() {
                     <p className="text-xs text-muted-foreground">Bulan dimana kuota cuti akan direset</p>
                   </div>
                 )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Penutupan Tahun Cuti</CardTitle>
+                <CardDescription>
+                  Menutup tahun: sisa saldo tahun itu dicatat hangus dan baris saldo tahun berikutnya dibuat untuk
+                  semua karyawan aktif. Berjalan otomatis setiap 1 Januari; tombol ini cadangan manual, aman dijalankan
+                  berkali-kali (idempotent).
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col sm:flex-row items-start sm:items-end gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="close-year">Tahun yang ditutup</Label>
+                  <Input
+                    id="close-year"
+                    type="number"
+                    value={closeYear}
+                    onChange={(e) => setCloseYear(parseInt(e.target.value, 10) || new Date().getFullYear())}
+                    className="w-32"
+                    disabled={isClosingYear}
+                  />
+                </div>
+                <Button variant="outline" onClick={handleCloseYear} disabled={isClosingYear}>
+                  {isClosingYear ? "Memproses..." : `Jalankan Penutupan Tahun ${closeYear}`}
+                </Button>
               </CardContent>
             </Card>
 

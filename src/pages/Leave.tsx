@@ -2,7 +2,8 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, CheckCircle2, XCircle, Clock, Eye, Plus, Trash2 } from "lucide-react";
+import { Calendar, CheckCircle2, XCircle, Clock, Eye, Plus, Trash2, Info } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -16,6 +17,21 @@ import ApprovalReasonDialog from "@/components/ApprovalReasonDialog";
 import AdminCreateLeaveDialog from "@/components/AdminCreateLeaveDialog";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
 import logger from "@/lib/logger";
+
+// Menerjemahkan pesan server dari deduct_leave_balance/block_leave_request_expired_year
+// (migration 0019) menjadi teks ramah untuk HR, tanpa menampilkan error mentah.
+const describeLeaveApprovalError = (error: { message?: string } | null | undefined): string => {
+  const message = error?.message || "";
+  const insufficientMatch = message.match(/SALDO_CUTI_TIDAK_CUKUP_(\d+)_SISA_(-?\d+)/);
+  if (insufficientMatch) {
+    return `Saldo cuti tahun ${insufficientMatch[1]} tidak cukup (tersisa ${insufficientMatch[2]} hari).`;
+  }
+  const expiredMatch = message.match(/SALDO_CUTI_TAHUN_SUDAH_TUTUP_(\d+)/);
+  if (expiredMatch) {
+    return `Saldo cuti tahun ${expiredMatch[1]} sudah ditutup (hangus) dan tidak bisa dipotong lagi.`;
+  }
+  return message || "Terjadi kesalahan.";
+};
 
 const Leave = () => {
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
@@ -33,6 +49,10 @@ const Leave = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [approvalBreakdown, setApprovalBreakdown] = useState<
+    { year: number; days: number; available: number; expired: boolean }[] | null
+  >(null);
+  const [approvalBreakdownLoading, setApprovalBreakdownLoading] = useState(false);
 
   // Pagination
   const totalPages = Math.ceil(leaveRequests.length / itemsPerPage);
@@ -138,6 +158,57 @@ const Leave = () => {
     setLeaveRequests(combinedData);
   };
 
+  // Rincian saldo per tahun yang akan terpotong, ditampilkan sebelum HR klik Setujui
+  // (hanya untuk cuti_tahunan; lihat migration 0019_annual_leave_balance_per_year.sql).
+  useEffect(() => {
+    if (!dialogOpen || dialogAction !== "approve" || !selectedRequestId) {
+      setApprovalBreakdown(null);
+      return;
+    }
+    const request = leaveRequests.find((r) => r.id === selectedRequestId);
+    if (!request || request.leave_type !== "cuti_tahunan") {
+      setApprovalBreakdown(null);
+      return;
+    }
+    let cancelled = false;
+    setApprovalBreakdownLoading(true);
+    (async () => {
+      const { data: splitRows, error: splitError } = await supabase.rpc("split_leave_days_by_year", {
+        p_start: request.start_date,
+        p_end: request.end_date,
+      });
+      if (cancelled) return;
+      if (splitError || !splitRows) {
+        setApprovalBreakdown(null);
+        setApprovalBreakdownLoading(false);
+        return;
+      }
+      const years = splitRows.map((r) => r.year);
+      const { data: balances } = await supabase
+        .from("leave_balances")
+        .select("year, quota, used, adjustment, expired")
+        .eq("user_id", request.user_id)
+        .in("year", years.length ? years : [0]);
+      if (cancelled) return;
+      const balanceMap = new Map((balances || []).map((b) => [b.year, b]));
+      setApprovalBreakdown(
+        splitRows.map((r) => {
+          const bal = balanceMap.get(r.year);
+          return {
+            year: r.year,
+            days: r.days,
+            available: bal ? bal.quota + bal.adjustment - bal.used : 0,
+            expired: bal?.expired || false,
+          };
+        })
+      );
+      setApprovalBreakdownLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dialogOpen, dialogAction, selectedRequestId, leaveRequests]);
+
   const openApprovalDialog = (requestId: string, action: "approve" | "reject") => {
     setSelectedRequestId(requestId);
     setDialogAction(action);
@@ -158,7 +229,7 @@ const Leave = () => {
     if (error) {
       toast({
         title: "Gagal Menyetujui",
-        description: error.message,
+        description: describeLeaveApprovalError(error),
         variant: "destructive",
       });
       throw error;
@@ -469,7 +540,29 @@ const Leave = () => {
         action={dialogAction}
         onConfirm={dialogAction === "approve" ? handleApprove : handleReject}
         title="Permintaan Cuti"
-      />
+      >
+        {approvalBreakdownLoading && (
+          <p className="text-xs text-muted-foreground">Memeriksa saldo cuti...</p>
+        )}
+        {approvalBreakdown && approvalBreakdown.length > 0 && (
+          <Alert variant={approvalBreakdown.some((b) => b.expired || b.available < b.days) ? "destructive" : "default"}>
+            <Info className="h-4 w-4" />
+            <AlertDescription>
+              <div className="space-y-1">
+                <p className="text-xs font-medium">Saldo yang akan terpotong:</p>
+                {approvalBreakdown.map((b) => (
+                  <div key={b.year} className="flex items-center justify-between text-xs">
+                    <span>Tahun {b.year}: {b.days} hari</span>
+                    <span className={b.expired || b.available < b.days ? "text-destructive font-medium" : "text-muted-foreground"}>
+                      {b.expired ? "sudah hangus" : `sisa saldo ${b.available} hari`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+      </ApprovalReasonDialog>
 
       <AdminCreateLeaveDialog
         open={createDialogOpen}

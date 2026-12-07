@@ -3,6 +3,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -23,6 +24,10 @@ import {
   Pencil, Wallet, CreditCard, Laptop, Shield, Clock, DollarSign, FileText,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { formatAttendanceStatus } from "@/lib/statusUtils";
 import { cn } from "@/lib/utils";
 import { getFixedAllowanceComponents, DEFAULT_FIXED_ALLOWANCE_COMPONENTS, type FixedAllowanceComponents } from "@/lib/bpjsFixedComponents";
@@ -52,6 +57,7 @@ export const EmployeeDetailDialog = ({
   employeeRoles,
   onEdit,
 }: EmployeeDetailDialogProps) => {
+  const { toast } = useToast();
   const [attendanceHistory, setAttendanceHistory] = useState<any[]>([]);
   const [payrollHistory, setPayrollHistory] = useState<any[]>([]);
   const [salaryHistory, setSalaryHistory] = useState<any[]>([]);
@@ -60,6 +66,15 @@ export const EmployeeDetailDialog = ({
   const [loadingPayroll, setLoadingPayroll] = useState(false);
   const [loadingSalary, setLoadingSalary] = useState(false);
   const [facFlags, setFacFlags] = useState<FixedAllowanceComponents>(DEFAULT_FIXED_ALLOWANCE_COMPONENTS);
+  const [leaveBalances, setLeaveBalances] = useState<
+    { year: number; quota: number; used: number; adjustment: number; expired: boolean }[]
+  >([]);
+  const [loadingLeaveBalances, setLoadingLeaveBalances] = useState(false);
+  const [adjustDialogOpen, setAdjustDialogOpen] = useState(false);
+  const [adjustYear, setAdjustYear] = useState<number>(new Date().getFullYear());
+  const [adjustDelta, setAdjustDelta] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [isAdjusting, setIsAdjusting] = useState(false);
 
   useEffect(() => {
     getFixedAllowanceComponents().then(setFacFlags).catch(() => {});
@@ -70,8 +85,59 @@ export const EmployeeDetailDialog = ({
       fetchAttendanceHistory();
       fetchPayrollHistory();
       fetchSalaryHistory();
+      fetchLeaveBalances();
     }
   }, [open, employee?.id]);
+
+  const fetchLeaveBalances = async () => {
+    if (!employee) return;
+    setLoadingLeaveBalances(true);
+    const currentYear = new Date().getFullYear();
+    const { data } = await supabase
+      .from("leave_balances")
+      .select("year, quota, used, adjustment, expired")
+      .eq("user_id", employee.id)
+      .in("year", [currentYear, currentYear + 1])
+      .order("year");
+    setLeaveBalances(data || []);
+    setLoadingLeaveBalances(false);
+  };
+
+  const openAdjustDialog = (year: number) => {
+    setAdjustYear(year);
+    setAdjustDelta("");
+    setAdjustReason("");
+    setAdjustDialogOpen(true);
+  };
+
+  const submitAdjustment = async () => {
+    const delta = parseInt(adjustDelta, 10);
+    if (!employee || !Number.isFinite(delta) || delta === 0) {
+      toast({ title: "Jumlah koreksi tidak valid", variant: "destructive" });
+      return;
+    }
+    if (!adjustReason.trim()) {
+      toast({ title: "Alasan koreksi wajib diisi", variant: "destructive" });
+      return;
+    }
+    setIsAdjusting(true);
+    try {
+      const { error } = await supabase.rpc("adjust_leave_balance", {
+        p_user_id: employee.id,
+        p_year: adjustYear,
+        p_delta: delta,
+        p_reason: adjustReason.trim(),
+      });
+      if (error) throw error;
+      toast({ title: "Saldo cuti dikoreksi" });
+      setAdjustDialogOpen(false);
+      fetchLeaveBalances();
+    } catch (error: any) {
+      toast({ title: "Gagal mengoreksi saldo", description: error.message, variant: "destructive" });
+    } finally {
+      setIsAdjusting(false);
+    }
+  };
 
   const fetchAttendanceHistory = async () => {
     if (!employee) return;
@@ -140,6 +206,7 @@ export const EmployeeDetailDialog = ({
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -319,15 +386,45 @@ export const EmployeeDetailDialog = ({
             })()}
 
             {/* Cuti */}
-            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-border">
-              <div className="text-center p-3 rounded-lg bg-primary/5">
-                <p className="text-xs text-muted-foreground">Kuota Cuti</p>
-                <p className="text-xl font-bold text-primary">{employee.annual_leave_quota || 12}</p>
-              </div>
-              <div className="text-center p-3 rounded-lg bg-primary/5">
-                <p className="text-xs text-muted-foreground">Sisa Cuti</p>
-                <p className="text-xl font-bold text-primary">{employee.remaining_leave || 12}</p>
-              </div>
+            <div className="pt-3 border-t border-border space-y-2">
+              <p className="text-sm font-semibold text-muted-foreground">Saldo Cuti Per Tahun</p>
+              {loadingLeaveBalances ? (
+                <p className="text-xs text-muted-foreground">Memuat saldo cuti...</p>
+              ) : leaveBalances.length === 0 ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="text-center p-3 rounded-lg bg-primary/5">
+                    <p className="text-xs text-muted-foreground">Kuota Cuti</p>
+                    <p className="text-xl font-bold text-primary">{employee.annual_leave_quota || 12}</p>
+                  </div>
+                  <div className="text-center p-3 rounded-lg bg-primary/5">
+                    <p className="text-xs text-muted-foreground">Sisa Cuti</p>
+                    <p className="text-xl font-bold text-primary">{employee.remaining_leave || 12}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {leaveBalances.map((b) => {
+                    const sisa = b.quota + b.adjustment - b.used;
+                    return (
+                      <div key={b.year} className="p-3 rounded-lg bg-primary/5 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium">Tahun {b.year}</p>
+                          {b.expired && <Badge variant="outline" className="text-[10px]">Hangus</Badge>}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Kuota {b.quota} · Terpakai {b.used}{b.adjustment !== 0 ? ` · Koreksi ${b.adjustment > 0 ? "+" : ""}${b.adjustment}` : ""}
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <p className="text-lg font-bold text-primary">Sisa {sisa}</p>
+                          <Button size="sm" variant="outline" onClick={() => openAdjustDialog(b.year)}>
+                            Koreksi
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </TabsContent>
 
@@ -463,6 +560,50 @@ export const EmployeeDetailDialog = ({
         </div>
       </DialogContent>
     </Dialog>
+
+    <Dialog open={adjustDialogOpen} onOpenChange={setAdjustDialogOpen}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Koreksi Saldo Cuti Tahun {adjustYear}</DialogTitle>
+          <DialogDescription>
+            Jumlah positif menambah saldo, negatif mengurangi. Wajib diisi alasannya dan tercatat di log audit.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="adjust-delta">Jumlah Koreksi (hari)</Label>
+            <Input
+              id="adjust-delta"
+              type="number"
+              placeholder="Contoh: -2 atau 3"
+              value={adjustDelta}
+              onChange={(e) => setAdjustDelta(e.target.value)}
+              disabled={isAdjusting}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="adjust-reason">Alasan</Label>
+            <Textarea
+              id="adjust-reason"
+              placeholder="Contoh: Koreksi kesalahan input saldo awal"
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+              disabled={isAdjusting}
+              rows={3}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setAdjustDialogOpen(false)} disabled={isAdjusting}>
+            Batal
+          </Button>
+          <Button onClick={submitAdjustment} disabled={isAdjusting || !adjustDelta || !adjustReason.trim()}>
+            {isAdjusting ? "Menyimpan..." : "Simpan Koreksi"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 };
 

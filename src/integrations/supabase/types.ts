@@ -446,6 +446,60 @@ export type Database = {
         }
         Relationships: []
       }
+      attendance_security_log: {
+        Row: {
+          attendance_id: string
+          created_at: string
+          event: string
+          flags: string[]
+          gps_accuracy: number | null
+          gps_timestamp: string | null
+          id: string
+          ip_address: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attendance_id: string
+          created_at?: string
+          event: string
+          flags?: string[]
+          gps_accuracy?: number | null
+          gps_timestamp?: string | null
+          id?: string
+          ip_address?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          user_id: string
+        }
+        Update: {
+          attendance_id?: string
+          created_at?: string
+          event?: string
+          flags?: string[]
+          gps_accuracy?: number | null
+          gps_timestamp?: string | null
+          id?: string
+          ip_address?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_security_log_attendance_id_fkey"
+            columns: ["attendance_id"]
+            isOneToOne: false
+            referencedRelation: "attendance"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attendance_violations: {
         Row: {
           attendance_id: string | null
@@ -2432,6 +2486,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      haversine_distance_meters: {
+        Args: { lat1: number; lat2: number; lon1: number; lon2: number }
+        Returns: number
       }
       is_discipline_admin: {
         Args: Record<PropertyKey, never>

@@ -8,6 +8,13 @@
       "when": 1796616660792,
       "tag": "0000_attendance_security_log_and_geofence",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796617000097,
+      "tag": "0001_attendance_reasons_and_server_timing",
+      "breakpoints": true
     }
   ]
 }

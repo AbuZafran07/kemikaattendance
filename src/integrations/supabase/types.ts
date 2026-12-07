@@ -279,12 +279,14 @@ export type Database = {
           check_in_latitude: number
           check_in_longitude: number
           check_in_photo_url: string | null
+          check_in_reason: string | null
           check_in_time: string
           check_out_gps_accuracy: number | null
           check_out_gps_timestamp: string | null
           check_out_latitude: number | null
           check_out_longitude: number | null
           check_out_photo_url: string | null
+          check_out_reason: string | null
           check_out_time: string | null
           created_at: string
           duration_minutes: number | null
@@ -303,12 +305,14 @@ export type Database = {
           check_in_latitude: number
           check_in_longitude: number
           check_in_photo_url?: string | null
+          check_in_reason?: string | null
           check_in_time: string
           check_out_gps_accuracy?: number | null
           check_out_gps_timestamp?: string | null
           check_out_latitude?: number | null
           check_out_longitude?: number | null
           check_out_photo_url?: string | null
+          check_out_reason?: string | null
           check_out_time?: string | null
           created_at?: string
           duration_minutes?: number | null
@@ -326,12 +330,14 @@ export type Database = {
           check_in_latitude?: number
           check_in_longitude?: number
           check_in_photo_url?: string | null
+          check_in_reason?: string | null
           check_in_time?: string
           check_out_gps_accuracy?: number | null
           check_out_gps_timestamp?: string | null
           check_out_latitude?: number | null
           check_out_longitude?: number | null
           check_out_photo_url?: string | null
+          check_out_reason?: string | null
           check_out_time?: string | null
           created_at?: string
           duration_minutes?: number | null
@@ -2386,6 +2392,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      compute_attendance_timing: {
+        Args: { p_action: string; p_local_now: string; p_wh: Json }
+        Returns: Json
+      }
       create_attendance_violation: {
         Args: {
           p_attendance_id: string
@@ -2514,6 +2524,7 @@ export type Database = {
         Args: { p_reason_id: string }
         Returns: undefined
       }
+      preview_attendance_status: { Args: { p_action: string }; Returns: Json }
       reconcile_attendance_discipline: {
         Args: { p_attendance_id: string; p_month: string; p_user_id: string }
         Returns: undefined

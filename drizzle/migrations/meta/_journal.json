@@ -15,6 +15,13 @@
       "when": 1796617000097,
       "tag": "0001_attendance_reasons_and_server_timing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796617529566,
+      "tag": "0002_leave_balances_block_3_corrected_notification_constraint",
+      "breakpoints": true
     }
   ]
 }

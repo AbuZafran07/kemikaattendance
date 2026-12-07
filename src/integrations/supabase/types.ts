@@ -1561,6 +1561,90 @@ export type Database = {
           },
         ]
       }
+      leave_balances: {
+        Row: {
+          adjustment: number
+          created_at: string
+          expired: boolean
+          expired_remaining: number | null
+          id: string
+          quota: number
+          updated_at: string
+          used: number
+          user_id: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment?: number
+          created_at?: string
+          expired?: boolean
+          expired_remaining?: number | null
+          id?: string
+          quota?: number
+          updated_at?: string
+          used?: number
+          user_id: string
+          year: number
+        }
+        Update: {
+          adjustment?: number
+          created_at?: string
+          expired?: boolean
+          expired_remaining?: number | null
+          id?: string
+          quota?: number
+          updated_at?: string
+          used?: number
+          user_id?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_balances_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leave_request_allocations: {
+        Row: {
+          created_at: string
+          days: number
+          id: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          days: number
+          id?: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          days?: number
+          id?: string
+          leave_request_id?: string
+          user_id?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_request_allocations_leave_request_id_fkey"
+            columns: ["leave_request_id"]
+            isOneToOne: false
+            referencedRelation: "leave_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       leave_requests: {
         Row: {
           approval_notes: string | null
@@ -2352,6 +2436,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      adjust_leave_balance: {
+        Args: {
+          p_delta: number
+          p_reason: string
+          p_user_id: string
+          p_year: number
+        }
+        Returns: undefined
+      }
       approve_business_travel_request: {
         Args: { document_url_param?: string; request_id: string }
         Returns: undefined
@@ -2392,6 +2485,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      close_leave_year: { Args: { p_year: number }; Returns: undefined }
       compute_attendance_timing: {
         Args: { p_action: string; p_local_now: string; p_wh: Json }
         Returns: Json
@@ -2407,6 +2501,10 @@ export type Database = {
           p_violation_type: string
         }
         Returns: string
+      }
+      ensure_leave_balance: {
+        Args: { p_user_id: string; p_year: number }
+        Returns: undefined
       }
       finish_attendance_push: {
         Args: {
@@ -2525,6 +2623,10 @@ export type Database = {
         Returns: undefined
       }
       preview_attendance_status: { Args: { p_action: string }; Returns: Json }
+      preview_leave_allocation: {
+        Args: { p_end: string; p_start: string }
+        Returns: Json
+      }
       reconcile_attendance_discipline: {
         Args: { p_attendance_id: string; p_month: string; p_user_id: string }
         Returns: undefined
@@ -2561,9 +2663,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      send_leave_expiry_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       set_unlock_letter_document: {
         Args: { p_document_url: string; p_letter_id: string }
         Returns: undefined
+      }
+      split_leave_days_by_year: {
+        Args: { p_end: string; p_start: string }
+        Returns: {
+          days: number
+          year: number
+        }[]
       }
       submit_late_reason: {
         Args: {
@@ -2582,6 +2695,7 @@ export type Database = {
         }
         Returns: string
       }
+      sync_profile_leave: { Args: { p_user_id: string }; Returns: undefined }
       unlock_account: {
         Args: {
           p_coaching_id: string

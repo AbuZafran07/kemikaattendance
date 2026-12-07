@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { FileText, Loader2, Download, FileSpreadsheet, Search, ArrowLeft, Calculator, TrendingUp } from "lucide-react";
-import { formatRupiah, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax } from "@/lib/payrollCalculation";
+import { formatRupiah, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax, roundDownPkp } from "@/lib/payrollCalculation";
 import { exportToExcelFile } from "@/lib/excelExport";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -130,7 +130,7 @@ const PPh21Report = () => {
         const prof = profileMap.get(uid);
         const biayaJabatan = calculateBiayaJabatan(u.totalBruto, u.monthlyData.size, taxConfig.rate, taxConfig.maxYearly);
         const nettoAnnual = u.totalBruto - biayaJabatan - u.totalBpjsKt;
-        const pkp = Math.max(0, nettoAnnual - u.ptkpValue);
+        const pkp = roundDownPkp(nettoAnnual - u.ptkpValue);
         const pph21Terutang = calculatePPh21Annual(pkp, taxConfig.brackets);
 
         const monthly: MonthlyPPh21[] = [];

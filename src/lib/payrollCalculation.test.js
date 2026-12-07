@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { calculatePayroll, calculatePPh21Reconciliation, calculateBiayaJabatan, getTaxableBruto, getJpSalaryCap, summarizeTaxYear, isResignTaxPeriod, getEmployerBpjs, getPayrollEmployerCost } from './payrollCalculation';
+import { calculatePayroll, calculatePPh21Reconciliation, roundDownPkp, calculateBiayaJabatan, getTaxableBruto, getJpSalaryCap, summarizeTaxYear, isResignTaxPeriod, getEmployerBpjs, getPayrollEmployerCost } from './payrollCalculation';
 import { getFullMonthlyWage, getThrWage, getLeaveShortfall, preservePaidComponents } from './payrollPolicy';
 
 const config = { kes_employee_rate:1, kes_employer_rate:4, kes_max_salary:12000000, jht_employee_rate:2, jht_employer_rate:3.7, jp_employee_rate:1, jp_employer_rate:2, jp_max_salary:11086300, jkk_employer_rate:0.24, jkm_employer_rate:0.3, base_calculation:'basic_plus_fixed', fixed_allowance_components:{jabatan:true, komunikasi:false, operasional:true}, jp_max_salary_history:[{effective_from:'2025-03-01',value:10547400},{effective_from:'2026-03-01',value:11086300}] };
@@ -50,3 +50,12 @@ test('unaccommodated leave is a note at full wage divided by 25',()=>{expect(get
 test('November regeneration retains paid 2026 THR and overtime',()=>{expect(preservePaidComponents(2026,11,{thr:5000000,overtime_total:123456,overtime_hours:3},{thr:6500000,overtime_total:200000,overtime_hours:4})).toEqual({thr:5000000,overtime_total:123456,overtime_hours:3});});
 test('December can use new overtime while retaining existing 2026 THR',()=>{expect(preservePaidComponents(2026,12,{thr:5000000,overtime_total:123456,overtime_hours:3},{thr:6500000,overtime_total:200000,overtime_hours:4})).toEqual({thr:5000000,overtime_total:200000,overtime_hours:4});});
 test('2027 uses new calculated THR and overtime',()=>{expect(preservePaidComponents(2027,3,{thr:5000000,overtime_total:123456,overtime_hours:3},{thr:6500000,overtime_total:200000,overtime_hours:4})).toEqual({thr:6500000,overtime_total:200000,overtime_hours:4});});
+test('PKP dibulatkan ke bawah ke ribuan penuh sebelum tarif Pasal 17', () => {
+  expect(roundDownPkp(7579992.25)).toBe(7579000);
+  expect(roundDownPkp(114060000)).toBe(114060000);
+  expect(roundDownPkp(999.99)).toBe(0);
+  expect(roundDownPkp(-5000)).toBe(0);
+  // bruto 86.579.992,25 tanpa pengurang/PTKP -> PKP dibulatkan ke 86.579.000
+  const r = calculatePPh21Reconciliation(86579992.25, 0, 0, 0, 0, 0, undefined, 12);
+  expect(r.pkp).toBe(86579000);
+});

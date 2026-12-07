@@ -81,6 +81,15 @@ export interface BPJSRatesConfig {
 const BIAYA_JABATAN_RATE = 0.05;
 const BIAYA_JABATAN_MAX_YEARLY = 6000000;
 
+/**
+ * PKP dibulatkan ke bawah ke ribuan penuh sebelum dikalikan tarif Pasal 17.
+ * Contoh: 7.579.992,25 -> 7.579.000.
+ */
+export function roundDownPkp(pkp: number): number {
+  if (!Number.isFinite(pkp) || pkp <= 0) return 0;
+  return Math.floor(pkp / 1000) * 1000;
+}
+
 export function calculatePPh21Annual(pkp: number, customBrackets?: TaxBracketConfig[]): number {
   if (pkp <= 0) return 0;
   const brackets = customBrackets || DEFAULT_TAX_BRACKETS;
@@ -139,7 +148,7 @@ export function calculatePPh21TER(brutoMonthly: number, terRates: TERRate[]): { 
  * 1. Penghasilan Bruto Setahun = sum of 12 months bruto
  * 2. Pengurang = Biaya Jabatan (5%, max 6jt) + Iuran JHT Employee + Iuran JP Employee
  * 3. Penghasilan Netto = Bruto - Pengurang
- * 4. PKP = Netto - PTKP (no rounding)
+ * 4. PKP = Netto - PTKP, dibulatkan ke bawah ke ribuan penuh
  * 5. PPh21 Terutang = progressive tax on PKP (rounded)
  * 6. PPh21 Desember = Terutang - PPh21 Jan-Nov
  */
@@ -156,7 +165,7 @@ export function calculatePPh21Reconciliation(
   const biayaJabatan = calculateBiayaJabatan(yearlyBruto, monthsWorked, biayaJabatanRate, biayaJabatanMaxYearly);
   const totalPengurang = biayaJabatan + yearlyBpjsKtEmployee;
   const yearlyNetto = yearlyBruto - totalPengurang;
-  const pkp = Math.max(0, yearlyNetto - ptkpValue);
+  const pkp = roundDownPkp(yearlyNetto - ptkpValue);
   const yearlyTax = calculatePPh21Annual(pkp, customBrackets);
 
   // December adjustment (can be negative = refund)

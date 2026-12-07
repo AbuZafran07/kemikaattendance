@@ -59,3 +59,27 @@ test('PKP dibulatkan ke bawah ke ribuan penuh sebelum tarif Pasal 17', () => {
   const r = calculatePPh21Reconciliation(86579992.25, 0, 0, 0, 0, 0, undefined, 12);
   expect(r.pkp).toBe(86579000);
 });
+test('rekonsiliasi resign K/3 4 bulan: PKP 29.075.000, terutang 1.453.750, pengembalian 10.065.223', () => {
+  const r = calculatePPh21Reconciliation(104934340, 1858845, 72000000, 9710556, undefined, undefined, undefined, 4);
+  expect(r.biayaJabatan).toBe(2000000);
+  expect(r.pkp).toBe(29075000);
+  expect(r.yearlyTax).toBe(1453750);
+  expect(r.adjustment).toBeCloseTo(-8256806, 6);
+  const pphBulanTerakhirTersimpan = 1808417;
+  const totalPengembalian = 9710556 + pphBulanTerakhirTersimpan - r.yearlyTax;
+  expect(totalPengembalian).toBeCloseTo(10065223, 6);
+});
+test('rekonsiliasi resign TK/0 7 bulan: PKP 0, terutang 0, pengembalian 123.229', () => {
+  const r = calculatePPh21Reconciliation(32131155, 732483, 54000000, 123229, undefined, undefined, undefined, 7);
+  expect(r.pkp).toBe(0);
+  expect(r.yearlyTax).toBe(0);
+  const totalPengembalian = 123229 + 0 - r.yearlyTax;
+  expect(totalPengembalian).toBeCloseTo(123229, 6);
+});
+test('rekonsiliasi resign K/2 2 bulan: PKP 0, terutang 0, pengembalian 15.578', () => {
+  const r = calculatePPh21Reconciliation(9589474, 194568, 67500000, 15578, undefined, undefined, undefined, 2);
+  expect(r.pkp).toBe(0);
+  expect(r.yearlyTax).toBe(0);
+  const totalPengembalian = 15578 + 0 - r.yearlyTax;
+  expect(totalPengembalian).toBeCloseTo(15578, 6);
+});

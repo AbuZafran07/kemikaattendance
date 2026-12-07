@@ -141,6 +141,13 @@
       "when": 1796356800000,
       "tag": "0019_annual_leave_balance_per_year",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796616000000,
+      "tag": "0020_pph21_resign_reconciliation",
+      "breakpoints": true
     }
   ]
 }

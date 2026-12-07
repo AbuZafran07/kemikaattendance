@@ -5,30 +5,32 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { FileText, Loader2, Download } from "lucide-react";
-import { formatRupiah, PTKP_VALUES, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax, roundDownPkp } from "@/lib/payrollCalculation";
+import { FileText, Loader2, Download, Info, Sheet as SheetIcon } from "lucide-react";
+import { formatRupiah, roundRupiahTax } from "@/lib/payrollCalculation";
 import { loadTaxConfig } from "@/lib/payrollTaxData";
+import { buildBpa1Summary, type BpaPayrollRow, type BpaProfile, type Bpa1Summary } from "@/lib/bpa1Summary";
+import { exportToExcelFile } from "@/lib/excelExport";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "@/assets/logo.png";
 
-interface EmployeeTaxSummary {
-  user_id: string;
-  full_name: string;
-  nik: string;
-  jabatan: string;
-  departemen: string;
-  ptkp_status: string;
-  ptkp_value: number;
-  total_bruto: number;
-  total_bpjs_kt: number; // JHT + JP employee only (for Biaya Jabatan calculation)
-  biaya_jabatan: number;
-  total_netto: number; // Tax netto (Bruto - Biaya Jabatan - JHT - JP)
-  total_pph21: number;
-  yearly_tax: number;
-  pkp: number;
+interface EmployeeBpa1Row {
+  userId: string;
+  profile: BpaProfile;
+  summary: Bpa1Summary;
+}
+
+interface TaxWithholderConfig {
+  npwp: string;
+  nitku: string;
+  nama: string;
+  alamat: string;
+  penandatangan_nama: string;
+  penandatangan_nik_npwp: string;
+  kota_penerbitan: string;
 }
 
 const currentYear = new Date().getFullYear();
@@ -49,79 +51,80 @@ const loadImageAsBase64 = (src: string): Promise<string> =>
 
 const BuktiPotong1721A1 = () => {
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [data, setData] = useState<EmployeeTaxSummary[]>([]);
+  const [data, setData] = useState<EmployeeBpa1Row[]>([]);
   const [loading, setLoading] = useState(false);
+  const [withholderConfig, setWithholderConfig] = useState<TaxWithholderConfig | null>(null);
   const { toast } = useToast();
   const years = Array.from({ length: 5 }, (_, i) => currentYear - 3 + i);
 
   useEffect(() => { fetchData(); }, [selectedYear]);
+  useEffect(() => { fetchWithholderConfig(); }, []);
+
+  const fetchWithholderConfig = async () => {
+    try {
+      const { data: cfg, error } = await supabase.rpc("get_tax_withholder_config");
+      if (error) throw error;
+      setWithholderConfig(cfg as unknown as TaxWithholderConfig);
+    } catch (error) {
+      console.error("Error fetching tax withholder config:", error);
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
     try {
       const taxConfig = await loadTaxConfig();
-      // Get all finalized periods for the year
       const { data: periods } = await supabase
         .from("payroll_periods").select("id, month")
         .eq("year", selectedYear).eq("status", "finalized");
 
       if (!periods || periods.length === 0) { setData([]); setLoading(false); return; }
 
-      const periodIds = periods.map(p => p.id);
+      const periodIds = periods.map((p) => p.id);
+      const monthByPeriod = new Map(periods.map((p) => [p.id, p.month]));
       const { data: payrolls } = await supabase
-        .from("payroll").select("user_id, period_id, bruto_income, bruto_basis, bpjs_jht_employer, bpjs_jp_employer, bpjs_kesehatan, bpjs_ketenagakerjaan, netto_income, pph21_monthly, ptkp_status, ptkp_value, pkp")
+        .from("payroll")
+        .select("user_id, period_id, basic_salary, allowance, overtime_total, bruto_income, bruto_basis, bpjs_jht_employer, bpjs_jp_employer, bpjs_kes_employer, bpjs_jkk_employer, bpjs_jkm_employer, bpjs_ketenagakerjaan, pph21_monthly, ptkp_status, ptkp_value, thr, bonus_tahunan, insentif_kinerja, insentif_penjualan, bonus_lainnya")
         .in("period_id", periodIds);
 
       if (!payrolls || payrolls.length === 0) { setData([]); setLoading(false); return; }
 
-      // Aggregate by user
-      const monthsByUser = new Map<string, Set<number>>();
-      const periodMonthMap = new Map(periods.map(p => [p.id, p.month]));
-      const userMap = new Map<string, { bruto: number; bpjsKt: number; pph21: number; ptkpStatus: string; ptkpValue: number }>();
+      const rowsByUser = new Map<string, BpaPayrollRow[]>();
       for (const p of payrolls) {
-        const existing = userMap.get(p.user_id) || { bruto: 0, bpjsKt: 0, pph21: 0, ptkpStatus: p.ptkp_status, ptkpValue: p.ptkp_value };
-        existing.bruto += getTaxableBruto(p);
-        const months = monthsByUser.get(p.user_id) || new Set<number>();
-        const month = periodMonthMap.get(p.period_id);
-        if (month) months.add(month);
-        monthsByUser.set(p.user_id, months);
-        existing.bpjsKt += p.bpjs_ketenagakerjaan; // JHT + JP employee only
-        existing.pph21 += p.pph21_monthly;
-        userMap.set(p.user_id, existing);
+        const month = monthByPeriod.get(p.period_id);
+        if (!month) continue;
+        const arr = rowsByUser.get(p.user_id) || [];
+        arr.push({ ...p, month, year: selectedYear });
+        rowsByUser.set(p.user_id, arr);
       }
 
-      const userIds = [...userMap.keys()];
+      const userIds = [...rowsByUser.keys()];
       const { data: profiles } = await supabase
-        .from("profiles").select("id, full_name, nik, jabatan, departemen")
+        .from("profiles").select("id, full_name, nik, npwp, jabatan, departemen, address, resign_date")
         .in("id", userIds);
+      const profileMap = new Map((profiles || []).map((p) => [p.id, p]));
 
-      const profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
+      const { data: reconRows } = await supabase
+        .from("pph21_resign_reconciliations").select("*")
+        .eq("tax_year", selectedYear).in("user_id", userIds);
+      const reconMap = new Map((reconRows || []).map((r) => [r.user_id, r]));
 
-      const summaries: EmployeeTaxSummary[] = userIds.map(uid => {
-        const agg = userMap.get(uid)!;
-        const prof = profileMap.get(uid);
-        // Tax netto uses Biaya Jabatan (5%, max 6jt) + JHT + JP employee
-        const biayaJabatan = calculateBiayaJabatan(agg.bruto, monthsByUser.get(uid)?.size || 1, taxConfig.rate, taxConfig.maxYearly);
-        const totalPengurang = biayaJabatan + agg.bpjsKt;
-        const taxNetto = agg.bruto - totalPengurang;
-        const pkp = roundDownPkp(taxNetto - agg.ptkpValue);
-        return {
-          user_id: uid,
-          full_name: prof?.full_name || "Unknown",
-          nik: prof?.nik || "-",
-          jabatan: prof?.jabatan || "-",
-          departemen: prof?.departemen || "-",
-          ptkp_status: agg.ptkpStatus,
-          ptkp_value: agg.ptkpValue,
-          total_bruto: agg.bruto,
-          total_bpjs_kt: agg.bpjsKt,
-          biaya_jabatan: biayaJabatan,
-          total_netto: taxNetto,
-          total_pph21: agg.pph21,
-          yearly_tax: calculatePPh21Annual(pkp, taxConfig.brackets),
-          pkp,
-        };
-      }).sort((a, b) => a.full_name.localeCompare(b.full_name));
+      const summaries: EmployeeBpa1Row[] = userIds
+        .map((uid): EmployeeBpa1Row | null => {
+          const profile = profileMap.get(uid);
+          const rows = rowsByUser.get(uid);
+          if (!profile || !rows?.length) return null;
+          const recon = reconMap.get(uid);
+          const summary = buildBpa1Summary(rows, profile, taxConfig, recon ? {
+            bruto: recon.bruto, biaya_jabatan: recon.biaya_jabatan, iuran_pegawai: recon.iuran_pegawai,
+            neto: recon.neto, ptkp_value: recon.ptkp_value, pkp: recon.pkp, pph_terutang: recon.pph_terutang,
+            pph_dipotong_sebelumnya: recon.pph_dipotong_sebelumnya, pph_masa_terakhir_seharusnya: recon.pph_masa_terakhir_seharusnya,
+            bpa1_number: recon.bpa1_number,
+          } : undefined);
+          return { userId: uid, profile, summary };
+        })
+        .filter((v): v is EmployeeBpa1Row => v !== null)
+        .sort((a, b) => a.profile.full_name.localeCompare(b.profile.full_name));
 
       setData(summaries);
     } catch (error: any) {
@@ -131,7 +134,7 @@ const BuktiPotong1721A1 = () => {
     }
   };
 
-  const generatePDF = async (emp: EmployeeTaxSummary) => {
+  const generatePDF = async (emp: EmployeeBpa1Row) => {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const pageWidth = doc.internal.pageSize.getWidth();
     const mx = 15;
@@ -141,101 +144,113 @@ const BuktiPotong1721A1 = () => {
       doc.addImage(logoBase64, "PNG", mx, 10, 20, 20);
     } catch {}
 
+    const withholderName = withholderConfig?.nama || "PT. KEMIKA KARYA PRATAMA";
     doc.setFontSize(14); doc.setFont("helvetica", "bold");
-    doc.text("PT. KEMIKA KARYA PRATAMA", mx + 24, 18);
+    doc.text(withholderName, mx + 24, 18);
     doc.setFontSize(9); doc.setFont("helvetica", "normal");
-    doc.text("Attendance & HR Management System", mx + 24, 24);
+    doc.text(`NPWP: ${withholderConfig?.npwp || "-"}  NITKU: ${withholderConfig?.nitku || "-"}`, mx + 24, 24);
     doc.setDrawColor(0, 135, 81); doc.setLineWidth(1);
     doc.line(mx, 34, pageWidth - mx, 34);
 
-    doc.setFontSize(13); doc.setFont("helvetica", "bold");
-    doc.text("BUKTI PEMOTONGAN PAJAK PENGHASILAN", pageWidth / 2, 44, { align: "center" });
-    doc.setFontSize(11);
-    doc.text("PASAL 21 (1721-A1)", pageWidth / 2, 50, { align: "center" });
+    doc.setFontSize(12); doc.setFont("helvetica", "bold");
+    doc.text("REKAP PERHITUNGAN PPh PASAL 21 TAHUNAN", pageWidth / 2, 44, { align: "center" });
+    doc.setFontSize(10);
+    doc.text("LEMBAR KERJA BPA1", pageWidth / 2, 50, { align: "center" });
     doc.setFontSize(9); doc.setFont("helvetica", "normal");
-    doc.text(`Tahun Pajak: ${selectedYear}`, pageWidth / 2, 56, { align: "center" });
+    doc.text(`Tahun Pajak: ${selectedYear}  |  Masa Perolehan: ${emp.summary.masaPerolehan}`, pageWidth / 2, 56, { align: "center" });
+    doc.text(`Nomor BPA1: ${emp.summary.bpa1Number || "(diterbitkan Coretax)"}`, pageWidth / 2, 61, { align: "center" });
 
-    // Nomor bukti potong
-    const nomorBP = `1.1-${String(data.indexOf(emp) + 1).padStart(4, "0")}-${selectedYear}`;
-    doc.text(`Nomor: ${nomorBP}`, mx, 64);
-
-    let y = 72;
+    let y = 69;
     doc.setFontSize(10); doc.setFont("helvetica", "bold");
-    doc.text("A. IDENTITAS PENERIMA PENGHASILAN", mx, y); y += 7;
+    doc.text("A. IDENTITAS PENERIMA PENGHASILAN", mx, y); y += 6;
     doc.setFont("helvetica", "normal"); doc.setFontSize(9);
     for (const [label, val] of [
-      ["Nama", emp.full_name],
-      ["NIK", emp.nik],
-      ["Jabatan", emp.jabatan],
-      ["Departemen", emp.departemen],
-      ["Status PTKP", emp.ptkp_status],
+      ["Nama", emp.summary.identitas.nama],
+      ["NIK", emp.summary.identitas.nik],
+      ["NPWP", emp.summary.identitas.npwp],
+      ["Jabatan", emp.summary.identitas.jabatan],
+      ["Alamat", emp.summary.identitas.alamat],
+      ["Status PTKP", `${emp.summary.identitas.ptkpStatus} (${emp.summary.identitas.jumlahTanggungan} tanggungan)`],
+      ["Jenis Kelamin", emp.summary.identitas.jenisKelamin],
+      ["Kode Objek Pajak", emp.summary.kodeObjekPajak],
+      ["Jenis Pemotongan", emp.summary.jenisPemotongan],
+      ["Status", emp.summary.status],
     ]) {
       doc.text(`${label}`, mx, y);
-      doc.text(`: ${val}`, mx + 40, y);
+      doc.text(`: ${val}`, mx + 42, y);
       y += 5;
     }
-    y += 5;
+    y += 3;
 
     doc.setFont("helvetica", "bold"); doc.setFontSize(10);
-    doc.text("B. RINCIAN PENGHASILAN DAN PENGHITUNGAN PPh 21", mx, y); y += 5;
-
-    // DPP (bruto) dan PPh 21 terutang/dipotong dibulatkan ke rupiah penuh untuk bukti
-    // potong cetak (PER-11/PJ/2025 ps.129(3)): jumlahkan data mentah dulu (sudah terjadi
-    // di fetchData), baru dibulatkan sekali di sini. Tidak mengubah data tersimpan/layar.
-    const brutoR = roundRupiahTax(emp.total_bruto);
-    const terutangR = roundRupiahTax(emp.yearly_tax);
-    const dipotongR = roundRupiahTax(emp.total_pph21);
-    const selisihR = terutangR - dipotongR;
+    doc.text("B. RINCIAN PENGHASILAN DAN PENGHITUNGAN PPh 21 (urutan BPA1)", mx, y); y += 5;
 
     autoTable(doc, {
       startY: y,
       head: [["No", "Uraian", "Jumlah (Rp)"]],
-      body: [
-        ["1", "Penghasilan Bruto Setahun", formatRupiah(brutoR)],
-        ["2", "Biaya Jabatan (proporsional masa kerja)", `(${formatRupiah(emp.biaya_jabatan)})`],
-        ["3", "Iuran JHT + JP Karyawan", `(${formatRupiah(emp.total_bpjs_kt)})`],
-        ["4", "Penghasilan Netto Setahun", formatRupiah(emp.total_netto)],
-        ["5", `PTKP (${emp.ptkp_status})`, `(${formatRupiah(emp.ptkp_value)})`],
-        ["6", "Penghasilan Kena Pajak (PKP)", formatRupiah(emp.pkp)],
-        ["7", "PPh 21 Terutang Setahun", formatRupiah(terutangR)],
-        ["8", "PPh 21 Telah Dipotong", formatRupiah(dipotongR)],
-        ["9", selisihR < 0 ? "Pengembalian kelebihan PPh 21" : "Selisih (Kurang/Lebih Bayar)", formatRupiah(selisihR)],
-      ],
+      body: emp.summary.lines.map((line) => [String(line.no), line.label, formatRupiah(roundRupiahTax(line.value))]),
       margin: { left: mx, right: mx },
-      styles: { fontSize: 9, cellPadding: 3 },
+      styles: { fontSize: 8, cellPadding: 2.5 },
       headStyles: { fillColor: [0, 135, 81], textColor: 255, fontStyle: "bold" },
-      columnStyles: { 0: { cellWidth: 12, halign: "center" }, 1: { cellWidth: 100 }, 2: { halign: "right" } },
+      columnStyles: { 0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 110 }, 2: { halign: "right" } },
       didParseCell: (data) => {
-        const text = String(data.cell.raw);
-        if (["Penghasilan Kena Pajak (PKP)", "PPh 21 Terutang Setahun", "Selisih (Kurang/Lebih Bayar)"].some(s => text.includes(s))) {
-          data.cell.styles.fontStyle = "bold";
-        }
+        if ([8, 13, 15, 17, 19, 21, 23].includes(Number(data.row.raw?.[0]))) data.cell.styles.fontStyle = "bold";
       },
     });
 
-    const finalY = (doc as any).lastAutoTable?.finalY || y + 80;
+    const finalY = (doc as any).lastAutoTable?.finalY || y + 150;
 
+    if (emp.summary.brutoMismatch) {
+      doc.setFontSize(8); doc.setTextColor(200, 0, 0);
+      doc.text(`Catatan: rincian baris 1-7 tidak cocok dengan jumlah bruto tersimpan (selisih ${formatRupiah(emp.summary.brutoMismatchAmount)}).`, mx, finalY + 6);
+      doc.setTextColor(0);
+    }
+
+    const signX = pageWidth - mx - 65;
+    const kota = withholderConfig?.kota_penerbitan || "-";
     doc.setFontSize(9); doc.setFont("helvetica", "normal");
-    doc.text("Demikian bukti pemotongan ini dibuat dengan sebenarnya.", mx, finalY + 12);
+    doc.text(`${kota}, ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}`, signX, finalY + 14);
+    doc.text("Pemotong Pajak,", signX, finalY + 20);
+    doc.text(withholderConfig?.penandatangan_nama || "-", signX, finalY + 40);
+    doc.text(withholderConfig?.penandatangan_nik_npwp || "", signX, finalY + 45);
 
-    const signX = pageWidth - mx - 60;
-    doc.text(`Jakarta, ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}`, signX, finalY + 20);
-    doc.text("Pemotong Pajak,", signX, finalY + 26);
-    doc.text("PT. Kemika Karya Pratama", signX, finalY + 46);
+    doc.setFontSize(8); doc.setFont("helvetica", "bold"); doc.setTextColor(180, 0, 0);
+    doc.text("Bukan bukti potong resmi. BPA1 resmi diterbitkan dan diunduh melalui Coretax DJP.", mx, finalY + 55);
+    doc.setTextColor(128); doc.setFont("helvetica", "normal"); doc.setFontSize(7);
+    doc.text(`Dicetak pada: ${new Date().toLocaleString("id-ID")}`, mx, finalY + 60);
 
-    doc.setFontSize(7); doc.setTextColor(128);
-    doc.text("Dokumen ini digenerate secara otomatis oleh sistem.", mx, finalY + 55);
-    doc.text(`Dicetak pada: ${new Date().toLocaleString("id-ID")}`, mx, finalY + 59);
-
-    doc.save(`1721-A1_${emp.full_name.replace(/\s+/g, "_")}_${selectedYear}.pdf`);
-    toast({ title: "PDF 1721-A1 berhasil di-download" });
+    doc.save(`Rekap-BPA1_${emp.profile.full_name.replace(/\s+/g, "_")}_${selectedYear}.pdf`);
+    toast({ title: "PDF rekap BPA1 berhasil di-download" });
   };
 
   const generateAllPDF = async () => {
     for (const emp of data) {
       await generatePDF(emp);
     }
-    toast({ title: "Semua Bukti Potong berhasil di-download", description: `${data.length} file PDF` });
+    toast({ title: "Semua rekap berhasil di-download", description: `${data.length} file PDF` });
+  };
+
+  const handleExportXlsx = async () => {
+    const rows = data.map((emp) => {
+      const base: Record<string, string | number> = {
+        "Nama": emp.profile.full_name,
+        "NIK": emp.profile.nik,
+        "NPWP": emp.profile.npwp || "-",
+        "Jabatan": emp.profile.jabatan,
+        "PTKP": emp.summary.identitas.ptkpStatus,
+        "Tanggungan": emp.summary.identitas.jumlahTanggungan,
+        "Masa Perolehan": emp.summary.masaPerolehan,
+        "Jenis Pemotongan": emp.summary.jenisPemotongan,
+        "Kode Objek Pajak": emp.summary.kodeObjekPajak,
+        "Status": emp.summary.status,
+        "Rekonsiliasi Resign": emp.summary.isResignReconciliation ? "Ya" : "Tidak",
+        "Nomor BPA1": emp.summary.bpa1Number || "",
+      };
+      for (const line of emp.summary.lines) base[`${line.no}. ${line.label}`] = roundRupiahTax(line.value);
+      return base;
+    });
+    await exportToExcelFile(rows, "Rekap PPh21 BPA1", `Rekap-PPh21-BPA1-${selectedYear}.xlsx`);
+    toast({ title: "Ekspor XLSX berhasil" });
   };
 
   return (
@@ -244,30 +259,52 @@ const BuktiPotong1721A1 = () => {
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
-              <FileText className="h-7 w-7 text-primary" /> Bukti Potong 1721-A1
+              <FileText className="h-7 w-7 text-primary" /> Rekap PPh 21 Tahunan (BPA1)
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              Generate otomatis bukti pemotongan PPh 21 tahunan per karyawan
+              Lembar kerja urutan BPA1 untuk input ke Coretax — bukan bukti potong resmi
             </p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}>
               <SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger>
-              <SelectContent>{years.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
+              <SelectContent>{years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
             </Select>
             {data.length > 0 && (
-              <Button onClick={generateAllPDF} variant="outline" className="gap-2">
-                <Download className="h-4 w-4" /> Download Semua PDF
-              </Button>
+              <>
+                <Button onClick={handleExportXlsx} variant="outline" className="gap-2">
+                  <SheetIcon className="h-4 w-4" /> Ekspor rekap (XLSX)
+                </Button>
+                <Button onClick={generateAllPDF} variant="outline" className="gap-2">
+                  <Download className="h-4 w-4" /> Download Semua PDF
+                </Button>
+              </>
             )}
           </div>
         </div>
 
+        {!withholderConfig?.npwp && (
+          <Alert>
+            <Info className="h-4 w-4" />
+            <AlertDescription>
+              Identitas pemotong belum diisi. Rekap tetap bisa dipakai, tetapi lengkapi di Pengaturan Biaya Jabatan
+              → Identitas Pemotong PPh 21 agar PDF menampilkan NPWP/NITKU/kota/penandatangan yang benar.
+            </AlertDescription>
+          </Alert>
+        )}
+        <Alert>
+          <Info className="h-4 w-4" />
+          <AlertDescription>
+            Bukan bukti potong resmi. BPA1 resmi diterbitkan dan diunduh melalui Coretax DJP — rekap ini hanya
+            lembar kerja agar input ke Coretax tinggal menyalin.
+          </AlertDescription>
+        </Alert>
+
         {data.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Card><CardContent className="pt-6"><p className="text-2xl font-bold">{data.length}</p><p className="text-xs text-muted-foreground">Total Karyawan</p></CardContent></Card>
-            <Card><CardContent className="pt-6"><p className="text-lg font-bold">{formatRupiah(data.reduce((s, d) => s + d.total_bruto, 0))}</p><p className="text-xs text-muted-foreground">Total Bruto Tahunan</p></CardContent></Card>
-            <Card><CardContent className="pt-6"><p className="text-lg font-bold text-destructive">{formatRupiah(data.reduce((s, d) => s + d.total_pph21, 0))}</p><p className="text-xs text-muted-foreground">Total PPh 21 Tahunan</p></CardContent></Card>
+            <Card><CardContent className="pt-6"><p className="text-lg font-bold">{formatRupiah(data.reduce((s, d) => s + d.summary.byLine[8], 0))}</p><p className="text-xs text-muted-foreground">Total Bruto Tahunan</p></CardContent></Card>
+            <Card><CardContent className="pt-6"><p className="text-lg font-bold text-destructive">{formatRupiah(data.reduce((s, d) => s + d.summary.byLine[21], 0))}</p><p className="text-xs text-muted-foreground">Total PPh 21 Terutang</p></CardContent></Card>
           </div>
         )}
 
@@ -283,7 +320,7 @@ const BuktiPotong1721A1 = () => {
               <div className="text-center py-12 text-muted-foreground">
                 <FileText className="h-12 w-12 mx-auto mb-3 opacity-30" />
                 <p className="font-medium">Belum ada data payroll yang difinalisasi</p>
-                <p className="text-sm mt-1">Finalisasi payroll terlebih dahulu untuk membuat bukti potong</p>
+                <p className="text-sm mt-1">Finalisasi payroll terlebih dahulu untuk membuat rekap</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -292,24 +329,38 @@ const BuktiPotong1721A1 = () => {
                     <TableRow>
                       <TableHead className="w-[40px]">No</TableHead>
                       <TableHead>Nama</TableHead>
-                      <TableHead>NIK</TableHead>
                       <TableHead>PTKP</TableHead>
-                      <TableHead className="text-right">Bruto Tahunan</TableHead>
-                      <TableHead className="text-right">PPh 21</TableHead>
-                      <TableHead className="text-right">PKP</TableHead>
+                      <TableHead>Masa Perolehan</TableHead>
+                      <TableHead>Jenis Pemotongan</TableHead>
+                      <TableHead className="text-right">Bruto (8)</TableHead>
+                      <TableHead className="text-right">PKP (17)</TableHead>
+                      <TableHead className="text-right">PPh Terutang (21)</TableHead>
+                      <TableHead className="text-right">PPh Masa Terakhir (23)</TableHead>
+                      <TableHead>Kecocokan</TableHead>
+                      <TableHead>Resign</TableHead>
                       <TableHead className="w-[80px]"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.map((emp, idx) => (
-                      <TableRow key={emp.user_id}>
+                      <TableRow key={emp.userId}>
                         <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
-                        <TableCell className="font-medium">{emp.full_name}</TableCell>
-                        <TableCell className="text-sm">{emp.nik}</TableCell>
-                        <TableCell><Badge variant="outline">{emp.ptkp_status}</Badge></TableCell>
-                        <TableCell className="text-right text-sm">{formatRupiah(emp.total_bruto)}</TableCell>
-                        <TableCell className="text-right text-sm text-destructive">{formatRupiah(emp.total_pph21)}{emp.total_pph21 < 0 && <span className="block text-xs text-primary">{getPphLabel(emp.total_pph21)}</span>}</TableCell>
-                        <TableCell className="text-right text-sm">{formatRupiah(emp.pkp)}</TableCell>
+                        <TableCell className="font-medium">{emp.profile.full_name}</TableCell>
+                        <TableCell><Badge variant="outline">{emp.summary.identitas.ptkpStatus}</Badge></TableCell>
+                        <TableCell className="text-sm">{emp.summary.masaPerolehan}</TableCell>
+                        <TableCell className="text-sm">{emp.summary.jenisPemotongan}</TableCell>
+                        <TableCell className="text-right text-sm">{formatRupiah(emp.summary.byLine[8])}</TableCell>
+                        <TableCell className="text-right text-sm">{formatRupiah(emp.summary.byLine[17])}</TableCell>
+                        <TableCell className="text-right text-sm text-destructive">{formatRupiah(emp.summary.byLine[21])}</TableCell>
+                        <TableCell className="text-right text-sm">{formatRupiah(emp.summary.byLine[23])}</TableCell>
+                        <TableCell>
+                          {emp.summary.brutoMismatch
+                            ? <Badge variant="destructive">Rincian tidak cocok</Badge>
+                            : <Badge variant="secondary">Cocok</Badge>}
+                        </TableCell>
+                        <TableCell>
+                          {emp.summary.isResignReconciliation && <Badge variant="outline">Rekonsiliasi resign</Badge>}
+                        </TableCell>
                         <TableCell>
                           <Button variant="ghost" size="sm" className="h-7 px-2 gap-1" onClick={() => generatePDF(emp)}>
                             <Download className="h-3.5 w-3.5" /> PDF

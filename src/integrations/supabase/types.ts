@@ -2573,6 +2573,7 @@ export type Database = {
         Args: { p_reference_date: string; p_user_id: string }
         Returns: number
       }
+      get_tax_withholder_config: { Args: never; Returns: Json }
       get_work_hours: { Args: never; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
       has_role: {
@@ -2627,6 +2628,18 @@ export type Database = {
       }
       save_payroll_wage_bases: {
         Args: { p_overtime_base: string; p_thr_base: string }
+        Returns: undefined
+      }
+      save_tax_withholder_config: {
+        Args: {
+          p_alamat: string
+          p_kota_penerbitan: string
+          p_nama: string
+          p_nitku: string
+          p_npwp: string
+          p_penandatangan_nama: string
+          p_penandatangan_nik_npwp: string
+        }
         Returns: undefined
       }
       scan_missing_late_reasons: { Args: never; Returns: number }

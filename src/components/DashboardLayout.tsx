@@ -78,7 +78,7 @@ const navigationGroups = [
       { name: "Payroll Analytics", href: "/dashboard/payroll-analytics", icon: BarChart3 },
       { name: "Pinjaman", href: "/dashboard/loans", icon: CreditCard },
       { name: "Tarif TER PPh21", href: "/dashboard/ter-management", icon: FileText },
-      { name: "Bukti Potong 1721-A1", href: "/dashboard/bukti-potong", icon: FileCheck },
+      { name: "Rekap PPh 21 Tahunan (BPA1)", href: "/dashboard/bukti-potong", icon: FileCheck },
       { name: "Rekonsiliasi PPh 21 Resign", href: "/dashboard/rekonsiliasi-resign", icon: RotateCcw },
       { name: "Laporan PPh 21", href: "/dashboard/reports/pph21", icon: FileText },
       { name: "Laporan BPJS", href: "/dashboard/reports/bpjs", icon: FileText },

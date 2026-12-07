@@ -6,10 +6,26 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Save, Loader2, Info } from "lucide-react";
+import { ArrowLeft, Save, Loader2, Info, Landmark } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { formatRupiah } from "@/lib/payrollCalculation";
+import { Textarea } from "@/components/ui/textarea";
+
+interface TaxWithholderConfig {
+  npwp: string;
+  nitku: string;
+  nama: string;
+  alamat: string;
+  penandatangan_nama: string;
+  penandatangan_nik_npwp: string;
+  kota_penerbitan: string;
+}
+
+const DEFAULT_TAX_WITHHOLDER_CONFIG: TaxWithholderConfig = {
+  npwp: "", nitku: "", nama: "PT Kemika Karya Pratama", alamat: "",
+  penandatangan_nama: "", penandatangan_nik_npwp: "", kota_penerbitan: "",
+};
 
 export interface BiayaJabatanConfig {
   rate_percent: number;       // e.g. 5
@@ -28,9 +44,52 @@ export default function BiayaJabatanSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const [withholderConfig, setWithholderConfig] = useState<TaxWithholderConfig>(DEFAULT_TAX_WITHHOLDER_CONFIG);
+  const [savingWithholder, setSavingWithholder] = useState(false);
+
   useEffect(() => {
     fetchSettings();
+    fetchWithholderConfig();
   }, []);
+
+  const fetchWithholderConfig = async () => {
+    try {
+      const { data, error } = await supabase.rpc("get_tax_withholder_config");
+      if (error) throw error;
+      if (data) setWithholderConfig({ ...DEFAULT_TAX_WITHHOLDER_CONFIG, ...(data as Record<string, string>) });
+    } catch (error) {
+      console.error("Error fetching tax withholder config:", error);
+    }
+  };
+
+  const handleSaveWithholder = async () => {
+    if (withholderConfig.npwp && !/^\d+$/.test(withholderConfig.npwp)) {
+      toast({ title: "NPWP tidak valid", description: "NPWP hanya boleh berisi angka.", variant: "destructive" });
+      return;
+    }
+    if (withholderConfig.nitku && !/^\d+$/.test(withholderConfig.nitku)) {
+      toast({ title: "NITKU tidak valid", description: "NITKU hanya boleh berisi angka.", variant: "destructive" });
+      return;
+    }
+    setSavingWithholder(true);
+    try {
+      const { error } = await supabase.rpc("save_tax_withholder_config", {
+        p_npwp: withholderConfig.npwp,
+        p_nitku: withholderConfig.nitku,
+        p_nama: withholderConfig.nama,
+        p_alamat: withholderConfig.alamat,
+        p_penandatangan_nama: withholderConfig.penandatangan_nama,
+        p_penandatangan_nik_npwp: withholderConfig.penandatangan_nik_npwp,
+        p_kota_penerbitan: withholderConfig.kota_penerbitan,
+      });
+      if (error) throw error;
+      toast({ title: "Berhasil", description: "Identitas pemotong PPh 21 berhasil disimpan." });
+    } catch (error: any) {
+      toast({ title: "Gagal", description: error.message, variant: "destructive" });
+    } finally {
+      setSavingWithholder(false);
+    }
+  };
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -201,6 +260,54 @@ export default function BiayaJabatanSettings() {
             Simpan Pengaturan
           </Button>
         </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2"><Landmark className="h-5 w-5" /> Identitas Pemotong PPh 21</CardTitle>
+            <CardDescription>Dipakai pada rekap PPh 21 tahunan berformat BPA1 (pengganti kota/penandatangan hardcode)</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>NPWP Perusahaan</Label>
+                <Input value={withholderConfig.npwp} onChange={(e) => setWithholderConfig({ ...withholderConfig, npwp: e.target.value })} placeholder="Hanya angka" />
+              </div>
+              <div className="space-y-2">
+                <Label>NITKU</Label>
+                <Input value={withholderConfig.nitku} onChange={(e) => setWithholderConfig({ ...withholderConfig, nitku: e.target.value })} placeholder="Hanya angka" />
+              </div>
+              <div className="space-y-2">
+                <Label>Nama Pemotong</Label>
+                <Input value={withholderConfig.nama} onChange={(e) => setWithholderConfig({ ...withholderConfig, nama: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Kota Penerbitan</Label>
+                <Input value={withholderConfig.kota_penerbitan} onChange={(e) => setWithholderConfig({ ...withholderConfig, kota_penerbitan: e.target.value })} placeholder="mis. Jakarta" />
+              </div>
+              <div className="space-y-2">
+                <Label>Nama Penandatangan</Label>
+                <Input value={withholderConfig.penandatangan_nama} onChange={(e) => setWithholderConfig({ ...withholderConfig, penandatangan_nama: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>NIK/NPWP Penandatangan</Label>
+                <Input value={withholderConfig.penandatangan_nik_npwp} onChange={(e) => setWithholderConfig({ ...withholderConfig, penandatangan_nik_npwp: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Alamat</Label>
+              <Textarea value={withholderConfig.alamat} onChange={(e) => setWithholderConfig({ ...withholderConfig, alamat: e.target.value })} rows={2} />
+            </div>
+            {!withholderConfig.npwp && (
+              <div className="flex items-center gap-2 text-sm text-amber-600">
+                <Info className="h-4 w-4" /> Identitas pemotong belum diisi — rekap tetap jalan dengan peringatan ini.
+              </div>
+            )}
+            <Button onClick={handleSaveWithholder} disabled={savingWithholder} className="gap-2">
+              {savingWithholder ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Simpan Identitas Pemotong
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </DashboardLayout>
   );

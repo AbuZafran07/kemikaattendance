@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { FileText, Loader2, Download } from "lucide-react";
-import { formatRupiah, PTKP_VALUES, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax } from "@/lib/payrollCalculation";
+import { formatRupiah, PTKP_VALUES, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax, roundDownPkp } from "@/lib/payrollCalculation";
 import { loadTaxConfig } from "@/lib/payrollTaxData";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -104,7 +104,7 @@ const BuktiPotong1721A1 = () => {
         const biayaJabatan = calculateBiayaJabatan(agg.bruto, monthsByUser.get(uid)?.size || 1, taxConfig.rate, taxConfig.maxYearly);
         const totalPengurang = biayaJabatan + agg.bpjsKt;
         const taxNetto = agg.bruto - totalPengurang;
-        const pkp = Math.max(0, taxNetto - agg.ptkpValue);
+        const pkp = roundDownPkp(taxNetto - agg.ptkpValue);
         return {
           user_id: uid,
           full_name: prof?.full_name || "Unknown",

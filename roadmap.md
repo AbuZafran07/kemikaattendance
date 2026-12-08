@@ -1,7 +1,7 @@
 # Agent integrations
 # Vehicle handover validation and GA navigation
-- [ ] Tighten only pickup/return RPCs and run rollback-isolated SQL checks for empty/missing photos, booking dates and storage paths/objects.
-- [ ] Use the shared dashboard layout for Kendaraan GA and verify signed-in desktop/mobile navigation.
+- [x] Tighten only pickup/return RPCs; 17 rollback-isolated SQL checks pass for empty/missing photos, inclusive WIB booking dates and storage paths/objects; no test records remain.
+- [x] Use the shared dashboard layout for Kendaraan GA; signed-in desktop, 1009px menu and mobile navigation verified, 11 existing vehicle tests pass and preview builds cleanly.
 # Employee JHT/JP display correction
 - [x] Share historical-row BPJS split across PDFs, payroll details and Excel without changing totals or stored payroll.
 - [x] Run 14 new split tests plus 24 payroll regressions; all 191 January–November rows preserve totals with no fallbacks; signed-in October/November PDF, slip, Excel and mobile detail verified; source fingerprints unchanged.

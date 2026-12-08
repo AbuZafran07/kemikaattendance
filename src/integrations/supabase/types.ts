@@ -2533,6 +2533,341 @@ export type Database = {
         }
         Relationships: []
       }
+      vehicle_blocks: {
+        Row: {
+          created_at: string
+          created_by: string
+          end_date: string
+          id: string
+          reason: string
+          start_date: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          end_date: string
+          id?: string
+          reason: string
+          start_date: string
+          vehicle_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          end_date?: string
+          id?: string
+          reason?: string
+          start_date?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_blocks_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_bookings: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          confirm_notes: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          created_at: string
+          end_date: string
+          end_time: string
+          flags: string[]
+          fuel_end: number | null
+          fuel_start: number | null
+          id: string
+          km_end: number | null
+          km_start: number | null
+          notes: string | null
+          passengers: number
+          pickup_at: string | null
+          pickup_lat: number | null
+          pickup_lng: number | null
+          purpose: string
+          reject_reason: string | null
+          return_at: string | null
+          return_lat: number | null
+          return_lng: number | null
+          return_notes: string | null
+          start_date: string
+          start_time: string
+          status: string
+          updated_at: string
+          user_id: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          confirm_notes?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          end_date: string
+          end_time: string
+          flags?: string[]
+          fuel_end?: number | null
+          fuel_start?: number | null
+          id?: string
+          km_end?: number | null
+          km_start?: number | null
+          notes?: string | null
+          passengers?: number
+          pickup_at?: string | null
+          pickup_lat?: number | null
+          pickup_lng?: number | null
+          purpose: string
+          reject_reason?: string | null
+          return_at?: string | null
+          return_lat?: number | null
+          return_lng?: number | null
+          return_notes?: string | null
+          start_date: string
+          start_time: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          vehicle_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          confirm_notes?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          end_date?: string
+          end_time?: string
+          flags?: string[]
+          fuel_end?: number | null
+          fuel_start?: number | null
+          id?: string
+          km_end?: number | null
+          km_start?: number | null
+          notes?: string | null
+          passengers?: number
+          pickup_at?: string | null
+          pickup_lat?: number | null
+          pickup_lng?: number | null
+          purpose?: string
+          reject_reason?: string | null
+          return_at?: string | null
+          return_lat?: number | null
+          return_lng?: number | null
+          return_notes?: string | null
+          start_date?: string
+          start_time?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_bookings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_bookings_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_documents: {
+        Row: {
+          doc_type: string
+          expiry_date: string | null
+          file_path: string | null
+          id: string
+          policy_number: string | null
+          updated_at: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          doc_type: string
+          expiry_date?: string | null
+          file_path?: string | null
+          id?: string
+          policy_number?: string | null
+          updated_at?: string
+          vehicle_id: string
+        }
+        Update: {
+          doc_type?: string
+          expiry_date?: string | null
+          file_path?: string | null
+          id?: string
+          policy_number?: string | null
+          updated_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_documents_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_managers: {
+        Row: {
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_managers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_photos: {
+        Row: {
+          booking_id: string
+          created_at: string
+          created_by: string
+          id: string
+          kind: string
+          lat: number | null
+          lng: number | null
+          storage_path: string
+          taken_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          kind: string
+          lat?: number | null
+          lng?: number | null
+          storage_path: string
+          taken_at?: string
+        }
+        Update: {
+          booking_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+          lat?: number | null
+          lng?: number | null
+          storage_path?: string
+          taken_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_photos_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_service_settings: {
+        Row: {
+          last_service_km: number
+          remind_before_km: number
+          service_interval_km: number
+          updated_at: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          last_service_km?: number
+          remind_before_km?: number
+          service_interval_km?: number
+          updated_at?: string
+          vehicle_id: string
+        }
+        Update: {
+          last_service_km?: number
+          remind_before_km?: number
+          service_interval_km?: number
+          updated_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_service_settings_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: true
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicles: {
+        Row: {
+          color: string | null
+          created_at: string
+          current_km: number
+          id: string
+          is_active: boolean
+          name: string
+          plate_number: string
+          updated_at: string
+          year: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          color?: string | null
+          created_at?: string
+          current_km?: number
+          id?: string
+          is_active?: boolean
+          name: string
+          plate_number: string
+          updated_at?: string
+          year?: number | null
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          current_km?: number
+          id?: string
+          is_active?: boolean
+          name?: string
+          plate_number?: string
+          updated_at?: string
+          year?: number | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -2709,6 +3044,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      is_vehicle_manager: { Args: { p_uid: string }; Returns: boolean }
       late_reason_deadline_hours: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -2785,6 +3121,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      send_vehicle_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       set_unlock_letter_document: {
         Args: { p_document_url: string; p_letter_id: string }
         Returns: undefined
@@ -2819,6 +3159,76 @@ export type Database = {
           p_coaching_id: string
           p_lock_id: string
           p_unlock_letter_id: string
+        }
+        Returns: undefined
+      }
+      vehicle_approve: { Args: { p_booking_id: string }; Returns: undefined }
+      vehicle_calendar: {
+        Args: { p_from: string; p_to: string; p_vehicle_id: string }
+        Returns: {
+          booking_id: string
+          borrower_name: string
+          departemen: string
+          end_date: string
+          end_time: string
+          purpose: string
+          start_date: string
+          start_time: string
+          status: string
+        }[]
+      }
+      vehicle_cancel: { Args: { p_booking_id: string }; Returns: undefined }
+      vehicle_confirm_return: {
+        Args: { p_booking_id: string; p_notes: string }
+        Returns: undefined
+      }
+      vehicle_due_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          event_key: string
+          message: string
+          notif_type: string
+          related_id: string
+          title: string
+          user_id: string
+        }[]
+      }
+      vehicle_pickup: {
+        Args: {
+          p_booking_id: string
+          p_fuel_start: number
+          p_km_start: number
+          p_lat: number
+          p_lng: number
+          p_photos: Json
+        }
+        Returns: undefined
+      }
+      vehicle_reject: {
+        Args: { p_booking_id: string; p_reason: string }
+        Returns: undefined
+      }
+      vehicle_request_booking: {
+        Args: {
+          p_end_date: string
+          p_end_time: string
+          p_passengers?: number
+          p_purpose: string
+          p_start_date: string
+          p_start_time: string
+          p_vehicle_id: string
+        }
+        Returns: string
+      }
+      vehicle_return: {
+        Args: {
+          p_booking_id: string
+          p_fuel_end: number
+          p_km_end: number
+          p_lat: number
+          p_lng: number
+          p_notes: string
+          p_photos: Json
         }
         Returns: undefined
       }

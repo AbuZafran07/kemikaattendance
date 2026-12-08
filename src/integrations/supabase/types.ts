@@ -2107,6 +2107,108 @@ export type Database = {
         }
         Relationships: []
       }
+      pph21_resign_reconciliations: {
+        Row: {
+          approved_by: string | null
+          biaya_jabatan: number
+          bpa1_number: string | null
+          bruto: number
+          created_at: string
+          created_by: string | null
+          id: string
+          iuran_pegawai: number
+          last_tax_month: number
+          months_worked: number
+          neto: number
+          notes: string | null
+          pkp: number
+          pph_bulan_terakhir_tersimpan: number
+          pph_dipotong_sebelumnya: number
+          pph_masa_terakhir_seharusnya: number
+          pph_terutang: number
+          ptkp_status: string
+          ptkp_value: number
+          refund_paid_at: string | null
+          refund_reference: string | null
+          resign_date: string
+          spt_pembetulan_note: string | null
+          status: string
+          tax_year: number
+          total_pengembalian: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_by?: string | null
+          biaya_jabatan: number
+          bpa1_number?: string | null
+          bruto: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          iuran_pegawai: number
+          last_tax_month: number
+          months_worked: number
+          neto: number
+          notes?: string | null
+          pkp: number
+          pph_bulan_terakhir_tersimpan: number
+          pph_dipotong_sebelumnya: number
+          pph_masa_terakhir_seharusnya: number
+          pph_terutang: number
+          ptkp_status: string
+          ptkp_value: number
+          refund_paid_at?: string | null
+          refund_reference?: string | null
+          resign_date: string
+          spt_pembetulan_note?: string | null
+          status?: string
+          tax_year: number
+          total_pengembalian: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          approved_by?: string | null
+          biaya_jabatan?: number
+          bpa1_number?: string | null
+          bruto?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          iuran_pegawai?: number
+          last_tax_month?: number
+          months_worked?: number
+          neto?: number
+          notes?: string | null
+          pkp?: number
+          pph_bulan_terakhir_tersimpan?: number
+          pph_dipotong_sebelumnya?: number
+          pph_masa_terakhir_seharusnya?: number
+          pph_terutang?: number
+          ptkp_status?: string
+          ptkp_value?: number
+          refund_paid_at?: string | null
+          refund_reference?: string | null
+          resign_date?: string
+          spt_pembetulan_note?: string | null
+          status?: string
+          tax_year?: number
+          total_pengembalian?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pph21_resign_reconciliations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pph21_ter_rates: {
         Row: {
           bruto_max: number
@@ -2586,6 +2688,10 @@ export type Database = {
         Args: { p_reference_date: string; p_user_id: string }
         Returns: number
       }
+      get_tax_withholder_config: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
       has_role: {
@@ -2653,6 +2759,18 @@ export type Database = {
       }
       save_payroll_wage_bases: {
         Args: { p_overtime_base: string; p_thr_base: string }
+        Returns: undefined
+      }
+      save_tax_withholder_config: {
+        Args: {
+          p_alamat: string
+          p_kota_penerbitan: string
+          p_nama: string
+          p_nitku: string
+          p_npwp: string
+          p_penandatangan_nama: string
+          p_penandatangan_nik_npwp: string
+        }
         Returns: undefined
       }
       scan_missing_late_reasons: {

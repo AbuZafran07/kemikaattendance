@@ -155,6 +155,13 @@
       "when": 1796702400000,
       "tag": "0021_tax_withholder_config",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796702400001,
+      "tag": "0022_pph21_resign_reconciliations_tax_withholder_config",
+      "breakpoints": true
     }
   ]
 }

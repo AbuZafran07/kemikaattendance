@@ -32,6 +32,7 @@ import { format } from "date-fns";
 import MarqueeBanner from "@/components/MarqueeBanner";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import MyDelegatedTasks from "@/components/MyDelegatedTasks";
+import TodayVehicleCard from "@/components/TodayVehicleCard";
 
 // Office coordinates and work hours will be fetched from system settings
 
@@ -1006,6 +1007,9 @@ const EmployeeView = () => {
           </CardContent>
         </Card>
 
+
+        {/* Mobil hari ini - hanya tampil bila ada peminjaman aktif hari ini */}
+        <TodayVehicleCard />
 
         {/* My Delegated Tasks - Tugas yang didelegasikan ke saya */}
         <MyDelegatedTasks />

@@ -17,9 +17,11 @@ interface CameraCaptureProps {
   onClose: () => void;
   isOpen: boolean;
   title?: string;
+  /** Lewati pengambilan & validasi lokasi kantor (dipakai di luar konteks absensi, misalnya modul kendaraan). */
+  skipOfficeCheck?: boolean;
 }
 
-export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto Absensi" }: CameraCaptureProps) => {
+export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto Absensi", skipOfficeCheck = false }: CameraCaptureProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -91,8 +93,8 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
         logger.error('Failed to fetch office locations:', err);
       }
     };
-    fetchOfficeLocations();
-  }, []);
+    if (!skipOfficeCheck) fetchOfficeLocations();
+  }, [skipOfficeCheck]);
 
   // 🕒 Update waktu real-time setiap detik
   useEffect(() => {
@@ -134,10 +136,10 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
 
   // Fetch lokasi saat kamera dibuka dan office locations sudah tersedia
   useEffect(() => {
-    if (isOpen && officeLocations.length > 0) {
+    if (isOpen && (skipOfficeCheck || officeLocations.length > 0)) {
       getCurrentLocation();
     }
-  }, [isOpen, officeLocations]);
+  }, [isOpen, officeLocations, skipOfficeCheck]);
 
   // Re-validate lokasi saat office locations berubah
   useEffect(() => {
@@ -267,15 +269,17 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
     // Tampilkan alamat dengan max length untuk mencegah overflow
     const displayAddr = addrText.length > 60 ? addrText.substring(0, 57) + "..." : addrText;
     ctx.fillText(displayAddr, 20, canvas.height - 48);
-    ctx.fillStyle = locationStatus.inside ? "#00ff7f" : "#ff4d4f";
-    ctx.fillText(areaStatus, 20, canvas.height - 24);
+    if (!skipOfficeCheck) {
+      ctx.fillStyle = locationStatus.inside ? "#00ff7f" : "#ff4d4f";
+      ctx.fillText(areaStatus, 20, canvas.height - 24);
+    }
 
     // Simpan hasil foto ke blob
     canvas.toBlob(
       (blob) => {
         if (blob) {
           const url = URL.createObjectURL(blob);
-          onCapture(url, locationStatus.inside);
+          onCapture(url, skipOfficeCheck ? true : locationStatus.inside);
           stopCamera();
           onClose();
         }

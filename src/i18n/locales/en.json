@@ -308,6 +308,8 @@
       "leaveDesc": "Submit annual leave, permit, or sick leave",
       "travelTitle": "Request Business Travel",
       "travelDesc": "Submit a business travel request",
+      "vehicleTitle": "Vehicle Booking",
+      "vehicleDesc": "Request an office car for business purposes",
       "overtimeTitle": "Request Overtime",
       "overtimeDesc": "Submit overtime hours",
       "historyTitle": "Request History",

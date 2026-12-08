@@ -77,6 +77,10 @@ import Training from "./pages/Training";
 import EmployeeTrainingPage from "./pages/EmployeeTraining";
 import AssetManagement from "./pages/AssetManagement";
 import ExitManagement from "./pages/ExitManagement";
+import VehicleBooking from "./pages/VehicleBooking";
+import MyVehicleBookings from "./pages/MyVehicleBookings";
+import VehicleBookingDetail from "./pages/VehicleBookingDetail";
+import VehicleManagement from "./pages/VehicleManagement";
 import OAuthConsent from "./pages/OAuthConsent";
 
 const queryClient = new QueryClient();
@@ -135,6 +139,7 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/dashboard/training" element={<ProtectedRoute requireAdmin><Training /></ProtectedRoute>} />
             <Route path="/dashboard/assets" element={<ProtectedRoute requireAdmin><AssetManagement /></ProtectedRoute>} />
             <Route path="/dashboard/exit-management" element={<ProtectedRoute requireAdmin><ExitManagement /></ProtectedRoute>} />
+            <Route path="/dashboard/vehicles" element={<ProtectedRoute><VehicleManagement /></ProtectedRoute>} />
             <Route path="/employee/training" element={<ProtectedRoute><EmployeeTrainingPage /></ProtectedRoute>} />
             <Route path="/employee" element={<ProtectedRoute><EmployeeView /></ProtectedRoute>} />
             <Route path="/employee/face-enrollment" element={<ProtectedRoute><FaceEnrollment /></ProtectedRoute>} />
@@ -149,6 +154,9 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/employee/request-history" element={<ProtectedRoute><RequestHistory /></ProtectedRoute>} />
             <Route path="/employee/profile" element={<ProtectedRoute><EmployeeProfile /></ProtectedRoute>} />
             <Route path="/employee/payroll-history" element={<ProtectedRoute><EmployeePayrollHistory /></ProtectedRoute>} />
+            <Route path="/employee/vehicles" element={<ProtectedRoute><VehicleBooking /></ProtectedRoute>} />
+            <Route path="/employee/vehicles/my" element={<ProtectedRoute><MyVehicleBookings /></ProtectedRoute>} />
+            <Route path="/employee/vehicles/:id" element={<ProtectedRoute><VehicleBookingDetail /></ProtectedRoute>} />
             <Route path="/employee/loans" element={<ProtectedRoute><EmployeeLoanHistory /></ProtectedRoute>} />
             <Route path="/dashboard/settings/notifications" element={<ProtectedRoute requireAdmin><NotificationSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/company-bank" element={<ProtectedRoute requireAdmin><CompanyBankSettings /></ProtectedRoute>} />

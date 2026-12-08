@@ -29,6 +29,7 @@ import {
   Laptop,
   DoorOpen,
   RotateCcw,
+  Car,
 } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,7 @@ const navigationGroups = [
       { name: "Training & Sertifikasi", href: "/dashboard/training", icon: GraduationCap },
       { name: "Manajemen Aset", href: "/dashboard/assets", icon: Laptop },
       { name: "Exit Management", href: "/dashboard/exit-management", icon: DoorOpen },
+      { name: "Kendaraan (GA)", href: "/dashboard/vehicles", icon: Car },
     ],
   },
   {

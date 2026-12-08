@@ -688,6 +688,15 @@ END $$;
 REVOKE ALL ON FUNCTION public.send_vehicle_reminders() FROM PUBLIC, authenticated;
 GRANT EXECUTE ON FUNCTION public.send_vehicle_reminders() TO service_role;
 
+-- Default ACL Supabase memberi EXECUTE langsung ke anon pada fungsi baru, jadi
+-- REVOKE dari PUBLIC saja tidak mencabutnya untuk anon. Cabut eksplisit di sini
+-- untuk 3 fungsi yang membaca/menulis data (vehicle_calendar membocorkan nama
+-- peminjam; vehicle_due_reminders & send_vehicle_reminders membaca/menulis
+-- notifikasi) jika dipanggil tanpa login.
+REVOKE ALL ON FUNCTION public.vehicle_calendar(UUID, DATE, DATE) FROM anon;
+REVOKE ALL ON FUNCTION public.vehicle_due_reminders() FROM anon;
+REVOKE ALL ON FUNCTION public.send_vehicle_reminders() FROM anon;
+
 -- =========================================================================
 -- RLS
 -- =========================================================================

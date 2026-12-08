@@ -169,6 +169,13 @@
       "when": 1796788800001,
       "tag": "0023_vehicle_revoke_anon_execute",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796788800002,
+      "tag": "0024_restrict_vehicle_reads_to_assigned_roles",
+      "breakpoints": true
     }
   ]
 }

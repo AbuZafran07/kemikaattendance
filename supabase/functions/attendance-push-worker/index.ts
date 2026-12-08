@@ -1,5 +1,5 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2.120.0/cors';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { attendancePushStore, drainAttendancePush } from '../_shared/attendance-push.ts';
 

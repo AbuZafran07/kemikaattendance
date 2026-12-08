@@ -10,9 +10,9 @@
 // Dijadwalkan mirip checkout-reminder (lihat komentar di file itu): lewat pg_cron /
 // Supabase Dashboard Cron Jobs, dipanggil setelah jam kerja selesai setiap hari kerja.
 
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2.120.0/cors';
 import { authenticateCronRequest } from '../_shared/cron-auth.ts';
 import { attendancePushStore, drainAttendancePush } from '../_shared/attendance-push.ts';
 

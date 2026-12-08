@@ -105,6 +105,8 @@ const EmployeeView = () => {
     distance: number;
   } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [calendarTab, setCalendarTab] = useState<"kalender" | "mobil">("kalender");
+  const calendarCardRef = useRef<HTMLDivElement>(null);
   const [lateReasonDialog, setLateReasonDialog] = useState<{
     open: boolean;
     type: "terlambat" | "pulang_cepat";
@@ -1009,13 +1011,20 @@ const EmployeeView = () => {
 
 
         {/* Mobil hari ini - hanya tampil bila ada peminjaman aktif hari ini */}
-        <TodayVehicleCard />
+        <TodayVehicleCard
+          onClick={() => {
+            setCalendarTab("mobil");
+            calendarCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        />
 
         {/* My Delegated Tasks - Tugas yang didelegasikan ke saya */}
         <MyDelegatedTasks />
 
         {/* Company Calendar */}
-        <CompanyCalendar />
+        <div ref={calendarCardRef}>
+          <CompanyCalendar activeTab={calendarTab} onTabChange={setCalendarTab} />
+        </div>
       </div>
 
       <EmployeeBottomNav />

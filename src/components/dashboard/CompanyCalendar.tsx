@@ -7,12 +7,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Calendar, ChevronLeft, ChevronRight, Star, Palmtree, Clock, Briefcase, Plane, CalendarDays, Plus, Pencil, Trash2 } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Calendar, ChevronLeft, ChevronRight, Star, Palmtree, Clock, Briefcase, Plane, CalendarDays, Plus, Pencil, Trash2, Car, User2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday, parseISO } from "date-fns";
 import { id } from "date-fns/locale";
+import { VehicleRequestForm, type VehicleRow } from "@/components/vehicle/VehicleRequestForm";
+import { getVehicleDayStatus, getVehicleDayColorClass, isVehicleDayBookable, type VehicleDayStatus } from "@/lib/vehicleBooking";
 
 interface Holiday {
   id: string;
@@ -50,6 +55,18 @@ interface CompanyEvent {
   end_date: string;
 }
 
+interface VehicleCalendarRow {
+  booking_id: string;
+  start_date: string;
+  end_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  borrower_name: string | null;
+  departemen: string | null;
+  purpose: string;
+  status: string;
+}
+
 const leaveTypeLabels: Record<string, string> = {
   cuti_tahunan: "Cuti Tahunan",
   izin: "Izin",
@@ -58,10 +75,31 @@ const leaveTypeLabels: Record<string, string> = {
   izin_khusus: "Izin Khusus",
 };
 
-const CompanyCalendar = () => {
+type CalendarTab = "kalender" | "mobil";
+
+interface CompanyCalendarProps {
+  /** Dikontrol dari luar (mis. kartu "Mobil hari ini" di Home membuka tab Mobil). Tanpa ini, tab dikelola sendiri. */
+  activeTab?: CalendarTab;
+  onTabChange?: (tab: CalendarTab) => void;
+}
+
+const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
   const { user, userRole } = useAuth();
   const isAdmin = userRole === "admin";
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [internalTab, setInternalTab] = useState<CalendarTab>("kalender");
+  const resolvedTab = activeTab ?? internalTab;
+  const handleTabChange = (tab: string) => {
+    setInternalTab(tab as CalendarTab);
+    onTabChange?.(tab as CalendarTab);
+  };
+
+  const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string>("");
+  const [vehicleCalendar, setVehicleCalendar] = useState<VehicleCalendarRow[]>([]);
+  const [loadingVehicleCalendar, setLoadingVehicleCalendar] = useState(false);
+  const [bookingSheetDate, setBookingSheetDate] = useState<Date | null>(null);
+  const [vehicleDetailDate, setVehicleDetailDate] = useState<Date | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [specialPeriods, setSpecialPeriods] = useState<SpecialPeriod[]>([]);
   const [leaveDaysMap, setLeaveDaysMap] = useState<Map<string, LeaveDay[]>>(new Map());
@@ -189,6 +227,58 @@ const CompanyCalendar = () => {
     }
     setTravelDaysMap(map);
   };
+  useEffect(() => {
+    if (resolvedTab !== "mobil" || vehicles.length > 0) return;
+    const fetchVehicles = async () => {
+      const { data, error } = await supabase
+        .from("vehicles" as any)
+        .select("id, name, plate_number, is_active")
+        .eq("is_active", true)
+        .order("name");
+      const rows = (data as any[]) || [];
+      if (!error && rows.length > 0) {
+        setVehicles(rows as VehicleRow[]);
+        setSelectedVehicleId(rows[0].id);
+      }
+    };
+    fetchVehicles();
+  }, [resolvedTab, vehicles.length]);
+
+  const fetchVehicleCalendar = async () => {
+    if (!selectedVehicleId) return;
+    setLoadingVehicleCalendar(true);
+    const from = format(startOfMonth(currentMonth), "yyyy-MM-dd");
+    const to = format(endOfMonth(currentMonth), "yyyy-MM-dd");
+    const { data, error } = await supabase.rpc("vehicle_calendar" as any, {
+      p_vehicle_id: selectedVehicleId,
+      p_from: from,
+      p_to: to,
+    });
+    if (!error && data) setVehicleCalendar(data as VehicleCalendarRow[]);
+    setLoadingVehicleCalendar(false);
+  };
+
+  useEffect(() => {
+    if (resolvedTab !== "mobil" || !selectedVehicleId) return;
+    fetchVehicleCalendar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedTab, selectedVehicleId, currentMonth]);
+
+  const vehicleCalendarMap = useMemo(() => {
+    const map = new Map<string, VehicleCalendarRow[]>();
+    vehicleCalendar.forEach((row) => {
+      const start = parseISO(row.start_date);
+      const end = parseISO(row.end_date);
+      eachDayOfInterval({ start, end }).forEach((d) => {
+        const key = format(d, "yyyy-MM-dd");
+        const existing = map.get(key) || [];
+        existing.push(row);
+        map.set(key, existing);
+      });
+    });
+    return map;
+  }, [vehicleCalendar]);
+
   const fetchCompanyEvents = async () => {
     const mStart = format(startOfMonth(currentMonth), "yyyy-MM-dd");
     const mEnd = format(endOfMonth(currentMonth), "yyyy-MM-dd");
@@ -221,6 +311,7 @@ const CompanyCalendar = () => {
 
   const startDayOfWeek = getDay(monthStart);
   const paddingDays = startDayOfWeek;
+  const todayDateStr = format(new Date(), "yyyy-MM-dd");
 
   const holidayMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -378,8 +469,18 @@ const CompanyCalendar = () => {
             </Button>
           </div>
         </div>
+        <Tabs value={resolvedTab} onValueChange={handleTabChange} className="mt-2">
+          <TabsList className="w-full">
+            <TabsTrigger value="kalender" className="flex-1">Kalender</TabsTrigger>
+            <TabsTrigger value="mobil" className="flex-1">
+              <Car className="h-3.5 w-3.5 mr-1" /> Mobil
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </CardHeader>
       <CardContent className="pt-0">
+      {resolvedTab === "kalender" && (
+        <>
         {/* Day headers */}
         <div className="grid grid-cols-7 gap-0.5 mb-1">
           {dayNames.map(d => (
@@ -552,6 +653,120 @@ const CompanyCalendar = () => {
             Hari Ini
           </div>
         </div>
+        </>
+      )}
+
+      {resolvedTab === "mobil" && (
+        <>
+          {vehicles.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              {loadingVehicleCalendar ? "Memuat data mobil..." : "Belum ada mobil aktif."}
+            </p>
+          ) : (
+            <>
+              <div className="mb-3">
+                <Select value={selectedVehicleId} onValueChange={setSelectedVehicleId}>
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue placeholder="Pilih mobil" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vehicles.map((v) => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.name} — {v.plate_number}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Day headers */}
+              <div className="grid grid-cols-7 gap-0.5 mb-1">
+                {dayNames.map(d => (
+                  <div key={`v-${d}`} className="text-center text-xs font-medium text-muted-foreground py-1">
+                    {d}
+                  </div>
+                ))}
+              </div>
+
+              {/* Vehicle availability grid */}
+              <div className="grid grid-cols-7 gap-0.5">
+                {Array.from({ length: paddingDays }).map((_, i) => (
+                  <div key={`vpad-${i}`} className="aspect-square" />
+                ))}
+
+                {daysInMonth.map(date => {
+                  const dateStr = format(date, "yyyy-MM-dd");
+                  const rowsOnDate = vehicleCalendarMap.get(dateStr) || [];
+                  const dayStatus = getVehicleDayStatus(dateStr, todayDateStr, rowsOnDate.map((r) => r.status));
+                  const colorClass = getVehicleDayColorClass(dayStatus);
+                  const bookable = isVehicleDayBookable(dayStatus);
+                  const holidayName = holidayMap.get(dateStr);
+                  const companyEvents = companyEventsMap.get(dateStr);
+                  const marker = holidayName || companyEvents;
+
+                  const handleVehicleDateClick = () => {
+                    if (bookable) {
+                      setBookingSheetDate(date);
+                    } else if (dayStatus !== "lampau") {
+                      setVehicleDetailDate(date);
+                    }
+                  };
+
+                  const cell = (
+                    <div
+                      key={dateStr}
+                      onClick={handleVehicleDateClick}
+                      className={`aspect-square rounded-md flex flex-col items-center justify-center text-[10px] relative transition-colors p-0.5 border ${colorClass} ${dayStatus !== "lampau" ? "cursor-pointer" : "cursor-default"}`}
+                    >
+                      <span className="font-medium text-xs">{format(date, "d")}</span>
+                      {marker && <div className="h-1 w-1 rounded-full bg-muted-foreground/50 mt-0.5" />}
+                    </div>
+                  );
+
+                  if (rowsOnDate.length === 0) return cell;
+
+                  return (
+                    <Tooltip key={`vt-${dateStr}`}>
+                      <TooltipTrigger asChild>{cell}</TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-[200px]">
+                        <div className="space-y-1">
+                          <p className="font-medium text-xs">{format(date, "d MMMM yyyy", { locale: id })}</p>
+                          {rowsOnDate.map((r, i) => (
+                            <div key={i} className="flex items-center gap-1 text-xs">
+                              <User2 className="h-3 w-3 text-muted-foreground" />
+                              <span>{r.status === "blokir_servis" ? `Blokir servis: ${r.purpose}` : `${r.borrower_name} — ${r.purpose}`}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+
+              {/* Legend tab Mobil */}
+              <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className="h-2 w-2 rounded-full bg-green-500" />
+                  Kosong
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className="h-2 w-2 rounded-full bg-amber-500" />
+                  Menunggu Approval
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className="h-2 w-2 rounded-full bg-red-500" />
+                  Dipakai / Diblokir Servis
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <div className="h-2 w-2 rounded-full bg-muted-foreground/40" />
+                  Tanggal Lampau
+                </div>
+              </div>
+            </>
+          )}
+        </>
+      )}
       </CardContent>
 
       {/* Detail Dialog */}
@@ -832,6 +1047,85 @@ const CompanyCalendar = () => {
             <Button variant="outline" onClick={() => setEditingEvent(null)}>Batal</Button>
             <Button onClick={handleEditEvent} disabled={!editEventTitle.trim()}>Simpan</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sheet pengajuan peminjaman mobil (tab Mobil, klik sel kosong) */}
+      <Sheet open={!!bookingSheetDate} onOpenChange={(open) => !open && setBookingSheetDate(null)}>
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <Car className="h-4 w-4" />
+              {bookingSheetDate && format(bookingSheetDate, "EEEE, d MMMM yyyy", { locale: id })}
+            </SheetTitle>
+          </SheetHeader>
+          {bookingSheetDate && (() => {
+            const dateStr = format(bookingSheetDate, "yyyy-MM-dd");
+            const isHolidayOrWeekend = !!holidayMap.get(dateStr) || isWeekend(bookingSheetDate);
+            return (
+              <div className="mt-4">
+                <VehicleRequestForm
+                  vehicles={vehicles}
+                  vehicleId={selectedVehicleId}
+                  defaultStartDate={dateStr}
+                  defaultEndDate={dateStr}
+                  warning={isHolidayOrWeekend ? "Hari libur, pengajuan tetap perlu persetujuan GA." : undefined}
+                  onSuccess={() => {
+                    setBookingSheetDate(null);
+                    fetchVehicleCalendar();
+                  }}
+                  onError={() => fetchVehicleCalendar()}
+                  onCancel={() => setBookingSheetDate(null)}
+                />
+              </div>
+            );
+          })()}
+        </SheetContent>
+      </Sheet>
+
+      {/* Dialog detail pemakai (tab Mobil, klik sel kuning/merah) */}
+      <Dialog open={!!vehicleDetailDate} onOpenChange={(open) => !open && setVehicleDetailDate(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Car className="h-4 w-4" />
+              {vehicleDetailDate && format(vehicleDetailDate, "EEEE, d MMMM yyyy", { locale: id })}
+            </DialogTitle>
+          </DialogHeader>
+          {vehicleDetailDate && (() => {
+            const dateStr = format(vehicleDetailDate, "yyyy-MM-dd");
+            const rowsOnDate = vehicleCalendarMap.get(dateStr) || [];
+            return (
+              <div className="space-y-3">
+                {rowsOnDate.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">Tidak ada data pada tanggal ini.</p>
+                ) : (
+                  rowsOnDate.map((r, i) => (
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-muted/40">
+                      <User2 className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
+                      <div className="flex-1 space-y-0.5">
+                        {r.status === "blokir_servis" ? (
+                          <>
+                            <p className="font-medium text-sm">Blokir Servis</p>
+                            <p className="text-sm text-muted-foreground">{r.purpose}</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-medium text-sm">{r.borrower_name}{r.departemen ? ` · ${r.departemen}` : ""}</p>
+                            {r.start_time && r.end_time && (
+                              <p className="text-xs text-muted-foreground">{r.start_time.slice(0, 5)}-{r.end_time.slice(0, 5)}</p>
+                            )}
+                            <p className="text-sm text-muted-foreground">{r.purpose}</p>
+                            <Badge variant="outline" className="capitalize mt-1">{r.status.replace(/_/g, " ")}</Badge>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </Card>

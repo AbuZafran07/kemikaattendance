@@ -106,6 +106,38 @@ export const getDocumentExpiryLevel = (daysToExpiry: number): DocumentExpiryLeve
   return "ok";
 };
 
+/** Status warna sel pada tab "Mobil" di Kalender Perusahaan (ketersediaan harian, bukan status booking mentah). */
+export type VehicleDayStatus = "kosong" | "menunggu" | "terpakai" | "blokir" | "lampau";
+
+/**
+ * Tanggal lampau selalu abu terlepas dari status booking pada hari itu (mis. booking
+ * yang sudah "selesai" tidak membuat tanggal lampau tampak merah/hijau).
+ */
+export const getVehicleDayStatus = (
+  dateStr: string,
+  todayStr: string,
+  statusesOnDate: string[]
+): VehicleDayStatus => {
+  if (dateStr < todayStr) return "lampau";
+  if (statusesOnDate.includes("blokir_servis")) return "blokir";
+  if (statusesOnDate.some((s) => s === "disetujui" || s === "dipakai" || s === "menunggu_konfirmasi")) return "terpakai";
+  if (statusesOnDate.includes("menunggu")) return "menunggu";
+  return "kosong";
+};
+
+export const VEHICLE_DAY_STATUS_COLORS: Record<VehicleDayStatus, string> = {
+  kosong: "bg-green-500/10 hover:bg-green-500/20 border-green-200",
+  menunggu: "bg-amber-500/10 border-amber-200",
+  terpakai: "bg-red-500/10 border-red-200",
+  blokir: "bg-red-500/10 border-red-200",
+  lampau: "bg-muted/50 border-transparent",
+};
+
+export const getVehicleDayColorClass = (status: VehicleDayStatus): string => VEHICLE_DAY_STATUS_COLORS[status];
+
+/** Sel berwarna hijau (kosong, bukan lampau) yang bisa diklik untuk membuka form pengajuan. */
+export const isVehicleDayBookable = (status: VehicleDayStatus): boolean => status === "kosong";
+
 /** Terjemahkan pesan error RPC vehicle_* (lihat 0022_vehicle_booking.sql) ke Bahasa Indonesia yang ramah. */
 export const describeVehicleRpcError = (message: string): string => {
   if (message.startsWith("BENTROK_JADWAL:")) {

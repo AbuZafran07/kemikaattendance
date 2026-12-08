@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Car, ChevronRight } from "lucide-react";
@@ -15,9 +14,13 @@ interface TodayBooking {
   vehicles: { name: string; plate_number: string } | null;
 }
 
+interface TodayVehicleCardProps {
+  /** Dipanggil saat kartu diklik — di Home ini membuka tab "Mobil" pada Kalender Perusahaan. */
+  onClick: () => void;
+}
+
 /** Kartu kecil "Mobil hari ini" — hanya tampil bila karyawan punya peminjaman mobil aktif hari ini. */
-const TodayVehicleCard = () => {
-  const navigate = useNavigate();
+const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
   const [booking, setBooking] = useState<TodayBooking | null>(null);
 
   useEffect(() => {
@@ -42,7 +45,7 @@ const TodayVehicleCard = () => {
   return (
     <Card
       className={`cursor-pointer hover:shadow-md transition-shadow border ${getCalendarStatusColor(booking.status)}`}
-      onClick={() => navigate(`/employee/vehicles/${booking.id}`)}
+      onClick={onClick}
     >
       <CardContent className="p-4 flex items-center gap-3">
         <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-600">

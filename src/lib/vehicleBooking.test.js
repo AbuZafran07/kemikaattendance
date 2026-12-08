@@ -3,7 +3,7 @@ import {
   dateRangesOverlap, isActiveBookingStatus, getCalendarStatusColor, isValidFuelLevel,
   computeBbmKurang, computeTelatKembali, computeKmTidakWajar, isValidTransition,
   getKmRemainingToService, isServiceDue, getDaysToExpiry, getDocumentExpiryLevel,
-  describeVehicleRpcError,
+  describeVehicleRpcError, getVehicleDayStatus, isVehicleDayBookable,
 } from './vehicleBooking';
 
 test('overlapping date ranges are detected', () => {
@@ -72,6 +72,29 @@ test('document expiry level matches H-30/H-7 thresholds', () => {
   expect(getDocumentExpiryLevel(0)).toBe('h7');
   expect(getDocumentExpiryLevel(-1)).toBe('expired');
   expect(getDocumentExpiryLevel(31)).toBe('ok');
+});
+
+test('vehicle day status determines the availability color for the "Mobil" tab', () => {
+  const today = '2026-12-08';
+  expect(getVehicleDayStatus('2026-12-10', today, [])).toBe('kosong');
+  expect(getVehicleDayStatus('2026-12-10', today, ['menunggu'])).toBe('menunggu');
+  expect(getVehicleDayStatus('2026-12-10', today, ['disetujui'])).toBe('terpakai');
+  expect(getVehicleDayStatus('2026-12-10', today, ['dipakai'])).toBe('terpakai');
+  expect(getVehicleDayStatus('2026-12-10', today, ['menunggu_konfirmasi'])).toBe('terpakai');
+  expect(getVehicleDayStatus('2026-12-10', today, ['blokir_servis'])).toBe('blokir');
+  expect(getVehicleDayStatus('2026-12-01', today, [])).toBe('lampau');
+  // Tanggal lampau tetap abu walau ada booking (mis. status "selesai") pada hari itu.
+  expect(getVehicleDayStatus('2026-12-01', today, ['selesai'])).toBe('lampau');
+  // blokir_servis diprioritaskan di atas status booking lain pada hari yang sama.
+  expect(getVehicleDayStatus('2026-12-10', today, ['menunggu', 'blokir_servis'])).toBe('blokir');
+});
+
+test('only an empty, non-past day is bookable from the "Mobil" tab', () => {
+  expect(isVehicleDayBookable('kosong')).toBe(true);
+  expect(isVehicleDayBookable('menunggu')).toBe(false);
+  expect(isVehicleDayBookable('terpakai')).toBe(false);
+  expect(isVehicleDayBookable('blokir')).toBe(false);
+  expect(isVehicleDayBookable('lampau')).toBe(false);
 });
 
 test('vehicle RPC errors are translated to friendly Indonesian messages', () => {

@@ -8,7 +8,7 @@
 
 CREATE TABLE public.pph21_resign_reconciliations (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   tax_year INT NOT NULL,
   resign_date DATE NOT NULL,
   last_tax_month INT NOT NULL CHECK (last_tax_month BETWEEN 1 AND 12),

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,11 +11,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Car, CheckCircle2, XCircle, Plus, FileDown, ShieldAlert, Ban } from "lucide-react";
+import { Car, CheckCircle2, XCircle, Plus, FileDown, ShieldAlert, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import logo from "@/assets/logo.png";
 import { exportToExcelFile } from "@/lib/excelExport";
 import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel } from "@/lib/vehicleBooking";
 import { format } from "date-fns";
@@ -299,20 +299,12 @@ const VehicleManagement = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="bg-card border-b border-border sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-3 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <img src={logo} alt="Kemika" className="h-8 object-contain" />
-          <h1 className="text-lg font-semibold flex items-center gap-2 ml-2">
-            <Car className="h-5 w-5" /> Manajemen Kendaraan (GA)
-          </h1>
-        </div>
-      </header>
+    <div className="space-y-6 min-w-0">
+      <h1 className="text-2xl font-bold flex items-center gap-2">
+        <Car className="h-6 w-6 shrink-0" /> Manajemen Kendaraan (GA)
+      </h1>
 
-      <div className="container mx-auto px-4 py-6 max-w-5xl space-y-4">
+      <div className="space-y-4 min-w-0">
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="persetujuan">Persetujuan</TabsTrigger>
@@ -596,4 +588,10 @@ const VehicleManagement = () => {
   );
 };
 
-export default VehicleManagement;
+export default function VehicleManagementPage() {
+  return (
+    <DashboardLayout>
+      <VehicleManagement />
+    </DashboardLayout>
+  );
+}

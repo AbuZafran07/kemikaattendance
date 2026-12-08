@@ -266,6 +266,9 @@ BEGIN
   RETURN v_id;
 END $$;
 
+REVOKE ALL ON FUNCTION public.vehicle_request_booking(UUID, DATE, DATE, TIME, TIME, TEXT, INT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_request_booking(UUID, DATE, DATE, TIME, TIME, TEXT, INT) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.vehicle_approve(p_booking_id UUID)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_row public.vehicle_bookings;
@@ -291,6 +294,9 @@ BEGIN
     'vehicle_booking_approved:' || p_booking_id)
   ON CONFLICT (user_id, event_key) WHERE event_key IS NOT NULL DO NOTHING;
 END $$;
+
+REVOKE ALL ON FUNCTION public.vehicle_approve(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_approve(UUID) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.vehicle_reject(p_booking_id UUID, p_reason TEXT)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
@@ -320,6 +326,9 @@ BEGIN
   ON CONFLICT (user_id, event_key) WHERE event_key IS NOT NULL DO NOTHING;
 END $$;
 
+REVOKE ALL ON FUNCTION public.vehicle_reject(UUID, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_reject(UUID, TEXT) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.vehicle_cancel(p_booking_id UUID)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_row public.vehicle_bookings;
@@ -328,7 +337,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Peminjaman tidak ditemukan';
   END IF;
-  IF NOT (v_row.user_id = auth.uid() OR public.is_vehicle_manager(auth.uid())) THEN
+  IF NOT (v_row.user_id IS NOT DISTINCT FROM auth.uid() OR public.is_vehicle_manager(auth.uid())) THEN
     RAISE EXCEPTION 'Tidak berhak membatalkan peminjaman ini';
   END IF;
   IF v_row.status NOT IN ('menunggu', 'disetujui') THEN
@@ -350,6 +359,9 @@ BEGIN
   END IF;
 END $$;
 
+REVOKE ALL ON FUNCTION public.vehicle_cancel(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_cancel(UUID) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.vehicle_pickup(
   p_booking_id UUID, p_km_start INT, p_fuel_start INT, p_photos JSONB,
   p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION
@@ -365,7 +377,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Peminjaman tidak ditemukan';
   END IF;
-  IF v_row.user_id <> auth.uid() THEN
+  IF v_row.user_id IS DISTINCT FROM auth.uid() THEN
     RAISE EXCEPTION 'Hanya peminjam yang bisa mengambil kunci';
   END IF;
   IF v_row.status <> 'disetujui' THEN
@@ -407,6 +419,9 @@ BEGIN
   ON CONFLICT (user_id, event_key) WHERE event_key IS NOT NULL DO NOTHING;
 END $$;
 
+REVOKE ALL ON FUNCTION public.vehicle_pickup(UUID, INT, INT, JSONB, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_pickup(UUID, INT, INT, JSONB, DOUBLE PRECISION, DOUBLE PRECISION) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.vehicle_return(
   p_booking_id UUID, p_km_end INT, p_fuel_end INT, p_photos JSONB, p_notes TEXT,
   p_lat DOUBLE PRECISION, p_lng DOUBLE PRECISION
@@ -423,7 +438,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Peminjaman tidak ditemukan';
   END IF;
-  IF v_row.user_id <> auth.uid() THEN
+  IF v_row.user_id IS DISTINCT FROM auth.uid() THEN
     RAISE EXCEPTION 'Hanya peminjam yang bisa mengembalikan mobil';
   END IF;
   IF v_row.status <> 'dipakai' THEN
@@ -491,6 +506,9 @@ BEGIN
   END IF;
 END $$;
 
+REVOKE ALL ON FUNCTION public.vehicle_return(UUID, INT, INT, JSONB, TEXT, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_return(UUID, INT, INT, JSONB, TEXT, DOUBLE PRECISION, DOUBLE PRECISION) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.vehicle_confirm_return(p_booking_id UUID, p_notes TEXT)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_row public.vehicle_bookings;
@@ -518,6 +536,9 @@ BEGIN
     p_booking_id, 'employee', 'vehicle_return_confirmed:' || p_booking_id)
   ON CONFLICT (user_id, event_key) WHERE event_key IS NOT NULL DO NOTHING;
 END $$;
+
+REVOKE ALL ON FUNCTION public.vehicle_confirm_return(UUID, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vehicle_confirm_return(UUID, TEXT) TO authenticated;
 
 -- =========================================================================
 -- RPC BACA: jalur resmi bagi SEMUA karyawan melihat kalender pakai mobil tanpa

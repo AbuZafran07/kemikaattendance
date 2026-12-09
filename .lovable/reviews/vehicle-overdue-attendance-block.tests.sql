@@ -5,7 +5,7 @@ CREATE TEMP TABLE actors(employee uuid,manager uuid,admin uuid,hr uuid,car uuid,
 INSERT INTO actors SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid();
 GRANT ALL ON actors TO authenticated,service_role;
 INSERT INTO public.profiles(id,full_name) SELECT employee,'Test Employee' FROM actors UNION ALL SELECT manager,'Test GA' FROM actors UNION ALL SELECT admin,'Test Admin' FROM actors UNION ALL SELECT hr,'Test HR' FROM actors;
-INSERT INTO public.user_roles SELECT employee,'employee' FROM actors UNION ALL SELECT admin,'admin' FROM actors UNION ALL SELECT hr,'hr' FROM actors;
+INSERT INTO public.user_roles SELECT employee,'employee'::public.app_role FROM actors UNION ALL SELECT admin,'admin'::public.app_role FROM actors UNION ALL SELECT hr,'hr'::public.app_role FROM actors;
 INSERT INTO public.vehicle_managers SELECT manager FROM actors;
 INSERT INTO public.vehicles(id,name,plate_number,current_km) SELECT car,'Test car','TEST-ONLY',100 FROM actors;
 INSERT INTO public.vehicle_bookings(id,user_id,vehicle_id,start_date,end_date,purpose,status) SELECT booking,employee,car,(now() AT TIME ZONE 'Asia/Jakarta')::date-4,(now() AT TIME ZONE 'Asia/Jakarta')::date,'Test booking','dipakai' FROM actors;
@@ -44,6 +44,7 @@ BEGIN
  photos:=jsonb_build_array(jsonb_build_object('kind','odometer_akhir','storage_path',a.booking||'/odometer'),jsonb_build_object('kind','bbm_akhir','storage_path',a.booking||'/fuel'),jsonb_build_object('kind','kunci_kembali','storage_path',a.booking||'/key'));
  PERFORM public.vehicle_return(a.booking,100,4,photos,NULL,NULL,NULL);
  IF (public.vehicle_attendance_block_status(a.employee,(now() AT TIME ZONE 'Asia/Jakarta')::date)->>'blocked')::boolean THEN RAISE EXCEPTION 'HASIL setelah vehicle_return masih diblokir'; END IF;
+ IF NOT public.vehicle_attendance_day_exempt(a.employee,(now() AT TIME ZONE 'Asia/Jakarta')::date) THEN RAISE EXCEPTION 'HASIL riwayat hilang setelah pengembalian'; END IF;
  INSERT INTO public.attendance(user_id) VALUES(a.employee);
 END $$;
 RESET ROLE;
@@ -57,6 +58,7 @@ BEGIN
  IF NOT caught THEN RAISE EXCEPTION 'HASIL alasan kurang dari 10 diterima'; END IF;
  PERFORM public.vehicle_waive_block(a.booking,'Darurat sakit karyawan');
  IF (public.vehicle_attendance_block_status(a.employee,(now() AT TIME ZONE 'Asia/Jakarta')::date)->>'blocked')::boolean THEN RAISE EXCEPTION 'HASIL setelah pembebasan GA masih diblokir'; END IF;
+ IF NOT public.vehicle_attendance_day_exempt(a.employee,(now() AT TIME ZONE 'Asia/Jakarta')::date) THEN RAISE EXCEPTION 'HASIL riwayat hilang setelah pembebasan'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.vehicle_bookings WHERE id=a.booking AND block_waived_by=a.manager AND block_waived_at IS NOT NULL AND block_waive_reason='Darurat sakit karyawan') THEN RAISE EXCEPTION 'HASIL audit pembebasan salah'; END IF;
 END $$;
 RESET ROLE;

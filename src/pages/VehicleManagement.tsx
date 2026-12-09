@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,11 +11,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Car, CheckCircle2, XCircle, Plus, FileDown, ShieldAlert, Ban } from "lucide-react";
+import { Car, CheckCircle2, XCircle, Plus, FileDown, ShieldAlert, Ban } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import logo from "@/assets/logo.png";
 import { exportToExcelFile } from "@/lib/excelExport";
 import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel } from "@/lib/vehicleBooking";
 import { format, subDays, differenceInCalendarDays } from "date-fns";
@@ -357,12 +357,13 @@ const VehicleManagement = () => {
   };
 
   if (isManager === null) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Memuat...</div>;
+    return <DashboardLayout><div className="min-h-[50vh] flex items-center justify-center text-muted-foreground">Memuat...</div></DashboardLayout>;
   }
 
   if (!isManager) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
+      <DashboardLayout>
+      <div className="min-h-[50vh] flex items-center justify-center">
         <Card className="max-w-md">
           <CardContent className="py-8 text-center space-y-2">
             <ShieldAlert className="h-8 w-8 mx-auto text-muted-foreground" />
@@ -371,24 +372,16 @@ const VehicleManagement = () => {
           </CardContent>
         </Card>
       </div>
+      </DashboardLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="bg-card border-b border-border sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-3 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <img src={logo} alt="Kemika" className="h-8 object-contain" />
-          <h1 className="text-lg font-semibold flex items-center gap-2 ml-2">
-            <Car className="h-5 w-5" /> Manajemen Kendaraan (GA)
-          </h1>
-        </div>
-      </header>
-
-      <div className="container mx-auto px-4 py-6 max-w-5xl space-y-4">
+    <DashboardLayout>
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold flex items-center gap-2">
+          <Car className="h-6 w-6 shrink-0" /> Manajemen Kendaraan (GA)
+        </h1>
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="persetujuan">Persetujuan</TabsTrigger>
@@ -406,7 +399,7 @@ const VehicleManagement = () => {
                   <p className="text-sm text-muted-foreground">Tidak ada pengajuan menunggu.</p>
                 ) : (
                   pending.map((b) => (
-                    <div key={b.id} className="rounded-lg border p-3 flex items-center justify-between gap-3">
+                    <div key={b.id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="font-medium">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
                         <p className="text-sm text-muted-foreground">
@@ -436,7 +429,7 @@ const VehicleManagement = () => {
                   <p className="text-sm text-muted-foreground">Tidak ada pengembalian menunggu konfirmasi.</p>
                 ) : (
                   awaitingConfirm.map((b) => (
-                    <div key={b.id} className="rounded-lg border p-3 flex items-center justify-between gap-3">
+                    <div key={b.id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="font-medium">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
                         <p className="text-sm text-muted-foreground">
@@ -472,7 +465,7 @@ const VehicleManagement = () => {
                     const daysOverdue = differenceInCalendarDays(new Date(), new Date(`${b.end_date}T00:00:00`));
                     return (
                       <div key={b.id} className="rounded-lg border p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div>
                             <p className="font-medium">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
                             <p className="text-sm text-muted-foreground">
@@ -511,9 +504,9 @@ const VehicleManagement = () => {
               return (
                 <Card key={v.id}>
                   <CardHeader>
-                    <CardTitle className="text-base flex items-center justify-between">
+                    <CardTitle className="text-base flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <span>{v.name} — {v.plate_number} {!v.is_active && <Badge variant="outline" className="ml-2">Nonaktif</Badge>}</span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" onClick={() => openEditVehicle(v)}>Edit</Button>
                         <Button size="sm" variant="outline" onClick={() => toggleActive(v)}>
                           {v.is_active ? "Nonaktifkan" : "Aktifkan"}
@@ -730,7 +723,7 @@ const VehicleManagement = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </DashboardLayout>
   );
 };
 

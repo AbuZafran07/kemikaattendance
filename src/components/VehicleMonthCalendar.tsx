@@ -25,7 +25,7 @@ export default function VehicleMonthCalendar({ vehicleId, month, onMonthChange, 
     let current = true;
     setLoading(true); setError(''); setRows([]);
     if (!vehicleId) { setLoading(false); return; }
-    supabase.rpc('vehicle_calendar' as any, { p_vehicle_id: vehicleId, p_from: from, p_to: to }).then(({ data, error }) => {
+    Promise.resolve(supabase.rpc('vehicle_calendar' as any, { p_vehicle_id: vehicleId, p_from: from, p_to: to })).then(({ data, error }) => {
       if (!current) return;
       if (error) setError(error.message);
       else setRows((data ?? []) as unknown as CalendarRow[]);

@@ -22,7 +22,7 @@ export default function VehicleBookingBrowser({ month: externalMonth, onMonthCha
   const [date, setDate] = useState<string | null>(null), [detail, setDetail] = useState<CalendarRow | null>(null), [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let current = true; setLoading(true); setError('');
-    supabase.from('vehicles' as any).select('id,name,plate_number').eq('is_active', true).order('name').then(({ data, error }) => {
+    Promise.resolve(supabase.from('vehicles' as any).select('id,name,plate_number').eq('is_active', true).order('name')).then(({ data, error }) => {
       if (!current) return;
       if (error) setError(error.message);
       else { const rows = (data ?? []) as unknown as Vehicle[]; setVehicles(rows); setVehicle(rows[0]?.id ?? ''); }

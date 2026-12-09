@@ -21,3 +21,5 @@
 - Count employee attendance notices after the server last-seen timestamp and use unique scoped realtime channels; shared channel names leak subscriptions when multiple badge hooks mount.
 - Deliver employee attendance push exclusively from a server queue with atomic leased claims, age/attempt eligibility and success-only pushed_at; compare the failed device token before clearing it so replacement registrations survive. Use connector-backed FCM v1, with service-account OAuth exchange managed by the connector.
 - Initialize the messaging worker independently of open tabs, let Firebase display notification payloads, and intercept clicks before its handler with same-origin navigation; this prevents duplicate displays and preserves dated destinations.
+- Share vehicle availability and booking submission between employee Home and the booking page; mount vehicle data only on the active car tab to avoid duplicate logic and unnecessary Home queries.
+- Keep proposed overdue-attendance SQL outside the managed migration journal until historical discipline exemptions are approved; live booking status cannot prove a past blocked day after return or waiver.

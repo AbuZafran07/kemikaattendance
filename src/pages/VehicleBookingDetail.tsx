@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import logo from "@/assets/logo.png";
 import { CameraCapture } from "@/components/CameraCapture";
-import { describeVehicleRpcError, getCalendarStatusColor } from "@/lib/vehicleBooking";
+import { describeVehicleRpcError, getCalendarStatusColor, vehicleErrorMessage } from "@/lib/vehicleBooking";
 import { uploadVehiclePhoto, VehiclePhotoKind } from "@/lib/vehiclePhotoUpload";
 import { format } from "date-fns";
 
@@ -67,6 +67,7 @@ const VehicleBookingDetail = () => {
       .select("id, vehicle_id, user_id, start_date, end_date, start_time, end_time, purpose, status, flags, vehicles(name, plate_number, current_km)")
       .eq("id", id)
       .single();
+    if (error) toast({ title: "Gagal memuat detail kendaraan", description: error.message, variant: "destructive" });
     if (!error && data) setBooking(data as unknown as BookingDetail);
     setLoading(false);
   }, [id]);
@@ -159,7 +160,7 @@ const VehicleBookingDetail = () => {
       cancelAction();
       await fetchBooking();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = vehicleErrorMessage(err);
       toast({ title: "Gagal mengirim", description: describeVehicleRpcError(message), variant: "destructive" });
     } finally {
       setSubmitting(false);
@@ -174,7 +175,7 @@ const VehicleBookingDetail = () => {
       toast({ title: "Peminjaman dibatalkan" });
       navigate("/employee/vehicles/my");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = vehicleErrorMessage(err);
       toast({ title: "Gagal membatalkan", description: describeVehicleRpcError(message), variant: "destructive" });
     }
   };

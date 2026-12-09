@@ -1,0 +1,32 @@
+-- LOCAL TEST SCHEMA ONLY. Not a production migration.
+CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+CREATE SCHEMA auth; CREATE SCHEMA storage;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT (current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid$$;
+CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$SELECT current_setting('request.jwt.claims',true)::jsonb->>'role'$$;
+GRANT USAGE ON SCHEMA auth TO authenticated,service_role;
+CREATE TYPE public.app_role AS ENUM ('employee','admin','hr');
+CREATE TYPE public.attendance_status AS ENUM ('hadir','terlambat','pulang_cepat');
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,status text DEFAULT 'Active',account_status text DEFAULT 'active',departemen text,full_name text,join_date date DEFAULT '2020-01-01',resign_date date);
+CREATE TABLE public.user_roles(user_id uuid,role public.app_role);
+CREATE TABLE public.vehicle_managers(user_id uuid);
+CREATE FUNCTION public.has_role(p_uid uuid,p_role public.app_role) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=p_uid AND role=p_role)$$;
+CREATE FUNCTION public.is_vehicle_manager(p_uid uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=p_uid AND role IN ('admin','hr')) OR EXISTS(SELECT 1 FROM public.vehicle_managers WHERE user_id=p_uid)$$;
+CREATE FUNCTION public.is_discipline_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$SELECT auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=auth.uid() AND role IN ('admin','hr'))$$;
+CREATE TABLE public.vehicles(id uuid PRIMARY KEY,name text,plate_number text,current_km int);
+CREATE TABLE public.vehicle_bookings(id uuid PRIMARY KEY,user_id uuid,vehicle_id uuid,start_date date,end_date date,start_time time DEFAULT '08:00',end_time time DEFAULT '17:00',purpose text,status text,flags text[] DEFAULT '{}',km_start int DEFAULT 100,km_end int,fuel_start int DEFAULT 4,fuel_end int,return_notes text,pickup_at timestamptz,return_at timestamptz,return_lat float8,return_lng float8,updated_at timestamptz DEFAULT now());
+CREATE TABLE public.vehicle_photos(id uuid DEFAULT gen_random_uuid(),booking_id uuid,kind text,storage_path text,created_by uuid,lat float8,lng float8);
+CREATE TABLE storage.objects(bucket_id text,name text);
+CREATE TABLE public.vehicle_documents(id uuid,vehicle_id uuid,doc_type text,expiry_date date);
+CREATE TABLE public.vehicle_service_settings(vehicle_id uuid,last_service_km int,service_interval_km int,remind_before_km int);
+CREATE TABLE public.attendance_notifications(id uuid DEFAULT gen_random_uuid(),user_id uuid,notif_type text,title text,message text,related_id uuid,target_role text CHECK(target_role IN('employee','hr')),event_key text);
+ALTER TABLE public.attendance_notifications ADD CONSTRAINT attendance_notifications_notif_type_check CHECK (notif_type IN ('unlock_letter_approved','vehicle_return_pending_confirmation','vehicle_return_warning','vehicle_next_booking_delayed','vehicle_pickup_reminder_h1','vehicle_pickup_reminder_1h','vehicle_pickup_overdue','vehicle_return_reminder_1h','vehicle_return_overdue','vehicle_return_overdue_critical','vehicle_document_expiring','vehicle_service_due'));
+CREATE UNIQUE INDEX notifications_event ON public.attendance_notifications(user_id,event_key) WHERE event_key IS NOT NULL;
+CREATE TABLE public.attendance(id uuid DEFAULT gen_random_uuid(),user_id uuid,check_in_time timestamptz,check_out_time timestamptz,created_at timestamptz,duration_minutes int,late_minutes int,status public.attendance_status,check_in_reason text,check_out_reason text);
+-- Unchanged work-hours dependency isolated to the no-reason-required normal window.
+CREATE FUNCTION public.get_work_hours_for_date(date) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
+CREATE FUNCTION public.compute_attendance_timing(text,timestamp,jsonb) RETURNS jsonb LANGUAGE sql AS $$SELECT '{"status":"hadir","late_minutes":0}'::jsonb$$;
+CREATE TABLE public.attendance_violations(id uuid DEFAULT gen_random_uuid(),user_id uuid,attendance_id uuid,late_reason_id uuid,violation_date date,violation_type text,description text,is_counted boolean,source text,created_by uuid);
+CREATE TABLE public.system_settings(key text,value jsonb);
+CREATE TABLE public.leave_requests(id uuid DEFAULT gen_random_uuid(),user_id uuid,status text,start_date date,end_date date);
+CREATE TABLE public.business_travel_requests(LIKE public.leave_requests INCLUDING DEFAULTS);
+GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated,service_role;

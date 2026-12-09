@@ -138,6 +138,20 @@ export const getVehicleDayColorClass = (status: VehicleDayStatus): string => VEH
 /** Sel berwarna hijau (kosong, bukan lampau) yang bisa diklik untuk membuka form pengajuan. */
 export const isVehicleDayBookable = (status: VehicleDayStatus): boolean => status === "kosong";
 
+/** Daftar tanggal 'YYYY-MM-DD' inklusif dari startDate..endDate, dipakai VehicleMonthCalendar
+ * untuk mewarnai SEMUA tanggal dalam rentang satu booking, bukan hanya start_date-nya. */
+export const expandBookingDays = (startDate: string, endDate: string): string[] => {
+  const days: string[] = [];
+  let cur = startDate;
+  while (cur <= endDate) {
+    days.push(cur);
+    const d = new Date(`${cur}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    cur = d.toISOString().slice(0, 10);
+  }
+  return days;
+};
+
 /** Terjemahkan pesan error RPC vehicle_* (lihat 0022_vehicle_booking.sql) ke Bahasa Indonesia yang ramah. */
 export const describeVehicleRpcError = (message: string): string => {
   if (message.startsWith("BENTROK_JADWAL:")) {

@@ -15,6 +15,8 @@ import {
   XCircle,
   Loader2,
   Clock,
+  AlertTriangle,
+  Car,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo.png";
@@ -45,6 +47,9 @@ const describeAttendanceError = (error: unknown): string => {
   }
   if (message.includes("ALASAN_WAJIB_TERLAMBAT") || message.includes("ALASAN_WAJIB_PULANG_CEPAT")) {
     return "Alasan wajib diisi minimal 20 karakter.";
+  }
+  if (message.includes("KENDARAAN_BELUM_DIKEMBALIKAN")) {
+    return "Absen diblokir. Selesaikan pengembalian mobil terlebih dahulu, lalu coba lagi.";
   }
   return message;
 };
@@ -107,6 +112,11 @@ const EmployeeView = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [calendarTab, setCalendarTab] = useState<"kalender" | "mobil">("kalender");
   const calendarCardRef = useRef<HTMLDivElement>(null);
+  const [vehicleBlockStatus, setVehicleBlockStatus] = useState<{
+    blocked: boolean;
+    warn: boolean;
+    booking_id: string | null;
+  } | null>(null);
   const [lateReasonDialog, setLateReasonDialog] = useState<{
     open: boolean;
     type: "terlambat" | "pulang_cepat";
@@ -147,6 +157,26 @@ const EmployeeView = () => {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Cek blokir absen karena mobil belum dikembalikan (hanya tampilan — pemblokiran sesungguhnya
+  // ditegakkan di database lewat trigger enforce_employee_attendance_clock).
+  useEffect(() => {
+    if (!profile?.id) return;
+    const checkVehicleBlock = async () => {
+      const todayWib = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+      const { data, error } = await supabase.rpc("vehicle_attendance_block_status" as any, {
+        p_user: profile.id,
+        p_date: todayWib,
+      });
+      if (error) {
+        logger.error("Gagal memeriksa status blokir kendaraan", error);
+        return;
+      }
+      const result = data as { blocked: boolean; warn: boolean; booking_id: string | null } | null;
+      setVehicleBlockStatus(result && (result.blocked || result.warn) ? result : null);
+    };
+    checkVehicleBlock();
+  }, [profile?.id]);
 
   // Fetch GPS location on mount
   useEffect(() => {
@@ -767,6 +797,31 @@ const EmployeeView = () => {
             </div>
           </CardHeader>
         </Card>
+
+        {/* Banner blokir/peringatan absen karena mobil belum dikembalikan */}
+        {!isAdmin && vehicleBlockStatus && (
+          <Card className={vehicleBlockStatus.blocked ? "border-destructive bg-destructive/5" : "border-amber-400 bg-amber-500/5"}>
+            <CardContent className="py-4 flex items-start gap-3">
+              <AlertTriangle className={`h-5 w-5 shrink-0 mt-0.5 ${vehicleBlockStatus.blocked ? "text-destructive" : "text-amber-600"}`} />
+              <div className="flex-1 space-y-1">
+                <p className="text-sm font-medium">
+                  {vehicleBlockStatus.blocked
+                    ? "Absen Anda diblokir karena mobil belum dikembalikan."
+                    : "Mobil belum dikembalikan. Selesaikan hari ini agar absen Anda tidak diblokir."}
+                </p>
+                {vehicleBlockStatus.booking_id && (
+                  <Button
+                    size="sm"
+                    variant={vehicleBlockStatus.blocked ? "destructive" : "outline"}
+                    onClick={() => navigate(`/employee/vehicles/${vehicleBlockStatus.booking_id}`)}
+                  >
+                    <Car className="h-4 w-4 mr-1" /> Selesaikan pengembalian
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Check-In/Out Card - Hidden for Admin */}
         {isAdmin ? (

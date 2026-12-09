@@ -1,36 +1,28 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Car, History } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowLeft, Car, History, User2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
 import logo from "@/assets/logo.png";
-import { getCalendarStatusColor } from "@/lib/vehicleBooking";
+import { VehicleMonthCalendar, type VehicleCalendarRow } from "@/components/VehicleMonthCalendar";
 import { VehicleRequestForm, type VehicleRow } from "@/components/vehicle/VehicleRequestForm";
-import { format } from "date-fns";
-
-interface CalendarRow {
-  booking_id: string;
-  start_date: string;
-  end_date: string;
-  start_time: string | null;
-  end_time: string | null;
-  borrower_name: string | null;
-  departemen: string | null;
-  purpose: string;
-  status: string;
-}
-
-const todayStr = () => format(new Date(), "yyyy-MM-dd");
+import { format, getDay } from "date-fns";
 
 const VehicleBooking = () => {
   const navigate = useNavigate();
   const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<string>("");
-  const [calendar, setCalendar] = useState<CalendarRow[]>([]);
-  const [loadingCalendar, setLoadingCalendar] = useState(false);
+  const [month, setMonth] = useState(new Date());
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [bookingSheetDate, setBookingSheetDate] = useState<string | null>(null);
+  const [busyDetail, setBusyDetail] = useState<VehicleCalendarRow | null>(null);
+  const [holidays, setHolidays] = useState<string[]>([]);
 
   useEffect(() => {
     const fetchVehicles = async () => {
@@ -46,30 +38,20 @@ const VehicleBooking = () => {
       }
     };
     fetchVehicles();
+
+    const fetchHolidays = async () => {
+      const { data } = await supabase.from("system_settings").select("value").eq("key", "overtime_policy").maybeSingle();
+      const list: Array<{ date: string }> = ((data?.value as any)?.holidays) || [];
+      setHolidays(list.map((h) => h.date));
+    };
+    fetchHolidays();
   }, []);
 
-  const fetchCalendar = async (vehicleId: string) => {
-    setLoadingCalendar(true);
-    const from = todayStr();
-    const to = format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), "yyyy-MM-dd");
-    const { data, error } = await supabase.rpc("vehicle_calendar" as any, {
-      p_vehicle_id: vehicleId,
-      p_from: from,
-      p_to: to,
-    });
-    if (!error && data) setCalendar(data as CalendarRow[]);
-    setLoadingCalendar(false);
+  const isHolidayOrWeekend = (dateStr: string) => {
+    if (holidays.includes(dateStr)) return true;
+    const day = getDay(new Date(`${dateStr}T00:00:00`));
+    return day === 0 || day === 6;
   };
-
-  useEffect(() => {
-    if (!selectedVehicle) return;
-    fetchCalendar(selectedVehicle);
-  }, [selectedVehicle]);
-
-  const selectedVehicleName = useMemo(
-    () => vehicles.find((v) => v.id === selectedVehicle)?.name ?? "",
-    [vehicles, selectedVehicle]
-  );
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-accent/10 pb-24">
@@ -97,55 +79,108 @@ const VehicleBooking = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Form Pengajuan</CardTitle>
-            <CardDescription>Pastikan tanggal dan jam yang diajukan tidak bentrok dengan jadwal lain</CardDescription>
+            <CardTitle className="text-base">Kalender Ketersediaan</CardTitle>
+            <CardDescription>Ketuk tanggal hijau untuk mengajukan peminjaman</CardDescription>
           </CardHeader>
-          <CardContent>
-            <VehicleRequestForm
-              vehicles={vehicles}
-              vehicleId={selectedVehicle}
-              onVehicleIdChange={setSelectedVehicle}
-              onSuccess={() => navigate("/employee/vehicles/my")}
-            />
-          </CardContent>
-        </Card>
+          <CardContent className="space-y-3">
+            <Select value={selectedVehicle} onValueChange={setSelectedVehicle}>
+              <SelectTrigger>
+                <SelectValue placeholder="Pilih mobil" />
+              </SelectTrigger>
+              <SelectContent>
+                {vehicles.map((v) => (
+                  <SelectItem key={v.id} value={v.id}>
+                    {v.name} — {v.plate_number}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Kalender Peminjaman — {selectedVehicleName}</CardTitle>
-            <CardDescription>Jadwal pakai mobil ini 30 hari ke depan</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {loadingCalendar ? (
-              <p className="text-sm text-muted-foreground">Memuat...</p>
-            ) : calendar.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Belum ada jadwal pada mobil ini.</p>
-            ) : (
-              calendar.map((row) => (
-                <div
-                  key={row.booking_id}
-                  className={`rounded-lg border p-3 text-sm ${getCalendarStatusColor(row.status)}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">
-                      {format(new Date(row.start_date), "d MMM")} - {format(new Date(row.end_date), "d MMM")}
-                      {row.start_time && row.end_time ? ` · ${row.start_time.slice(0, 5)}-${row.end_time.slice(0, 5)}` : ""}
-                    </span>
-                    <Badge variant="outline" className="capitalize">
-                      {row.status.replace(/_/g, " ")}
-                    </Badge>
-                  </div>
-                  <p className="mt-1">
-                    {row.status === "blokir_servis" ? "Blokir servis" : row.borrower_name} — {row.purpose}
-                  </p>
-                </div>
-              ))
+            {selectedVehicle && (
+              <VehicleMonthCalendar
+                vehicleId={selectedVehicle}
+                month={month}
+                onMonthChange={setMonth}
+                onSelectFree={setBookingSheetDate}
+                onSelectBusy={setBusyDetail}
+                refreshKey={refreshKey}
+              />
             )}
           </CardContent>
         </Card>
       </div>
 
       <EmployeeBottomNav />
+
+      {/* Sheet pengajuan — klik tanggal hijau */}
+      <Sheet open={!!bookingSheetDate} onOpenChange={(open) => !open && setBookingSheetDate(null)}>
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <Car className="h-4 w-4" />
+              {bookingSheetDate && format(new Date(`${bookingSheetDate}T00:00:00`), "EEEE, d MMMM yyyy")}
+            </SheetTitle>
+          </SheetHeader>
+          {bookingSheetDate && (
+            <div className="mt-4">
+              <VehicleRequestForm
+                vehicles={vehicles}
+                vehicleId={selectedVehicle}
+                defaultStartDate={bookingSheetDate}
+                defaultEndDate={bookingSheetDate}
+                warning={isHolidayOrWeekend(bookingSheetDate) ? "Hari libur, pengajuan tetap perlu persetujuan GA." : undefined}
+                onSuccess={() => {
+                  setBookingSheetDate(null);
+                  setRefreshKey((k) => k + 1);
+                }}
+                onError={() => setRefreshKey((k) => k + 1)}
+                onCancel={() => setBookingSheetDate(null)}
+              />
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Dialog detail pemakai — klik tanggal kuning/merah */}
+      <Dialog open={!!busyDetail} onOpenChange={(open) => !open && setBusyDetail(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Car className="h-4 w-4" />
+              {busyDetail && `${format(new Date(busyDetail.start_date), "d MMM")} - ${format(new Date(busyDetail.end_date), "d MMM yyyy")}`}
+            </DialogTitle>
+          </DialogHeader>
+          {busyDetail && (
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/40">
+              <User2 className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
+              <div className="flex-1 space-y-0.5">
+                {busyDetail.status === "blokir_servis" ? (
+                  <>
+                    <p className="font-medium text-sm">Blokir Servis</p>
+                    <p className="text-sm text-muted-foreground">{busyDetail.purpose}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-medium text-sm">
+                      {busyDetail.borrower_name}
+                      {busyDetail.departemen ? ` · ${busyDetail.departemen}` : ""}
+                    </p>
+                    {busyDetail.start_time && busyDetail.end_time && (
+                      <p className="text-xs text-muted-foreground">
+                        {busyDetail.start_time.slice(0, 5)}-{busyDetail.end_time.slice(0, 5)}
+                      </p>
+                    )}
+                    <p className="text-sm text-muted-foreground">{busyDetail.purpose}</p>
+                    <Badge variant="outline" className="capitalize mt-1">
+                      {busyDetail.status.replace(/_/g, " ")}
+                    </Badge>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -67,9 +67,13 @@ const VehicleBookingDetail = () => {
       .select("id, vehicle_id, user_id, start_date, end_date, start_time, end_time, purpose, status, flags, vehicles(name, plate_number, current_km)")
       .eq("id", id)
       .single();
-    if (!error && data) setBooking(data as unknown as BookingDetail);
+    if (error) {
+      toast({ title: "Gagal memuat data peminjaman", description: error.message, variant: "destructive" });
+    } else if (data) {
+      setBooking(data as unknown as BookingDetail);
+    }
     setLoading(false);
-  }, [id]);
+  }, [id, toast]);
 
   useEffect(() => {
     fetchBooking();

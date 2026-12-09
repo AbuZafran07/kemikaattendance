@@ -3,7 +3,7 @@ import {
   dateRangesOverlap, isActiveBookingStatus, getCalendarStatusColor, isValidFuelLevel,
   computeBbmKurang, computeTelatKembali, computeKmTidakWajar, isValidTransition,
   getKmRemainingToService, isServiceDue, getDaysToExpiry, getDocumentExpiryLevel,
-  describeVehicleRpcError, getVehicleDayStatus, isVehicleDayBookable,
+  describeVehicleRpcError, getVehicleDayStatus, isVehicleDayBookable, expandBookingDays,
 } from './vehicleBooking';
 
 test('overlapping date ranges are detected', () => {
@@ -95,6 +95,27 @@ test('only an empty, non-past day is bookable from the "Mobil" tab', () => {
   expect(isVehicleDayBookable('terpakai')).toBe(false);
   expect(isVehicleDayBookable('blokir')).toBe(false);
   expect(isVehicleDayBookable('lampau')).toBe(false);
+});
+
+test('expandBookingDays lists every date in an inclusive range, including month boundaries', () => {
+  expect(expandBookingDays('2026-12-10', '2026-12-10')).toEqual(['2026-12-10']);
+  expect(expandBookingDays('2026-12-10', '2026-12-12')).toEqual(['2026-12-10', '2026-12-11', '2026-12-12']);
+  expect(expandBookingDays('2026-11-29', '2026-12-02')).toEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);
+  expect(expandBookingDays('2027-02-27', '2027-03-01')).toEqual(['2027-02-27', '2027-02-28', '2027-03-01']);
+});
+
+test('getVehicleDayStatus handles two rows landing on the same date (merah menang atas kuning)', () => {
+  const today = '2026-12-08';
+  const start = '2026-12-10';
+  const end = '2026-12-14';
+  const daysA = expandBookingDays(start, end); // booking menunggu
+  const daysB = expandBookingDays('2026-12-12', '2026-12-16'); // booking disetujui, tumpang tindih
+  const statusesPerDate = new Map();
+  daysA.forEach((d) => statusesPerDate.set(d, [...(statusesPerDate.get(d) || []), 'menunggu']));
+  daysB.forEach((d) => statusesPerDate.set(d, [...(statusesPerDate.get(d) || []), 'disetujui']));
+  expect(getVehicleDayStatus('2026-12-11', today, statusesPerDate.get('2026-12-11'))).toBe('menunggu');
+  expect(getVehicleDayStatus('2026-12-12', today, statusesPerDate.get('2026-12-12'))).toBe('terpakai');
+  expect(getVehicleDayStatus('2026-12-16', today, statusesPerDate.get('2026-12-16'))).toBe('terpakai');
 });
 
 test('vehicle RPC errors are translated to friendly Indonesian messages', () => {

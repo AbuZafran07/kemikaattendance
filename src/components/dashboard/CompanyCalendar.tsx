@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday, parseISO } from "date-fns";
 import { id } from "date-fns/locale";
 import { VehicleRequestForm, type VehicleRow } from "@/components/vehicle/VehicleRequestForm";
-import { getVehicleDayStatus, getVehicleDayColorClass, isVehicleDayBookable, type VehicleDayStatus } from "@/lib/vehicleBooking";
+import { VehicleMonthCalendar, type VehicleCalendarRow } from "@/components/VehicleMonthCalendar";
 
 interface Holiday {
   id: string;
@@ -55,18 +55,6 @@ interface CompanyEvent {
   end_date: string;
 }
 
-interface VehicleCalendarRow {
-  booking_id: string;
-  start_date: string;
-  end_date: string;
-  start_time: string | null;
-  end_time: string | null;
-  borrower_name: string | null;
-  departemen: string | null;
-  purpose: string;
-  status: string;
-}
-
 const leaveTypeLabels: Record<string, string> = {
   cuti_tahunan: "Cuti Tahunan",
   izin: "Izin",
@@ -96,10 +84,9 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
 
   const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("");
-  const [vehicleCalendar, setVehicleCalendar] = useState<VehicleCalendarRow[]>([]);
-  const [loadingVehicleCalendar, setLoadingVehicleCalendar] = useState(false);
+  const [vehicleRefreshKey, setVehicleRefreshKey] = useState(0);
   const [bookingSheetDate, setBookingSheetDate] = useState<Date | null>(null);
-  const [vehicleDetailDate, setVehicleDetailDate] = useState<Date | null>(null);
+  const [vehicleDetailRow, setVehicleDetailRow] = useState<VehicleCalendarRow | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [specialPeriods, setSpecialPeriods] = useState<SpecialPeriod[]>([]);
   const [leaveDaysMap, setLeaveDaysMap] = useState<Map<string, LeaveDay[]>>(new Map());
@@ -244,41 +231,6 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
     fetchVehicles();
   }, [resolvedTab, vehicles.length]);
 
-  const fetchVehicleCalendar = async () => {
-    if (!selectedVehicleId) return;
-    setLoadingVehicleCalendar(true);
-    const from = format(startOfMonth(currentMonth), "yyyy-MM-dd");
-    const to = format(endOfMonth(currentMonth), "yyyy-MM-dd");
-    const { data, error } = await supabase.rpc("vehicle_calendar" as any, {
-      p_vehicle_id: selectedVehicleId,
-      p_from: from,
-      p_to: to,
-    });
-    if (!error && data) setVehicleCalendar(data as VehicleCalendarRow[]);
-    setLoadingVehicleCalendar(false);
-  };
-
-  useEffect(() => {
-    if (resolvedTab !== "mobil" || !selectedVehicleId) return;
-    fetchVehicleCalendar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedTab, selectedVehicleId, currentMonth]);
-
-  const vehicleCalendarMap = useMemo(() => {
-    const map = new Map<string, VehicleCalendarRow[]>();
-    vehicleCalendar.forEach((row) => {
-      const start = parseISO(row.start_date);
-      const end = parseISO(row.end_date);
-      eachDayOfInterval({ start, end }).forEach((d) => {
-        const key = format(d, "yyyy-MM-dd");
-        const existing = map.get(key) || [];
-        existing.push(row);
-        map.set(key, existing);
-      });
-    });
-    return map;
-  }, [vehicleCalendar]);
-
   const fetchCompanyEvents = async () => {
     const mStart = format(startOfMonth(currentMonth), "yyyy-MM-dd");
     const mEnd = format(endOfMonth(currentMonth), "yyyy-MM-dd");
@@ -318,6 +270,14 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
     holidays.forEach(h => map.set(h.date, h.name));
     return map;
   }, [holidays]);
+
+  /** Tanggal libur/event kantor — ditampilkan sebagai titik kecil abu di tab "Mobil" agar tidak bersaing dengan warna ketersediaan. */
+  const vehicleMarkerDates = useMemo(() => {
+    const set = new Set<string>();
+    holidayMap.forEach((_, dateStr) => set.add(dateStr));
+    companyEventsMap.forEach((_, dateStr) => set.add(dateStr));
+    return set;
+  }, [holidayMap, companyEventsMap]);
 
   const getSpecialPeriodForDate = (date: Date): SpecialPeriod | null => {
     const dateStr = format(date, "yyyy-MM-dd");
@@ -659,9 +619,7 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
       {resolvedTab === "mobil" && (
         <>
           {vehicles.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
-              {loadingVehicleCalendar ? "Memuat data mobil..." : "Belum ada mobil aktif."}
-            </p>
+            <p className="text-sm text-muted-foreground py-4 text-center">Belum ada mobil aktif.</p>
           ) : (
             <>
               <div className="mb-3">
@@ -679,90 +637,15 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                 </Select>
               </div>
 
-              {/* Day headers */}
-              <div className="grid grid-cols-7 gap-0.5 mb-1">
-                {dayNames.map(d => (
-                  <div key={`v-${d}`} className="text-center text-xs font-medium text-muted-foreground py-1">
-                    {d}
-                  </div>
-                ))}
-              </div>
-
-              {/* Vehicle availability grid */}
-              <div className="grid grid-cols-7 gap-0.5">
-                {Array.from({ length: paddingDays }).map((_, i) => (
-                  <div key={`vpad-${i}`} className="aspect-square" />
-                ))}
-
-                {daysInMonth.map(date => {
-                  const dateStr = format(date, "yyyy-MM-dd");
-                  const rowsOnDate = vehicleCalendarMap.get(dateStr) || [];
-                  const dayStatus = getVehicleDayStatus(dateStr, todayDateStr, rowsOnDate.map((r) => r.status));
-                  const colorClass = getVehicleDayColorClass(dayStatus);
-                  const bookable = isVehicleDayBookable(dayStatus);
-                  const holidayName = holidayMap.get(dateStr);
-                  const companyEvents = companyEventsMap.get(dateStr);
-                  const marker = holidayName || companyEvents;
-
-                  const handleVehicleDateClick = () => {
-                    if (bookable) {
-                      setBookingSheetDate(date);
-                    } else if (dayStatus !== "lampau") {
-                      setVehicleDetailDate(date);
-                    }
-                  };
-
-                  const cell = (
-                    <div
-                      key={dateStr}
-                      onClick={handleVehicleDateClick}
-                      className={`aspect-square rounded-md flex flex-col items-center justify-center text-[10px] relative transition-colors p-0.5 border ${colorClass} ${dayStatus !== "lampau" ? "cursor-pointer" : "cursor-default"}`}
-                    >
-                      <span className="font-medium text-xs">{format(date, "d")}</span>
-                      {marker && <div className="h-1 w-1 rounded-full bg-muted-foreground/50 mt-0.5" />}
-                    </div>
-                  );
-
-                  if (rowsOnDate.length === 0) return cell;
-
-                  return (
-                    <Tooltip key={`vt-${dateStr}`}>
-                      <TooltipTrigger asChild>{cell}</TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-[200px]">
-                        <div className="space-y-1">
-                          <p className="font-medium text-xs">{format(date, "d MMMM yyyy", { locale: id })}</p>
-                          {rowsOnDate.map((r, i) => (
-                            <div key={i} className="flex items-center gap-1 text-xs">
-                              <User2 className="h-3 w-3 text-muted-foreground" />
-                              <span>{r.status === "blokir_servis" ? `Blokir servis: ${r.purpose}` : `${r.borrower_name} — ${r.purpose}`}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
-              </div>
-
-              {/* Legend tab Mobil */}
-              <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <div className="h-2 w-2 rounded-full bg-green-500" />
-                  Kosong
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <div className="h-2 w-2 rounded-full bg-amber-500" />
-                  Menunggu Approval
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <div className="h-2 w-2 rounded-full bg-red-500" />
-                  Dipakai / Diblokir Servis
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <div className="h-2 w-2 rounded-full bg-muted-foreground/40" />
-                  Tanggal Lampau
-                </div>
-              </div>
+              <VehicleMonthCalendar
+                vehicleId={selectedVehicleId}
+                month={currentMonth}
+                onMonthChange={setCurrentMonth}
+                onSelectFree={(dateStr) => setBookingSheetDate(new Date(`${dateStr}T00:00:00`))}
+                onSelectBusy={setVehicleDetailRow}
+                refreshKey={vehicleRefreshKey}
+                markerDates={vehicleMarkerDates}
+              />
             </>
           )}
         </>
@@ -1072,9 +955,9 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                   warning={isHolidayOrWeekend ? "Hari libur, pengajuan tetap perlu persetujuan GA." : undefined}
                   onSuccess={() => {
                     setBookingSheetDate(null);
-                    fetchVehicleCalendar();
+                    setVehicleRefreshKey((k) => k + 1);
                   }}
-                  onError={() => fetchVehicleCalendar()}
+                  onError={() => setVehicleRefreshKey((k) => k + 1)}
                   onCancel={() => setBookingSheetDate(null)}
                 />
               </div>
@@ -1084,48 +967,43 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
       </Sheet>
 
       {/* Dialog detail pemakai (tab Mobil, klik sel kuning/merah) */}
-      <Dialog open={!!vehicleDetailDate} onOpenChange={(open) => !open && setVehicleDetailDate(null)}>
+      <Dialog open={!!vehicleDetailRow} onOpenChange={(open) => !open && setVehicleDetailRow(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Car className="h-4 w-4" />
-              {vehicleDetailDate && format(vehicleDetailDate, "EEEE, d MMMM yyyy", { locale: id })}
+              {vehicleDetailRow && `${format(new Date(`${vehicleDetailRow.start_date}T00:00:00`), "d MMM")} - ${format(new Date(`${vehicleDetailRow.end_date}T00:00:00`), "d MMM yyyy", { locale: id })}`}
             </DialogTitle>
           </DialogHeader>
-          {vehicleDetailDate && (() => {
-            const dateStr = format(vehicleDetailDate, "yyyy-MM-dd");
-            const rowsOnDate = vehicleCalendarMap.get(dateStr) || [];
-            return (
-              <div className="space-y-3">
-                {rowsOnDate.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-4">Tidak ada data pada tanggal ini.</p>
+          {vehicleDetailRow && (
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/40">
+              <User2 className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
+              <div className="flex-1 space-y-0.5">
+                {vehicleDetailRow.status === "blokir_servis" ? (
+                  <>
+                    <p className="font-medium text-sm">Blokir Servis</p>
+                    <p className="text-sm text-muted-foreground">{vehicleDetailRow.purpose}</p>
+                  </>
                 ) : (
-                  rowsOnDate.map((r, i) => (
-                    <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-muted/40">
-                      <User2 className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
-                      <div className="flex-1 space-y-0.5">
-                        {r.status === "blokir_servis" ? (
-                          <>
-                            <p className="font-medium text-sm">Blokir Servis</p>
-                            <p className="text-sm text-muted-foreground">{r.purpose}</p>
-                          </>
-                        ) : (
-                          <>
-                            <p className="font-medium text-sm">{r.borrower_name}{r.departemen ? ` · ${r.departemen}` : ""}</p>
-                            {r.start_time && r.end_time && (
-                              <p className="text-xs text-muted-foreground">{r.start_time.slice(0, 5)}-{r.end_time.slice(0, 5)}</p>
-                            )}
-                            <p className="text-sm text-muted-foreground">{r.purpose}</p>
-                            <Badge variant="outline" className="capitalize mt-1">{r.status.replace(/_/g, " ")}</Badge>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))
+                  <>
+                    <p className="font-medium text-sm">
+                      {vehicleDetailRow.borrower_name}
+                      {vehicleDetailRow.departemen ? ` · ${vehicleDetailRow.departemen}` : ""}
+                    </p>
+                    {vehicleDetailRow.start_time && vehicleDetailRow.end_time && (
+                      <p className="text-xs text-muted-foreground">
+                        {vehicleDetailRow.start_time.slice(0, 5)}-{vehicleDetailRow.end_time.slice(0, 5)}
+                      </p>
+                    )}
+                    <p className="text-sm text-muted-foreground">{vehicleDetailRow.purpose}</p>
+                    <Badge variant="outline" className="capitalize mt-1">
+                      {vehicleDetailRow.status.replace(/_/g, " ")}
+                    </Badge>
+                  </>
                 )}
               </div>
-            );
-          })()}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </Card>

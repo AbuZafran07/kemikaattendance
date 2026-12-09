@@ -17,7 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import logo from "@/assets/logo.png";
 import { exportToExcelFile } from "@/lib/excelExport";
 import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel } from "@/lib/vehicleBooking";
-import { format } from "date-fns";
+import { format, subDays, differenceInCalendarDays } from "date-fns";
 
 interface VehicleRow {
   id: string;
@@ -47,6 +47,13 @@ interface BookingRow {
   return_notes: string | null;
   vehicles: { name: string; plate_number: string } | null;
   profiles: { full_name: string; departemen: string | null } | null;
+}
+
+interface OverdueBookingRow extends BookingRow {
+  block_waived_by: string | null;
+  block_waived_at: string | null;
+  block_waive_reason: string | null;
+  waived_by_profile: { full_name: string } | null;
 }
 
 interface DocumentRow {
@@ -80,6 +87,10 @@ const VehicleManagement = () => {
   const [rejectReason, setRejectReason] = useState("");
   const [confirmTarget, setConfirmTarget] = useState<BookingRow | null>(null);
   const [confirmNotes, setConfirmNotes] = useState("");
+  const [overdue, setOverdue] = useState<OverdueBookingRow[]>([]);
+  const [waiveTarget, setWaiveTarget] = useState<OverdueBookingRow | null>(null);
+  const [waiveReason, setWaiveReason] = useState("");
+  const [waiving, setWaiving] = useState(false);
 
   const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
@@ -104,15 +115,36 @@ const VehicleManagement = () => {
   }, [profile?.id]);
 
   const fetchApprovals = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("vehicle_bookings" as any)
-      .select("*, vehicles(name, plate_number), profiles(full_name, departemen)")
+      .select("*, vehicles(name, plate_number), profiles!vehicle_bookings_user_id_fkey(full_name, departemen)")
       .in("status", ["menunggu", "menunggu_konfirmasi"])
       .order("created_at", { ascending: true });
+    if (error) {
+      toast({ title: "Gagal memuat daftar persetujuan", description: error.message, variant: "destructive" });
+      return;
+    }
     const rows = (data as unknown as BookingRow[]) || [];
     setPending(rows.filter((r) => r.status === "menunggu"));
     setAwaitingConfirm(rows.filter((r) => r.status === "menunggu_konfirmasi"));
-  }, []);
+  }, [toast]);
+
+  const fetchOverdue = useCallback(async () => {
+    const cutoff = format(subDays(new Date(), 2), "yyyy-MM-dd");
+    const { data, error } = await supabase
+      .from("vehicle_bookings" as any)
+      .select(
+        "*, vehicles(name, plate_number), profiles!vehicle_bookings_user_id_fkey(full_name, departemen), waived_by_profile:profiles!vehicle_bookings_block_waived_by_fkey(full_name)"
+      )
+      .eq("status", "dipakai")
+      .lte("end_date", cutoff)
+      .order("end_date", { ascending: true });
+    if (error) {
+      toast({ title: "Gagal memuat daftar keterlambatan", description: error.message, variant: "destructive" });
+      return;
+    }
+    setOverdue((data as unknown as OverdueBookingRow[]) || []);
+  }, [toast]);
 
   const fetchFleet = useCallback(async () => {
     const [v, d, b] = await Promise.all([
@@ -120,28 +152,40 @@ const VehicleManagement = () => {
       supabase.from("vehicle_documents" as any).select("*"),
       supabase.from("vehicle_blocks" as any).select("*").order("start_date"),
     ]);
+    if (v.error || d.error || b.error) {
+      toast({
+        title: "Gagal memuat data armada",
+        description: v.error?.message || d.error?.message || b.error?.message,
+        variant: "destructive",
+      });
+    }
     setVehicles((v.data as unknown as VehicleRow[]) || []);
     setDocuments((d.data as unknown as DocumentRow[]) || []);
     setBlocks((b.data as unknown as BlockRow[]) || []);
-  }, []);
+  }, [toast]);
 
   const fetchRekap = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("vehicle_bookings" as any)
-      .select("*, vehicles(name, plate_number), profiles(full_name, departemen)")
+      .select("*, vehicles(name, plate_number), profiles!vehicle_bookings_user_id_fkey(full_name, departemen)")
       .gte("start_date", rekapFrom)
       .lte("end_date", rekapTo)
       .order("start_date", { ascending: false });
+    if (error) {
+      toast({ title: "Gagal memuat rekap", description: error.message, variant: "destructive" });
+      return;
+    }
     setRekapRows((data as unknown as BookingRow[]) || []);
-  }, [rekapFrom, rekapTo]);
+  }, [rekapFrom, rekapTo, toast]);
 
   useEffect(() => {
     if (isManager) {
       fetchApprovals();
+      fetchOverdue();
       fetchFleet();
       fetchRekap();
     }
-  }, [isManager, fetchApprovals, fetchFleet, fetchRekap]);
+  }, [isManager, fetchApprovals, fetchOverdue, fetchFleet, fetchRekap]);
 
   const approve = async (id: string) => {
     try {
@@ -186,6 +230,30 @@ const VehicleManagement = () => {
     }
   };
 
+  const waiveBlock = async () => {
+    if (!waiveTarget) return;
+    if (waiveReason.trim().length < 10) {
+      toast({ title: "Alasan pembebasan wajib diisi (minimal 10 karakter)", variant: "destructive" });
+      return;
+    }
+    setWaiving(true);
+    try {
+      const { error } = await supabase.rpc("vehicle_waive_block" as any, {
+        p_booking_id: waiveTarget.id,
+        p_reason: waiveReason.trim(),
+      });
+      if (error) throw error;
+      toast({ title: "Blokir absen dibebaskan" });
+      setWaiveTarget(null);
+      setWaiveReason("");
+      fetchOverdue();
+    } catch (err) {
+      toast({ title: "Gagal membebaskan blokir", description: describeVehicleRpcError(err instanceof Error ? err.message : String(err)), variant: "destructive" });
+    } finally {
+      setWaiving(false);
+    }
+  };
+
   const openEditVehicle = (v: VehicleRow | null) => {
     setEditingVehicle(v);
     setVehicleForm(
@@ -222,7 +290,11 @@ const VehicleManagement = () => {
   };
 
   const toggleActive = async (v: VehicleRow) => {
-    await supabase.from("vehicles" as any).update({ is_active: !v.is_active }).eq("id", v.id);
+    const { error } = await supabase.from("vehicles" as any).update({ is_active: !v.is_active }).eq("id", v.id);
+    if (error) {
+      toast({ title: "Gagal mengubah status mobil", description: error.message, variant: "destructive" });
+      return;
+    }
     fetchFleet();
   };
 
@@ -258,7 +330,11 @@ const VehicleManagement = () => {
   };
 
   const removeBlock = async (id: string) => {
-    await supabase.from("vehicle_blocks" as any).delete().eq("id", id);
+    const { error } = await supabase.from("vehicle_blocks" as any).delete().eq("id", id);
+    if (error) {
+      toast({ title: "Gagal menghapus blokir", description: error.message, variant: "destructive" });
+      return;
+    }
     fetchFleet();
   };
 
@@ -377,6 +453,49 @@ const VehicleManagement = () => {
                       <Button size="sm" onClick={() => setConfirmTarget(b)}>Konfirmasi</Button>
                     </div>
                   ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-destructive" /> Mobil Belum Dikembalikan ≥2 Hari ({overdue.length})
+                </CardTitle>
+                <CardDescription>Absen peminjam diblokir otomatis sampai pengembalian diselesaikan, kecuali dibebaskan.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {overdue.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Tidak ada keterlambatan pengembalian.</p>
+                ) : (
+                  overdue.map((b) => {
+                    const daysOverdue = differenceInCalendarDays(new Date(), new Date(`${b.end_date}T00:00:00`));
+                    return (
+                      <div key={b.id} className="rounded-lg border p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="font-medium">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
+                            <p className="text-sm text-muted-foreground">
+                              Jatuh tempo {format(new Date(`${b.end_date}T00:00:00`), "d MMM yyyy")} · terlambat {daysOverdue} hari
+                            </p>
+                          </div>
+                          {!b.block_waived_at && (
+                            <Badge variant="destructive">Absen peminjam diblokir</Badge>
+                          )}
+                        </div>
+                        {b.block_waived_at ? (
+                          <p className="text-sm text-muted-foreground">
+                            Blokir dibebaskan oleh {b.waived_by_profile?.full_name || "-"} pada{" "}
+                            {format(new Date(b.block_waived_at), "d MMM yyyy HH:mm")} · Alasan: {b.block_waive_reason}
+                          </p>
+                        ) : (
+                          <Button size="sm" variant="outline" onClick={() => setWaiveTarget(b)}>
+                            <Ban className="h-4 w-4 mr-1" /> Bebaskan Blokir
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </CardContent>
             </Card>
@@ -589,6 +708,25 @@ const VehicleManagement = () => {
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmTarget(null)}>Batal</Button>
             <Button onClick={confirmReturn}>Konfirmasi</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: bebaskan blokir absen (keadaan darurat — mobil mogok, karyawan sakit/cuti, dll) */}
+      <Dialog open={!!waiveTarget} onOpenChange={(open) => !open && setWaiveTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Bebaskan Blokir Absen</DialogTitle>
+            <DialogDescription>
+              {waiveTarget?.profiles?.full_name} — {waiveTarget?.vehicles?.name} ({waiveTarget?.vehicles?.plate_number}). Gunakan untuk keadaan darurat (mobil mogok, karyawan sakit/cuti, dll). Alasan wajib diisi, minimal 10 karakter.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea placeholder="Alasan pembebasan blokir (wajib)" value={waiveReason} onChange={(e) => setWaiveReason(e.target.value)} rows={3} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setWaiveTarget(null)}>Batal</Button>
+            <Button onClick={waiveBlock} disabled={waiving || waiveReason.trim().length < 10}>
+              {waiving ? "Membebaskan..." : "Bebaskan Blokir"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

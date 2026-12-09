@@ -157,13 +157,28 @@ Deno.serve(async (req) => {
         requestsByUser.set(r.user_id, list);
       }
 
+      // Karyawan yang absennya diblokir trigger (mobil belum dikembalikan ≥2 hari, lihat
+      // migration 0024) tidak boleh dihitung sebagai pelanggaran — bukan kesalahan mereka
+      // bisa check-in, trigger yang menolak. Blokir otomatis terbuka begitu vehicle_return
+      // dikirim, jadi ini hanya melihat booking yang masih 'dipakai' & belum dibebaskan GA.
+      const cutoffDate = new Date(wib.getTime() - 2 * 24 * 60 * 60 * 1000);
+      const cutoffStr = `${cutoffDate.getUTCFullYear()}-${String(cutoffDate.getUTCMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getUTCDate()).padStart(2, "0")}`;
+      const { data: overdueBookings } = await supabase
+        .from("vehicle_bookings")
+        .select("user_id")
+        .in("user_id", missingIds)
+        .eq("status", "dipakai")
+        .is("block_waived_at", null)
+        .lte("end_date", cutoffStr);
+      const blockedVehicleUserIds = new Set((overdueBookings || []).map((b) => b.user_id));
+
       for (const employee of missingEmployees) {
         const requests = requestsByUser.get(employee.id) || [];
         const hasPending = requests.some((r) => r.status === "pending");
         const hasApproved = requests.some((r) => r.status === "approved");
         const hasRejected = requests.some((r) => r.status === "rejected");
 
-        if (hasPending || hasApproved) {
+        if (hasPending || hasApproved || blockedVehicleUserIds.has(employee.id)) {
           absenceResults.push({ user_id: employee.id, violation_type: null });
           continue;
         }

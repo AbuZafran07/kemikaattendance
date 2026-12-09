@@ -34,9 +34,13 @@ const MyVehicleBookings = () => {
       .from("vehicle_bookings" as any)
       .select("id, start_date, end_date, start_time, end_time, purpose, status, vehicles(name, plate_number)")
       .order("start_date", { ascending: false });
-    if (!error && data) setBookings(data as unknown as BookingRow[]);
+    if (error) {
+      toast({ title: "Gagal memuat riwayat peminjaman", description: error.message, variant: "destructive" });
+    } else if (data) {
+      setBookings(data as unknown as BookingRow[]);
+    }
     setLoading(false);
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     fetchBookings();

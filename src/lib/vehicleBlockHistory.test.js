@@ -2,7 +2,7 @@ import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 const fixtures = new URL('./fixtures/vehicle-block/', import.meta.url);
-const proposal = new URL('../../.lovable/reviews/vehicle-overdue-attendance-block.proposed.sql', import.meta.url);
+const proposal = new URL('../../drizzle/migrations/0003_vehicle_overdue_attendance_block.sql', import.meta.url);
 let db;
 const employee='00000000-0000-4000-8000-000000000001';
 const manager='00000000-0000-4000-8000-000000000002';

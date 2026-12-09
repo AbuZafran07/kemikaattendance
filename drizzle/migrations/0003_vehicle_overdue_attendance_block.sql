@@ -1,6 +1,3 @@
--- PROPOSAL ONLY: no production execution. Historical day storage approved; production application still requires user instruction.
--- Migration journal is managed by the database tool; this is intentionally outside drizzle/migrations.
-BEGIN;
 ALTER TABLE public.vehicle_bookings
  ADD COLUMN IF NOT EXISTS block_waived_by uuid REFERENCES public.profiles(id),
  ADD COLUMN IF NOT EXISTS block_waived_at timestamptz,
@@ -322,4 +319,3 @@ END $$;
 SELECT public.snapshot_vehicle_block_history();
 REVOKE ALL ON FUNCTION public.vehicle_due_reminders() FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.send_vehicle_reminders() FROM PUBLIC,anon;
-COMMIT;

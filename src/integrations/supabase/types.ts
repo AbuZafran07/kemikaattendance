@@ -2533,6 +2533,58 @@ export type Database = {
         }
         Relationships: []
       }
+      vehicle_attendance_block_activation: {
+        Row: {
+          enabled_from: string
+          singleton: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          enabled_from?: string
+          singleton?: boolean
+        }
+        Update: {
+          enabled_from?: string
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      vehicle_attendance_block_history: {
+        Row: {
+          blocked_date: string
+          booking_id: string
+          end_date: string
+          id: string
+          recorded_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_date: string
+          booking_id: string
+          end_date: string
+          id?: string
+          recorded_at?: string
+          user_id: string
+        }
+        Update: {
+          blocked_date?: string
+          booking_id?: string
+          end_date?: string
+          id?: string
+          recorded_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_attendance_block_history_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_blocks: {
         Row: {
           created_at: string
@@ -2576,6 +2628,9 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by: string | null
+          block_waive_reason: string | null
+          block_waived_at: string | null
+          block_waived_by: string | null
           confirm_notes: string | null
           confirmed_at: string | null
           confirmed_by: string | null
@@ -2605,11 +2660,15 @@ export type Database = {
           updated_at: string
           user_id: string
           vehicle_id: string
+          record_vehicle_block_days: undefined | null
         }
-        ComputedFields: never
+        ComputedFields: "record_vehicle_block_days"
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
+          block_waive_reason?: string | null
+          block_waived_at?: string | null
+          block_waived_by?: string | null
           confirm_notes?: string | null
           confirmed_at?: string | null
           confirmed_by?: string | null
@@ -2643,6 +2702,9 @@ export type Database = {
         Update: {
           approved_at?: string | null
           approved_by?: string | null
+          block_waive_reason?: string | null
+          block_waived_at?: string | null
+          block_waived_by?: string | null
           confirm_notes?: string | null
           confirmed_at?: string | null
           confirmed_by?: string | null
@@ -2674,6 +2736,13 @@ export type Database = {
           vehicle_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "vehicle_bookings_block_waived_by_fkey"
+            columns: ["block_waived_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "vehicle_bookings_user_id_fkey"
             columns: ["user_id"]
@@ -3073,6 +3142,15 @@ export type Database = {
         Args: { p_attendance_id: string; p_month: string; p_user_id: string }
         Returns: undefined
       }
+      record_vehicle_block_days: {
+        Args: {
+          p_booking: Omit<
+            Database["public"]["Tables"]["vehicle_bookings"]["Row"],
+            Database["public"]["Tables"]["vehicle_bookings"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
       reject_business_travel_request: {
         Args: { reason: string; request_id: string }
         Returns: undefined
@@ -3129,6 +3207,10 @@ export type Database = {
         Args: { p_document_url: string; p_letter_id: string }
         Returns: undefined
       }
+      snapshot_vehicle_block_history: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       split_leave_days_by_year: {
         Args: { p_end: string; p_start: string }
         Returns: {
@@ -3163,6 +3245,14 @@ export type Database = {
         Returns: undefined
       }
       vehicle_approve: { Args: { p_booking_id: string }; Returns: undefined }
+      vehicle_attendance_block_status: {
+        Args: { p_date: string; p_user: string }
+        Returns: Json
+      }
+      vehicle_attendance_day_exempt: {
+        Args: { p_date: string; p_user: string }
+        Returns: boolean
+      }
       vehicle_calendar: {
         Args: { p_from: string; p_to: string; p_vehicle_id: string }
         Returns: {
@@ -3230,6 +3320,10 @@ export type Database = {
           p_notes: string
           p_photos: Json
         }
+        Returns: undefined
+      }
+      vehicle_waive_block: {
+        Args: { p_booking_id: string; p_reason: string }
         Returns: undefined
       }
       waive_attendance_violation: {

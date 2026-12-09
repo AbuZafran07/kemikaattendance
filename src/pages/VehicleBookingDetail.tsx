@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { VehicleRequestForm } from "@/components/vehicle/VehicleRequestForm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +27,7 @@ interface BookingDetail {
   start_time: string;
   end_time: string;
   purpose: string;
+  passengers: number;
   status: string;
   flags: string[];
   vehicles: { name: string; plate_number: string; current_km: number } | null;
@@ -45,6 +48,7 @@ const PHOTO_LABELS: Record<VehiclePhotoKind, string> = {
 const VehicleBookingDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const { profile } = useAuth();
   const [booking, setBooking] = useState<BookingDetail | null>(null);
@@ -58,13 +62,14 @@ const VehicleBookingDetail = () => {
   const [returnNotes, setReturnNotes] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const fetchBooking = useCallback(async () => {
     if (!id) return;
     setLoading(true);
     const { data, error } = await supabase
       .from("vehicle_bookings" as any)
-      .select("id, vehicle_id, user_id, start_date, end_date, start_time, end_time, purpose, status, flags, vehicles(name, plate_number, current_km)")
+      .select("id, vehicle_id, user_id, start_date, end_date, start_time, end_time, purpose, passengers, status, flags, vehicles(name, plate_number, current_km)")
       .eq("id", id)
       .single();
     if (error) {
@@ -78,6 +83,13 @@ const VehicleBookingDetail = () => {
   useEffect(() => {
     fetchBooking();
   }, [fetchBooking]);
+
+  // Tautan dari daftar pengajuan: /employee/vehicles/:id?ubah=1 langsung membuka form ubah.
+  useEffect(() => {
+    if (searchParams.get("ubah") === "1" && booking?.status === "menunggu" && profile?.id === booking.user_id) {
+      setEditOpen(true);
+    }
+  }, [searchParams, booking, profile?.id]);
 
   const currentKinds = actionMode === "pickup" ? PICKUP_KINDS : actionMode === "return" ? RETURN_KINDS : [];
   const allPhotosCaptured = currentKinds.length > 0 && captured.length === currentKinds.length;
@@ -237,6 +249,11 @@ const VehicleBookingDetail = () => {
 
         {isOwner && !actionMode && (
           <div className="space-y-2">
+            {booking.status === "menunggu" && (
+              <Button className="w-full" onClick={() => setEditOpen(true)}>
+                Ubah Pengajuan
+              </Button>
+            )}
             {(booking.status === "menunggu" || booking.status === "disetujui") && (
               <Button variant="outline" className="w-full" onClick={cancelBooking}>
                 Batalkan Peminjaman
@@ -331,6 +348,44 @@ const VehicleBookingDetail = () => {
         title={currentKinds[stepIndex] ? PHOTO_LABELS[currentKinds[stepIndex]] : "Ambil Foto"}
         skipOfficeCheck
       />
+
+      <Dialog
+        open={editOpen}
+        onOpenChange={(open) => {
+          setEditOpen(open);
+          if (!open && searchParams.get("ubah")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("ubah");
+            setSearchParams(next, { replace: true });
+          }
+        }}
+      >
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Ubah Pengajuan</DialogTitle>
+          </DialogHeader>
+          {booking.status === "menunggu" && (
+            <VehicleRequestForm
+              vehicles={[{ id: booking.vehicle_id, name: booking.vehicles?.name ?? "", plate_number: booking.vehicles?.plate_number ?? "", is_active: true }]}
+              vehicleId={booking.vehicle_id}
+              editBooking={{
+                id: booking.id,
+                startDate: booking.start_date,
+                endDate: booking.end_date,
+                startTime: booking.start_time,
+                endTime: booking.end_time,
+                purpose: booking.purpose,
+                passengers: booking.passengers ?? 1,
+              }}
+              onCancel={() => setEditOpen(false)}
+              onSuccess={() => {
+                setEditOpen(false);
+                fetchBooking();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
-import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Clock, CheckCircle2, XCircle, RefreshCw, Camera, Calendar, Eye, Pencil, Trash2, Search, RotateCcw, UserPlus } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MapPin, Clock, CheckCircle2, XCircle, RefreshCw, Camera, Calendar, Eye, Pencil, Trash2, Search, RotateCcw, UserPlus, ShieldAlert } from "lucide-react";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import ManualAttendanceDialog from "@/components/ManualAttendanceDialog";
+import LateReasonApproval from "@/pages/LateReasonApproval";
+import AttendanceDisciplineDashboard from "@/pages/AttendanceDisciplineDashboard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,6 +36,7 @@ interface AttendanceRecord {
   full_name?: string;
   departemen?: string;
   photo_url?: string;
+  late_reason_status?: string;
 }
 
 interface Profile {
@@ -43,12 +46,18 @@ interface Profile {
   photo_url: string | null;
 }
 
+const VALID_TABS = ["absensi", "late-reasons", "discipline"] as const;
+
 const Attendance = () => {
-  const { t, i18n } = useTranslation();
-  const dateLocaleStr = i18n.resolvedLanguage?.startsWith("en") ? "en-US" : "id-ID";
   const navigate = useNavigate();
   const { user, userRole } = useAuth();
   const isAdmin = userRole === 'admin';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab = (VALID_TABS as readonly string[]).includes(tabParam || "") ? (tabParam as string) : "absensi";
+  const handleTabChange = (value: string) => {
+    setSearchParams(value === "absensi" ? {} : { tab: value });
+  };
   const [attendanceData, setAttendanceData] = useState<AttendanceRecord[]>([]);
   const [stats, setStats] = useState({
     totalRecords: 0,
@@ -120,7 +129,7 @@ const Attendance = () => {
       console.error("Error fetching attendance:", attendanceError);
       toast({
         title: "Error",
-        description: t("attendancePage.loadFailDesc"),
+        description: "Gagal memuat data absensi",
         variant: "destructive",
       });
       setIsRefreshing(false);
@@ -153,6 +162,20 @@ const Attendance = () => {
       profiles.forEach((p) => profilesMap.set(p.id, p));
     }
 
+    // Fetch late reason statuses for late records shown in this range
+    const lateAttendanceIds = nonAdminAttendance
+      .filter((record) => record.status === "terlambat")
+      .map((record) => record.id);
+
+    const lateReasonMap = new Map<string, string>();
+    if (lateAttendanceIds.length > 0) {
+      const { data: lateReasons } = await supabase
+        .from("late_reasons")
+        .select("attendance_id, status")
+        .in("attendance_id", lateAttendanceIds);
+      (lateReasons || []).forEach((lr) => lateReasonMap.set(lr.attendance_id, lr.status));
+    }
+
     // Merge attendance with profiles
     const mergedData: AttendanceRecord[] = nonAdminAttendance.map((record) => {
       const profile = profilesMap.get(record.user_id);
@@ -161,6 +184,7 @@ const Attendance = () => {
         full_name: profile?.full_name || "Unknown",
         departemen: profile?.departemen || "-",
         photo_url: profile?.photo_url,
+        late_reason_status: lateReasonMap.get(record.id),
       };
     });
 
@@ -181,14 +205,14 @@ const Attendance = () => {
   };
 
   const formatTime = (dateString: string) => {
-    return new Date(dateString).toLocaleTimeString(dateLocaleStr, {
+    return new Date(dateString).toLocaleTimeString("id-ID", {
       hour: "2-digit",
       minute: "2-digit",
     });
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(dateLocaleStr, {
+    return new Date(dateString).toLocaleDateString("id-ID", {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -227,12 +251,12 @@ const Attendance = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "hadir":
-        return <Badge className="bg-primary text-white">{t("common.present")}</Badge>;
+        return <Badge className="bg-primary text-white">Hadir</Badge>;
       case "terlambat":
-        return <Badge variant="destructive">{t("common.late")}</Badge>;
+        return <Badge variant="destructive">Terlambat</Badge>;
       case "pulang cepat":
       case "pulang_cepat":
-        return <Badge variant="destructive">{t("common.earlyLeave")}</Badge>;
+        return <Badge variant="destructive">Pulang Cepat</Badge>; // ✅ warna merah seperti "Terlambat"
       default:
         return <Badge variant="outline">{status.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase())}</Badge>;
     }
@@ -362,7 +386,7 @@ const Attendance = () => {
 
   const handleSaveEdit = async () => {
     if (!editRecord || !editReason.trim()) {
-      toast({ title: t("common.error"), description: t("attendancePage.editDialog.reasonRequired"), variant: "destructive" });
+      toast({ title: "Error", description: "Alasan perubahan wajib diisi", variant: "destructive" });
       return;
     }
     setIsSavingEdit(true);
@@ -404,11 +428,11 @@ const Attendance = () => {
         reason: editReason.trim(),
       });
 
-      toast({ title: t("common.success"), description: t("attendancePage.editDialog.successUpdated") + (newStatus === 'hadir' ? t("common.present") : newStatus === 'terlambat' ? t("common.late") : t("common.earlyLeave")) });
+      toast({ title: "Berhasil", description: `Data absensi berhasil diperbarui. Status: ${newStatus === 'hadir' ? 'Hadir' : newStatus === 'terlambat' ? 'Terlambat' : 'Pulang Cepat'}` });
       setEditRecord(null);
       fetchAttendanceData();
     } catch (error: any) {
-      toast({ title: t("common.error"), description: error.message || t("attendancePage.editDialog.failUpdate"), variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Gagal memperbarui data", variant: "destructive" });
     } finally {
       setIsSavingEdit(false);
     }
@@ -434,18 +458,18 @@ const Attendance = () => {
         changed_by: user!.id,
         old_data: oldData,
         new_data: null,
-        reason: t("attendancePage.deleteDialog.auditReason"),
+        reason: `Dihapus oleh admin`,
       });
 
       // Delete the record
       const { error } = await supabase.from("attendance").delete().eq("id", deleteRecord.id);
       if (error) throw error;
 
-      toast({ title: t("common.success"), description: t("attendancePage.deleteDialog.successDeleted") });
+      toast({ title: "Berhasil", description: "Data absensi berhasil dihapus" });
       setDeleteRecord(null);
       fetchAttendanceData();
     } catch (error: any) {
-      toast({ title: t("common.error"), description: error.message || t("attendancePage.deleteDialog.failDelete"), variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Gagal menghapus data", variant: "destructive" });
     } finally {
       setIsDeletingRecord(false);
     }
@@ -470,10 +494,10 @@ const Attendance = () => {
           if (!error) updated++;
         }
       }
-      toast({ title: t("common.success"), description: `${updated} ${t("attendancePage.recalc.successCount")}` });
+      toast({ title: "Berhasil", description: `${updated} record diperbarui statusnya` });
       fetchAttendanceData();
     } catch (error: any) {
-      toast({ title: t("common.error"), description: error.message || t("attendancePage.recalc.fail"), variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Gagal menghitung ulang", variant: "destructive" });
     } finally {
       setIsRecalculating(false);
     }
@@ -482,52 +506,65 @@ const Attendance = () => {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">{t("attendancePage.title")}</h1>
-            <p className="text-muted-foreground mt-1">{t("attendancePage.subtitle")}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {isAdmin && (
-              <Button variant="default" size="sm" onClick={() => setShowManualInput(true)}>
-                <UserPlus className="h-4 w-4 mr-1" />
-                {t("attendancePage.btn.manualInput")}
-              </Button>
-            )}
-            {isAdmin && (
-              <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/attendance/audit-log")}>
-                <Calendar className="h-4 w-4 mr-1" />
-                {t("attendancePage.btn.auditLog")}
-              </Button>
-            )}
-            {isAdmin && (
-              <Button variant="outline" size="sm" onClick={handleRecalculateAll} disabled={isRecalculating || attendanceData.length === 0}>
-                <RotateCcw className={`h-4 w-4 mr-1 ${isRecalculating ? "animate-spin" : ""}`} />
-                {t("attendancePage.btn.recalculate")}
-              </Button>
-            )}
-            <Button variant="outline" size="icon" onClick={fetchAttendanceData} disabled={isRefreshing}>
-              <RefreshCw className={`h-5 w-5 ${isRefreshing ? "animate-spin" : ""}`} />
-            </Button>
-          </div>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Absensi</h1>
+          <p className="text-muted-foreground mt-1">Rekap absensi, alasan terlambat, dan disiplin absensi karyawan</p>
         </div>
 
-        {/* Date Filter */}
+        <Tabs value={activeTab} onValueChange={handleTabChange}>
+          <TabsList>
+            <TabsTrigger value="absensi">Absensi</TabsTrigger>
+            <TabsTrigger value="late-reasons">Alasan Telat</TabsTrigger>
+            <TabsTrigger value="discipline">Disiplin Absensi</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="absensi" className="space-y-6 mt-4">
+            <div className="flex items-center justify-end gap-2">
+              {isAdmin && (
+                <Button variant="default" size="sm" onClick={() => setShowManualInput(true)}>
+                  <UserPlus className="h-4 w-4 mr-1" />
+                  Input Manual
+                </Button>
+              )}
+              {isAdmin && (
+                <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/attendance/audit-log")}>
+                  <Calendar className="h-4 w-4 mr-1" />
+                  Audit Log
+                </Button>
+              )}
+              {isAdmin && (
+                <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/attendance/security-review")}>
+                  <ShieldAlert className="h-4 w-4 mr-1" />
+                  Absensi Perlu Ditinjau
+                </Button>
+              )}
+              {isAdmin && (
+                <Button variant="outline" size="sm" onClick={handleRecalculateAll} disabled={isRecalculating || attendanceData.length === 0}>
+                  <RotateCcw className={`h-4 w-4 mr-1 ${isRecalculating ? "animate-spin" : ""}`} />
+                  Hitung Ulang Status
+                </Button>
+              )}
+              <Button variant="outline" size="icon" onClick={fetchAttendanceData} disabled={isRefreshing}>
+                <RefreshCw className={`h-5 w-5 ${isRefreshing ? "animate-spin" : ""}`} />
+              </Button>
+            </div>
+
+            {/* Date Filter */}
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-lg flex items-center gap-2">
               <Calendar className="h-5 w-5" />
-              {t("attendancePage.filterTitle")}
+              Filter Tanggal
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col sm:flex-row items-end gap-4">
               <div className="space-y-2">
-                <Label>{t("common.startDate")}</Label>
+                <Label>Tanggal Mulai</Label>
                 <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>{t("common.endDate")}</Label>
+                <Label>Tanggal Akhir</Label>
                 <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
               </div>
 
@@ -538,7 +575,7 @@ const Attendance = () => {
                   onClick={fetchAttendanceData}
                   disabled={!startDate || !endDate || isRefreshing}
                 >
-                  {t("common.apply")}
+                  Tampilkan
                 </Button>
               </div>
             </div>
@@ -548,7 +585,7 @@ const Attendance = () => {
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("attendancePage.stats.total")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Total Absensi</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -560,7 +597,7 @@ const Attendance = () => {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("attendancePage.stats.onTime")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Tepat Waktu</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -572,7 +609,7 @@ const Attendance = () => {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("attendancePage.stats.late")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Terlambat</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -587,15 +624,15 @@ const Attendance = () => {
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <CardTitle>{t("attendancePage.tableTitle")}</CardTitle>
+                <CardTitle>Data Rekap Absensi</CardTitle>
                 <CardDescription>
-                  {t("common.period")}: {startDate && formatDate(startDate)} - {endDate && formatDate(endDate)}
+                  Periode: {startDate && formatDate(startDate)} - {endDate && formatDate(endDate)}
                 </CardDescription>
               </div>
               <div className="relative w-full sm:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder={t("attendancePage.searchPlaceholder")}
+                  placeholder="Cari nama atau tanggal..."
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
@@ -613,15 +650,15 @@ const Attendance = () => {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>{t("attendancePage.cols.employee")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.date")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.checkIn")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.checkOut")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.duration")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.photo")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.location")}</TableHead>
-                        <TableHead>{t("attendancePage.cols.status")}</TableHead>
-                        {isAdmin && <TableHead>{t("attendancePage.cols.actions")}</TableHead>}
+                        <TableHead>Karyawan</TableHead>
+                        <TableHead>Tanggal</TableHead>
+                        <TableHead>Check-In</TableHead>
+                        <TableHead>Check-Out</TableHead>
+                        <TableHead>Durasi</TableHead>
+                        <TableHead>Foto Absen</TableHead>
+                        <TableHead>Lokasi</TableHead>
+                        <TableHead>Status</TableHead>
+                        {isAdmin && <TableHead>Aksi</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -680,10 +717,23 @@ const Attendance = () => {
                               <MapPin
                                 className={`h-4 w-4 ${record.gps_validated ? "text-primary" : "text-destructive"}`}
                               />
-                              <span className="text-sm">{record.gps_validated ? t("common.valid") : t("common.invalid")}</span>
+                              <span className="text-sm">{record.gps_validated ? "Valid" : "Invalid"}</span>
                             </div>
                           </TableCell>
-                          <TableCell>{getStatusBadge(record.status)}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-col gap-1">
+                              {getStatusBadge(record.status)}
+                              {record.status === "terlambat" && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  {record.late_reason_status === "approved" && "Alasan: Disetujui"}
+                                  {record.late_reason_status === "rejected" && "Alasan: Ditolak"}
+                                  {record.late_reason_status === "pending" && "Alasan: Menunggu"}
+                                  {record.late_reason_status === "no_reason_submitted" && "Alasan: Tidak Diajukan"}
+                                  {!record.late_reason_status && "Belum Ada Alasan"}
+                                </span>
+                              )}
+                            </div>
+                          </TableCell>
                           {isAdmin && (
                             <TableCell>
                               <div className="flex items-center gap-1">
@@ -711,18 +761,28 @@ const Attendance = () => {
                 />
               </>
             ) : (
-              <div className="text-center py-8 text-muted-foreground">{t("attendancePage.noData")}</div>
+              <div className="text-center py-8 text-muted-foreground">Tidak ada data absensi pada periode ini</div>
             )}
           </CardContent>
         </Card>
+          </TabsContent>
+
+          <TabsContent value="late-reasons" className="mt-4">
+            <LateReasonApproval />
+          </TabsContent>
+
+          <TabsContent value="discipline" className="mt-4">
+            <AttendanceDisciplineDashboard />
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Photo Preview Dialog */}
       <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t("attendancePage.photoDialog.title")} {selectedPhoto?.type}</DialogTitle>
-            <DialogDescription>{t("attendancePage.photoDialog.desc")}</DialogDescription>
+            <DialogTitle>Foto {selectedPhoto?.type}</DialogTitle>
+            <DialogDescription>Foto absensi karyawan</DialogDescription>
           </DialogHeader>
           {selectedPhoto && (
             <div className="flex justify-center">
@@ -740,29 +800,29 @@ const Attendance = () => {
       <Dialog open={!!editRecord} onOpenChange={(open) => !open && setEditRecord(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{t("attendancePage.editDialog.title")}</DialogTitle>
+            <DialogTitle>Edit Waktu Absensi</DialogTitle>
             <DialogDescription>
               {editRecord?.full_name} - {editRecord && formatDate(editRecord.check_in_time)}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>{t("attendancePage.cols.checkIn")}</Label>
+              <Label>Check-In</Label>
               <Input type="datetime-local" value={editCheckIn} onChange={(e) => setEditCheckIn(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>{t("attendancePage.cols.checkOut")}</Label>
+              <Label>Check-Out</Label>
               <Input type="datetime-local" value={editCheckOut} onChange={(e) => setEditCheckOut(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>{t("attendancePage.editDialog.reasonLabel")} <span className="text-destructive">*</span></Label>
-              <Textarea placeholder={t("attendancePage.editDialog.reasonPlaceholder")} value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+              <Label>Alasan Perubahan <span className="text-destructive">*</span></Label>
+              <Textarea placeholder="Contoh: Koreksi waktu check-in karena lupa absen" value={editReason} onChange={(e) => setEditReason(e.target.value)} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditRecord(null)} disabled={isSavingEdit}>{t("common.cancel")}</Button>
+            <Button variant="outline" onClick={() => setEditRecord(null)} disabled={isSavingEdit}>Batal</Button>
             <Button onClick={handleSaveEdit} disabled={isSavingEdit || !editReason.trim()}>
-              {isSavingEdit ? t("common.saving") : t("common.save")}
+              {isSavingEdit ? "Menyimpan..." : "Simpan"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -772,15 +832,15 @@ const Attendance = () => {
       <AlertDialog open={!!deleteRecord} onOpenChange={(open) => !open && setDeleteRecord(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("attendancePage.deleteDialog.title")}</AlertDialogTitle>
+            <AlertDialogTitle>Hapus Data Absensi</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("attendancePage.deleteDialog.desc")} <strong>{deleteRecord?.full_name}</strong> {t("attendancePage.deleteDialog.onDate")} <strong>{deleteRecord && formatDate(deleteRecord.check_in_time)}</strong>? {t("attendancePage.deleteDialog.irreversible")}
+              Apakah Anda yakin ingin menghapus data absensi <strong>{deleteRecord?.full_name}</strong> pada tanggal <strong>{deleteRecord && formatDate(deleteRecord.check_in_time)}</strong>? Tindakan ini tidak dapat dibatalkan.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeletingRecord}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeletingRecord}>Batal</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeleteRecord} disabled={isDeletingRecord} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              {isDeletingRecord ? t("common.deleting") : t("common.delete")}
+              {isDeletingRecord ? "Menghapus..." : "Hapus"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

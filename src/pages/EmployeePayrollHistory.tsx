@@ -1,3 +1,4 @@
+import { getTaxableBruto, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "@/lib/payrollCalculation";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -22,8 +23,12 @@ interface PayrollItem {
   overtime_total: number;
   overtime_hours: number;
   bruto_income: number;
+  bruto_basis?: string;
   bpjs_kesehatan: number;
   bpjs_ketenagakerjaan: number;
+  tunjangan_jabatan?: number;
+  tunjangan_operasional?: number;
+  bpjs_employee_split?: ReturnType<typeof splitBpjsKtEmployee>;
   bpjs_kes_employer: number;
   bpjs_jht_employer: number;
   bpjs_jp_employer: number;
@@ -46,6 +51,7 @@ interface PayrollItem {
   bonus_tahunan: number;
   bonus_lainnya: number;
   pengembalian_employee: number;
+  tunjangan_perjalanan_dinas: number;
 }
 
 interface PeriodInfo {
@@ -74,6 +80,8 @@ const EmployeePayrollHistory = () => {
   const fetchPayrolls = async () => {
     setLoading(true);
     try {
+      const { data: displayBpjsConfig, error: displayBpjsError } = await supabase.rpc("get_bpjs_config");
+      const splitConfig = displayBpjsError ? undefined : displayBpjsConfig as unknown as BPJSRatesConfig;
       // Get finalized periods for selected year
       const { data: periods } = await supabase
         .from("payroll_periods")
@@ -95,7 +103,7 @@ const EmployeePayrollHistory = () => {
 
       const enriched = (payrollData || []).map(p => {
         const per = periodMap.get(p.period_id)!;
-        return { ...p, month: per.month, year: per.year };
+        return { ...p, month: per.month, year: per.year, bpjs_employee_split: splitBpjsKtEmployee(p, splitConfig, per.month, per.year) };
       });
 
       enriched.sort((a, b) => b.month - a.month);
@@ -129,7 +137,8 @@ const EmployeePayrollHistory = () => {
       tunjangan_komunikasi: tunjanganKomunikasi,
       tunjangan_jabatan: tunjanganJabatan,
       tunjangan_operasional: tunjanganOperasional,
-      tunjangan_kesehatan: detailItem.tunjangan_kesehatan || 0,
+      tunjangan_kesehatan: item.tunjangan_kesehatan || 0,
+      tunjangan_perjalanan_dinas: (item as any).tunjangan_perjalanan_dinas || 0,
       overtime_total: item.overtime_total,
       overtime_hours: item.overtime_hours,
       thr: item.thr || 0,
@@ -139,11 +148,13 @@ const EmployeePayrollHistory = () => {
       bonus_lainnya: item.bonus_lainnya || 0,
       pengembalian_employee: item.pengembalian_employee || 0,
       bpjs_ketenagakerjaan: item.bpjs_ketenagakerjaan,
+      bpjs_employee_split: item.bpjs_employee_split,
       bpjs_kesehatan: item.bpjs_kesehatan,
       loan_deduction: item.loan_deduction,
       other_deduction: item.other_deduction,
       pph21_monthly: item.pph21_monthly,
       bruto_income: item.bruto_income,
+      bruto_basis: item.bruto_basis,
       netto_income: item.netto_income,
       take_home_pay: item.take_home_pay,
       bpjs_jht_employer: item.bpjs_jht_employer,
@@ -233,7 +244,7 @@ const EmployeePayrollHistory = () => {
                 <span className="text-muted-foreground">{t("empPayroll.basicSalary")}</span>
                 <span className="text-right font-medium">{formatRupiah(detailItem.basic_salary)}</span>
                 <span className="text-muted-foreground">{t("empPayroll.attendanceAllowance")}</span>
-                <span className="text-right">{formatRupiah(Math.max(0, detailItem.allowance - (Number(profile?.tunjangan_komunikasi) || 0) - (Number(profile?.tunjangan_jabatan) || 0) - (Number(profile?.tunjangan_operasional) || 0) - (detailItem.thr || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.insentif_penjualan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0)))}</span>
+                <span className="text-right">{formatRupiah(Math.max(0, detailItem.allowance - (Number(profile?.tunjangan_komunikasi) || 0) - (Number(profile?.tunjangan_jabatan) || 0) - (Number(profile?.tunjangan_operasional) || 0) - (detailItem.thr || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.insentif_penjualan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0) - ((detailItem as any).tunjangan_perjalanan_dinas || 0)))}</span>
                 {(detailItem.thr || 0) > 0 && <>
                   <span className="text-muted-foreground">{t("empPayroll.thr")}</span>
                   <span className="text-right">{formatRupiah(detailItem.thr)}</span>
@@ -262,6 +273,10 @@ const EmployeePayrollHistory = () => {
                   <span className="text-muted-foreground">{t("empPayroll.employeeReturn")}</span>
                   <span className="text-right">{formatRupiah(detailItem.pengembalian_employee)}</span>
                 </>}
+                {((detailItem as any).tunjangan_perjalanan_dinas || 0) > 0 && <>
+                  <span className="text-muted-foreground">Tunjangan Perjalanan Dinas</span>
+                  <span className="text-right">{formatRupiah((detailItem as any).tunjangan_perjalanan_dinas)}</span>
+                </>}
                 <span className="text-muted-foreground">{t("empPayroll.overtime", { n: detailItem.overtime_hours })}</span>
                 <span className="text-right">{formatRupiah(detailItem.overtime_total)}</span>
               </div>
@@ -285,8 +300,8 @@ const EmployeePayrollHistory = () => {
               )}
 
               <div className="grid grid-cols-2 gap-2 border-b border-border pb-3">
-                <span className="font-semibold">{t("empPayroll.bruto")}</span>
-                <span className="text-right font-semibold">{formatRupiah(detailItem.bruto_income)}</span>
+                <span className="font-semibold">Penghasilan bruto (dasar PPh 21)</span>
+                <span className="text-right font-semibold">{formatRupiah(getTaxableBruto(detailItem))}</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 border-b border-border pb-3">
@@ -294,6 +309,10 @@ const EmployeePayrollHistory = () => {
                 <span className="text-right text-destructive">-{formatRupiah(detailItem.bpjs_kesehatan)}</span>
                 <span className="text-muted-foreground">{t("empPayroll.bpjsTk")}</span>
                 <span className="text-right text-destructive">-{formatRupiah(detailItem.bpjs_ketenagakerjaan)}</span>
+                <span className="text-muted-foreground text-xs">JHT Karyawan {detailItem.bpjs_employee_split?.estimated !== false && <small>(perkiraan)</small>}</span>
+                <span className="text-right text-xs">-{formatRupiah((detailItem.bpjs_employee_split ?? splitBpjsKtEmployee(detailItem, undefined, detailItem.month, detailItem.year)).jht)}</span>
+                <span className="text-muted-foreground text-xs">JP Karyawan {detailItem.bpjs_employee_split?.estimated !== false && <small>(perkiraan)</small>}</span>
+                <span className="text-right text-xs">-{formatRupiah((detailItem.bpjs_employee_split ?? splitBpjsKtEmployee(detailItem, undefined, detailItem.month, detailItem.year)).jp)}</span>
                 {detailItem.loan_deduction > 0 && <>
                   <span className="text-muted-foreground">{t("empPayroll.loanCut")}</span>
                   <span className="text-right text-destructive">-{formatRupiah(detailItem.loan_deduction)}</span>
@@ -314,8 +333,8 @@ const EmployeePayrollHistory = () => {
                 <span className="text-right">{formatRupiah(detailItem.ptkp_value)}</span>
                 <span className="text-muted-foreground">{t("empPayroll.pkpYear")}</span>
                 <span className="text-right">{formatRupiah(detailItem.pkp)}</span>
-                <span className="text-muted-foreground">{t("empPayroll.pphMonthly")}</span>
-                <span className="text-right text-destructive font-medium">-{formatRupiah(detailItem.pph21_monthly)}</span>
+                <span className="text-muted-foreground">{getPphLabel(detailItem.pph21_monthly)}</span>
+                <span className="text-right text-destructive font-medium">{detailItem.pph21_monthly < 0 ? "+" : "−"}{formatRupiah(Math.abs(detailItem.pph21_monthly))}</span>
               </div>
 
               {/* Employer BPJS section */}

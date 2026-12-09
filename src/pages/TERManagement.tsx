@@ -8,10 +8,12 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Plus, Pencil, Trash2, Loader2, FileText, Upload } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, FileText, Upload, AlertTriangle } from "lucide-react";
 import { formatRupiah } from "@/lib/payrollCalculation";
+import { findTerOverlapWarnings } from "@/lib/terOverlapWarnings";
 
 interface TERRate {
   id: string;
@@ -21,6 +23,7 @@ interface TERRate {
   tarif_efektif: number;
   created_at: string;
 }
+
 
 const PTKP_CATEGORIES = [
   "TK/0", "TK/1", "TK/2", "TK/3",
@@ -299,6 +302,7 @@ const TERManagement = () => {
 
   const filteredRates = filterCategory === "all" ? rates : rates.filter(r => r.kategori_ptkp === filterCategory);
   const categoryCounts = PTKP_CATEGORIES.map(c => ({ cat: c, count: rates.filter(r => r.kategori_ptkp === c).length }));
+  const overlapWarnings = findTerOverlapWarnings(rates);
 
   return (
     <DashboardLayout>
@@ -322,6 +326,19 @@ const TERManagement = () => {
             </Button>
           </div>
         </div>
+
+        {overlapWarnings.length > 0 && (
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              <p className="font-medium mb-1">Peringatan: ditemukan lapis tarif yang beririsan lebih dari satu titik batas</p>
+              <ul className="list-disc pl-4 space-y-0.5 text-xs">
+                {overlapWarnings.map((w, i) => <li key={i}>{w}</li>)}
+              </ul>
+              <p className="text-xs mt-1 text-muted-foreground">Ini hanya peringatan — data tidak diubah. Periksa kembali apakah ada kesalahan input.</p>
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Category summary */}
         <div className="flex flex-wrap gap-2">

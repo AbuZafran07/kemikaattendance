@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { Calendar, Clock, TrendingUp, ChevronRight, History, Plane, FileText, DollarSign, Wallet } from "lucide-react";
+import { Calendar, Clock, TrendingUp, ChevronRight, History, Plane, FileText, DollarSign, Wallet, GraduationCap, Car } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
@@ -20,12 +20,14 @@ interface ServiceItem {
 const services: ServiceItem[] = [
   { labelKey: "selfService.items.leaveTitle", descKey: "selfService.items.leaveDesc", icon: Calendar, path: "/employee/leave-request", color: "bg-blue-500/10 text-blue-600" },
   { labelKey: "selfService.items.travelTitle", descKey: "selfService.items.travelDesc", icon: Plane, path: "/employee/business-travel", color: "bg-purple-500/10 text-purple-600" },
+  { labelKey: "selfService.items.vehicleTitle", descKey: "selfService.items.vehicleDesc", icon: Car, path: "/employee/vehicles", color: "bg-cyan-500/10 text-cyan-600" },
   { labelKey: "selfService.items.overtimeTitle", descKey: "selfService.items.overtimeDesc", icon: Clock, path: "/employee/overtime-request", color: "bg-orange-500/10 text-orange-600" },
   { labelKey: "selfService.items.historyTitle", descKey: "selfService.items.historyDesc", icon: FileText, path: "/employee/request-history", color: "bg-gray-500/10 text-gray-600" },
   { labelKey: "selfService.items.attendanceTitle", descKey: "selfService.items.attendanceDesc", icon: History, path: "/employee/attendance-history", color: "bg-green-500/10 text-green-600" },
   { labelKey: "selfService.items.performanceTitle", descKey: "selfService.items.performanceDesc", icon: TrendingUp, path: "/employee/performance", color: "bg-emerald-500/10 text-emerald-600" },
   { labelKey: "selfService.items.payslipTitle", descKey: "selfService.items.payslipDesc", icon: DollarSign, path: "/employee/payroll-history", color: "bg-yellow-500/10 text-yellow-600" },
   { labelKey: "selfService.items.loanTitle", descKey: "selfService.items.loanDesc", icon: Wallet, path: "/employee/loans", color: "bg-red-500/10 text-red-600" },
+  { labelKey: "selfService.items.trainingTitle", descKey: "selfService.items.trainingDesc", icon: GraduationCap, path: "/employee/training", color: "bg-indigo-500/10 text-indigo-600" },
 ];
 
 const EmployeeSelfService = () => {

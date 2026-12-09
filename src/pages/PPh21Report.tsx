@@ -9,11 +9,12 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { FileText, Loader2, Download, FileSpreadsheet, Search, ArrowLeft, Calculator, TrendingUp } from "lucide-react";
-import { formatRupiah, calculatePPh21Annual } from "@/lib/payrollCalculation";
+import { formatRupiah, calculatePPh21Annual, getTaxableBruto, calculateBiayaJabatan, getPphLabel, roundRupiahTax, roundDownPkp } from "@/lib/payrollCalculation";
 import { exportToExcelFile } from "@/lib/excelExport";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "@/assets/logo.png";
+import { loadTaxConfig } from "@/lib/payrollTaxData";
 import { useNavigate } from "react-router-dom";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -79,6 +80,7 @@ const PPh21Report = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
+      const taxConfig = await loadTaxConfig();
       const { data: periods } = await supabase
         .from("payroll_periods").select("id, month")
         .eq("year", selectedYear).eq("status", "finalized");
@@ -90,7 +92,7 @@ const PPh21Report = () => {
 
       const { data: payrolls } = await supabase
         .from("payroll")
-        .select("user_id, period_id, bruto_income, bpjs_ketenagakerjaan, pph21_monthly, ptkp_status, ptkp_value, pph21_mode, pph21_ter_rate")
+        .select("user_id, period_id, bruto_income, bruto_basis, bpjs_jht_employer, bpjs_jp_employer, bpjs_ketenagakerjaan, pph21_monthly, ptkp_status, ptkp_value, pph21_mode, pph21_ter_rate")
         .in("period_id", periodIds);
 
       if (!payrolls || payrolls.length === 0) { setData([]); return; }
@@ -106,12 +108,12 @@ const PPh21Report = () => {
         const u = userMap.get(p.user_id)!;
         u.monthlyData.set(month, {
           month,
-          bruto: p.bruto_income,
+          bruto: getTaxableBruto(p),
           pph21: p.pph21_monthly,
           ter_rate: p.pph21_ter_rate,
           mode: p.pph21_mode,
         });
-        u.totalBruto += p.bruto_income;
+        u.totalBruto += getTaxableBruto(p);
         u.totalPph21 += p.pph21_monthly;
         u.totalBpjsKt += p.bpjs_ketenagakerjaan;
       }
@@ -126,10 +128,10 @@ const PPh21Report = () => {
       const result: EmployeePPh21Data[] = userIds.map(uid => {
         const u = userMap.get(uid)!;
         const prof = profileMap.get(uid);
-        const biayaJabatan = Math.min(u.totalBruto * 0.05, 6000000);
+        const biayaJabatan = calculateBiayaJabatan(u.totalBruto, u.monthlyData.size, taxConfig.rate, taxConfig.maxYearly);
         const nettoAnnual = u.totalBruto - biayaJabatan - u.totalBpjsKt;
-        const pkp = Math.max(0, nettoAnnual - u.ptkpValue);
-        const pph21Terutang = calculatePPh21Annual(pkp);
+        const pkp = roundDownPkp(nettoAnnual - u.ptkpValue);
+        const pph21Terutang = calculatePPh21Annual(pkp, taxConfig.brackets);
 
         const monthly: MonthlyPPh21[] = [];
         for (let m = 1; m <= 12; m++) {
@@ -188,27 +190,33 @@ const PPh21Report = () => {
   });
 
   const exportExcel = async () => {
-    // Summary sheet
-    const summaryRows = data.map((d, idx) => ({
-      "No": idx + 1,
-      "Nama": d.full_name,
-      "NIK": d.nik,
-      "NPWP": d.npwp,
-      "Jabatan": d.jabatan,
-      "Departemen": d.departemen,
-      "PTKP": d.ptkp_status,
-      "Bruto Tahunan": d.total_bruto,
-      "Biaya Jabatan": d.biaya_jabatan,
-      "JHT+JP Karyawan": d.total_bpjs_kt,
-      "Netto Tahunan": d.netto_annual,
-      "PTKP Value": d.ptkp_value,
-      "PKP": d.pkp,
-      "PPh 21 Terutang": d.pph21_terutang,
-      "PPh 21 Dipotong": d.total_pph21,
-      "Selisih": d.selisih,
-    }));
+    // Summary sheet — DPP/PPh21 dibulatkan ke rupiah penuh (PER-11/PJ/2025 ps.129(3));
+    // bukti potong tahunan: jumlahkan data mentah dulu, baru dibulatkan sekali.
+    const summaryRows = data.map((d, idx) => {
+      const bruto = roundRupiahTax(d.total_bruto);
+      const terutang = roundRupiahTax(d.pph21_terutang);
+      const dipotong = roundRupiahTax(d.total_pph21);
+      return {
+        "No": idx + 1,
+        "Nama": d.full_name,
+        "NIK": d.nik,
+        "NPWP": d.npwp,
+        "Jabatan": d.jabatan,
+        "Departemen": d.departemen,
+        "PTKP": d.ptkp_status,
+        "Bruto Tahunan": bruto,
+        "Biaya Jabatan": d.biaya_jabatan,
+        "JHT+JP Karyawan": d.total_bpjs_kt,
+        "Netto Tahunan": d.netto_annual,
+        "PTKP Value": d.ptkp_value,
+        "PKP": d.pkp,
+        "PPh 21 Terutang": terutang,
+        "PPh 21 Dipotong": dipotong,
+        "Selisih": terutang - dipotong,
+      };
+    });
 
-    // Monthly detail sheet
+    // Monthly detail sheet — laporan bulanan: bulatkan per baris (per karyawan per bulan)
     const monthlyRows: any[] = [];
     for (const d of data) {
       for (const m of d.monthly) {
@@ -218,8 +226,9 @@ const PPh21Report = () => {
             "NIK": d.nik,
             "NPWP": d.npwp,
             "Bulan": MONTH_NAMES[m.month - 1],
-            "Bruto": m.bruto,
-            "PPh 21": m.pph21,
+            "Bruto": roundRupiahTax(m.bruto),
+            "PPh 21": roundRupiahTax(m.pph21),
+            "Keterangan PPh": getPphLabel(m.pph21),
             "Tarif TER": m.ter_rate ? `${(m.ter_rate * 100).toFixed(2)}%` : "-",
             "Mode": m.mode,
           });
@@ -227,12 +236,15 @@ const PPh21Report = () => {
       }
     }
 
-    // Monthly aggregate sheet
-    const aggRows = monthlySummary.map(m => ({
-      "Bulan": MONTH_NAMES[m.month - 1],
-      "Total Bruto": m.totalBruto,
-      "Total PPh 21": m.totalPph21,
-    }));
+    // Monthly aggregate sheet — total = jumlah dari nilai per karyawan yang SUDAH dibulatkan
+    // (lokal untuk export; tidak memengaruhi `monthlySummary` yang dipakai tampilan layar)
+    const aggRows = Array.from({ length: 12 }, (_, i) => {
+      return {
+        "Bulan": MONTH_NAMES[i],
+        "Total Bruto": data.reduce((s, d) => s + roundRupiahTax(d.monthly[i]?.bruto || 0), 0),
+        "Total PPh 21": data.reduce((s, d) => s + roundRupiahTax(d.monthly[i]?.pph21 || 0), 0),
+      };
+    });
 
     const ExcelJS = await import("exceljs");
     const workbook = new ExcelJS.Workbook();
@@ -294,15 +306,28 @@ const PPh21Report = () => {
     doc.setDrawColor(0, 135, 81); doc.setLineWidth(0.8);
     doc.line(mx, 26, pw - mx, 26);
 
+    // DPP/PPh21 dibulatkan ke rupiah penuh untuk output cetak (PER-11/PJ/2025 ps.129(3)).
+    // Dihitung lokal di sini — tidak mengubah `totalBruto`/dst. yang dipakai tampilan layar.
+    const pdfRows = data.map(d => {
+      const brutoR = roundRupiahTax(d.total_bruto);
+      const terutangR = roundRupiahTax(d.pph21_terutang);
+      const dipotongR = roundRupiahTax(d.total_pph21);
+      return { ...d, brutoR, terutangR, dipotongR, selisihR: terutangR - dipotongR };
+    });
+    const totalBrutoR = pdfRows.reduce((s, d) => s + d.brutoR, 0);
+    const totalTerutangR = pdfRows.reduce((s, d) => s + d.terutangR, 0);
+    const totalDipotongR = pdfRows.reduce((s, d) => s + d.dipotongR, 0);
+    const totalSelisihR = totalTerutangR - totalDipotongR;
+
     // Summary cards
     let y = 32;
     doc.setFontSize(8); doc.setFont("helvetica", "bold");
     const cardData = [
       { label: "Total Karyawan", value: String(data.length) },
-      { label: "Total Bruto", value: formatRupiah(totalBruto) },
-      { label: "PPh 21 Dipotong", value: formatRupiah(totalPph21) },
-      { label: "PPh 21 Terutang", value: formatRupiah(totalTerutang) },
-      { label: "Selisih", value: formatRupiah(totalSelisih) },
+      { label: "Total Bruto", value: formatRupiah(totalBrutoR) },
+      { label: "PPh 21 Dipotong", value: formatRupiah(totalDipotongR) },
+      { label: "PPh 21 Terutang", value: formatRupiah(totalTerutangR) },
+      { label: "Selisih", value: formatRupiah(totalSelisihR) },
     ];
     const cardW = (pw - 2 * mx - 4 * 4) / 5;
     cardData.forEach((c, i) => {
@@ -320,11 +345,11 @@ const PPh21Report = () => {
     autoTable(doc, {
       startY: y,
       head: [["No", "Nama", "NIK", "NPWP", "PTKP", "Bruto Tahunan", "Biaya Jabatan", "JHT+JP", "Netto", "PTKP Value", "PKP", "PPh 21 Terutang", "PPh 21 Dipotong", "Selisih"]],
-      body: data.map((d, i) => [
+      body: pdfRows.map((d, i) => [
         i + 1, d.full_name, d.nik, d.npwp, d.ptkp_status,
-        formatRupiah(d.total_bruto), formatRupiah(d.biaya_jabatan), formatRupiah(d.total_bpjs_kt),
+        formatRupiah(d.brutoR), formatRupiah(d.biaya_jabatan), formatRupiah(d.total_bpjs_kt),
         formatRupiah(d.netto_annual), formatRupiah(d.ptkp_value), formatRupiah(d.pkp),
-        formatRupiah(d.pph21_terutang), formatRupiah(d.total_pph21), formatRupiah(d.selisih),
+        formatRupiah(d.terutangR), formatRupiah(d.dipotongR), formatRupiah(d.selisihR),
       ]),
       margin: { left: mx, right: mx },
       styles: { fontSize: 6.5, cellPadding: 2 },
@@ -337,8 +362,8 @@ const PPh21Report = () => {
       },
       foot: [[
         "", "TOTAL", "", "", "",
-        formatRupiah(totalBruto), "", "", "", "", "",
-        formatRupiah(totalTerutang), formatRupiah(totalPph21), formatRupiah(totalSelisih),
+        formatRupiah(totalBrutoR), "", "", "", "", "",
+        formatRupiah(totalTerutangR), formatRupiah(totalDipotongR), formatRupiah(totalSelisihR),
       ]],
       footStyles: { fillColor: [240, 240, 240], textColor: 0, fontStyle: "bold", fontSize: 6.5 },
     });
@@ -355,18 +380,19 @@ const PPh21Report = () => {
 
   const exportMonthlyPDF = async (month: number) => {
     const monthName = MONTH_NAMES[month - 1];
-    const monthData = data.filter(d => d.monthly[month - 1]?.bruto > 0).map(d => ({
-      ...d,
-      m: d.monthly[month - 1],
-    }));
+    const monthData = data.filter(d => d.monthly[month - 1]?.bruto > 0).map(d => {
+      const m = d.monthly[month - 1];
+      return { ...d, m, mBrutoR: roundRupiahTax(m.bruto), mPphR: roundRupiahTax(m.pph21) };
+    });
 
     if (monthData.length === 0) {
       toast({ title: "Tidak ada data", description: `Belum ada data PPh 21 untuk ${monthName} ${selectedYear}`, variant: "destructive" });
       return;
     }
 
-    const monthTotalBruto = monthData.reduce((s, d) => s + d.m.bruto, 0);
-    const monthTotalPph21 = monthData.reduce((s, d) => s + d.m.pph21, 0);
+    // Total = jumlah dari nilai per karyawan yang sudah dibulatkan (bukan bulatkan hasil jumlah mentah)
+    const monthTotalBruto = monthData.reduce((s, d) => s + d.mBrutoR, 0);
+    const monthTotalPph21 = monthData.reduce((s, d) => s + d.mPphR, 0);
 
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const pw = doc.internal.pageSize.getWidth();
@@ -408,7 +434,7 @@ const PPh21Report = () => {
       head: [["No", "Nama", "NIK", "NPWP", "Jabatan", "Departemen", "Bruto", "PPh 21", "Tarif TER", "Mode"]],
       body: monthData.map((d, i) => [
         i + 1, d.full_name, d.nik, d.npwp, d.jabatan, d.departemen,
-        formatRupiah(d.m.bruto), formatRupiah(d.m.pph21),
+        formatRupiah(d.mBrutoR), `${formatRupiah(d.mPphR)}${d.m.pph21 < 0 ? " (Pengembalian kelebihan PPh 21)" : ""}`,
         d.m.ter_rate ? `${(d.m.ter_rate * 100).toFixed(2)}%` : "-",
         d.m.mode,
       ]),
@@ -449,8 +475,9 @@ const PPh21Report = () => {
       "Jabatan": d.jabatan,
       "Departemen": d.departemen,
       "PTKP": d.ptkp_status,
-      "Bruto": d.monthly[month - 1].bruto,
-      "PPh 21": d.monthly[month - 1].pph21,
+      "Bruto": roundRupiahTax(d.monthly[month - 1].bruto),
+      "PPh 21": roundRupiahTax(d.monthly[month - 1].pph21),
+      "Keterangan PPh": getPphLabel(d.monthly[month - 1].pph21),
       "Tarif TER": d.monthly[month - 1].ter_rate ? `${(d.monthly[month - 1].ter_rate! * 100).toFixed(2)}%` : "-",
       "Mode": d.monthly[month - 1].mode,
     }));
@@ -708,7 +735,7 @@ const PPh21Report = () => {
                                       <TableRow key={m.month} className={m.bruto === 0 ? "opacity-40" : ""}>
                                         <TableCell className="text-xs">{MONTH_NAMES[m.month - 1]}</TableCell>
                                         <TableCell className="text-right text-xs">{m.bruto > 0 ? formatRupiah(m.bruto) : "-"}</TableCell>
-                                        <TableCell className="text-right text-xs">{m.pph21 > 0 ? formatRupiah(m.pph21) : "-"}</TableCell>
+                                        <TableCell className="text-right text-xs">{m.pph21 !== 0 ? formatRupiah(m.pph21) : "-"}{m.pph21 < 0 && <span className="block text-xs text-primary">{getPphLabel(m.pph21)}</span>}</TableCell>
                                         <TableCell className="text-right text-xs">{m.ter_rate ? `${(m.ter_rate * 100).toFixed(2)}%` : "-"}</TableCell>
                                         <TableCell className="text-xs">{m.mode !== "-" ? <Badge variant="secondary" className="text-[10px]">{m.mode}</Badge> : "-"}</TableCell>
                                       </TableRow>

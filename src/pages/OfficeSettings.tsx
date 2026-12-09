@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Building2, MapPin, Plus, Trash2, Save, Loader2, Navigation, ArrowLeft } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Building2, MapPin, Plus, Trash2, Save, Loader2, Navigation, ArrowLeft, ShieldAlert } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -20,6 +22,14 @@ interface OfficeLocation {
   radius: number;
 }
 
+type GeofenceMode = "off" | "log_only" | "enforce";
+interface GeofenceConfig {
+  mode: GeofenceMode;
+  tolerance_m: number;
+  max_accuracy_credit_m: number;
+}
+const DEFAULT_GEOFENCE_CONFIG: GeofenceConfig = { mode: "log_only", tolerance_m: 25, max_accuracy_credit_m: 50 };
+
 export default function OfficeSettings() {
   const navigate = useNavigate();
   const [locations, setLocations] = useState<OfficeLocation[]>([]);
@@ -27,6 +37,8 @@ export default function OfficeSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const [mapboxToken, setMapboxToken] = useState<string | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
+  const [geofenceConfig, setGeofenceConfig] = useState<GeofenceConfig>(DEFAULT_GEOFENCE_CONFIG);
+  const [isSavingGeofence, setIsSavingGeofence] = useState(false);
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const markers = useRef<{ [key: string]: mapboxgl.Marker }>({});
@@ -35,7 +47,53 @@ export default function OfficeSettings() {
   useEffect(() => {
     fetchMapboxToken();
     fetchLocations();
+    fetchGeofenceConfig();
   }, []);
+
+  const fetchGeofenceConfig = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('system_settings')
+        .select('value')
+        .eq('key', 'attendance_geofence_enforcement')
+        .maybeSingle();
+      if (error) throw error;
+      if (data?.value) {
+        setGeofenceConfig({ ...DEFAULT_GEOFENCE_CONFIG, ...(data.value as unknown as Partial<GeofenceConfig>) });
+      }
+    } catch (error) {
+      console.error('Error fetching geofence config:', error);
+    }
+  };
+
+  const saveGeofenceConfig = async () => {
+    setIsSavingGeofence(true);
+    try {
+      const { data: existing } = await supabase
+        .from('system_settings')
+        .select('id')
+        .eq('key', 'attendance_geofence_enforcement')
+        .maybeSingle();
+      const payload = {
+        key: 'attendance_geofence_enforcement',
+        value: geofenceConfig as any,
+        description: 'Validasi jarak absensi sisi server: mode off/log_only/enforce, toleransi meter, dan kredit akurasi GPS maksimum',
+        updated_at: new Date().toISOString(),
+      };
+      if (existing) {
+        const { error } = await supabase.from('system_settings').update(payload).eq('key', 'attendance_geofence_enforcement');
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('system_settings').insert(payload);
+        if (error) throw error;
+      }
+      toast({ title: "Pengaturan validasi lokasi tersimpan" });
+    } catch (error: any) {
+      toast({ title: "Gagal menyimpan", description: error.message, variant: "destructive" });
+    } finally {
+      setIsSavingGeofence(false);
+    }
+  };
 
   useEffect(() => {
     if (mapboxToken && mapContainer.current && !map.current) {
@@ -453,6 +511,75 @@ export default function OfficeSettings() {
             ))}
           </div>
         </div>
+
+        <Card>
+          <CardHeader className="p-4 sm:p-6">
+            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+              <ShieldAlert className="h-5 w-5 text-primary" /> Validasi Lokasi Sisi Server
+            </CardTitle>
+            <CardDescription className="text-xs sm:text-sm">
+              Lapisan kedua pengecekan jarak absensi di server (selain pengecekan di aplikasi). Karyawan WFA/Hybrid tidak terpengaruh.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 p-4 sm:p-6 pt-0 sm:pt-0">
+            <Alert>
+              <AlertDescription className="text-xs sm:text-sm">
+                Mode <strong>Hanya Catat</strong> tidak pernah menolak absensi — hanya menandai untuk ditinjau HR. Pastikan sudah meninjau halaman "Absensi Perlu Ditinjau" sebelum mengaktifkan mode <strong>Tegakkan</strong>.
+              </AlertDescription>
+            </Alert>
+            <RadioGroup
+              value={geofenceConfig.mode}
+              onValueChange={(v) => setGeofenceConfig(prev => ({ ...prev, mode: v as GeofenceMode }))}
+              className="space-y-3"
+            >
+              <label htmlFor="geofence-off" className="flex items-start gap-3 p-3 border rounded-lg cursor-pointer hover:border-primary/40">
+                <RadioGroupItem id="geofence-off" value="off" className="mt-1" />
+                <div className="space-y-0.5">
+                  <p className="font-medium text-sm">Nonaktif</p>
+                  <p className="text-xs text-muted-foreground">Server tidak memvalidasi jarak sama sekali.</p>
+                </div>
+              </label>
+              <label htmlFor="geofence-log" className="flex items-start gap-3 p-3 border rounded-lg cursor-pointer hover:border-primary/40">
+                <RadioGroupItem id="geofence-log" value="log_only" className="mt-1" />
+                <div className="space-y-0.5">
+                  <p className="font-medium text-sm">Hanya Catat (disarankan)</p>
+                  <p className="text-xs text-muted-foreground">Absensi di luar radius tetap lolos, hanya ditandai "DI_LUAR_RADIUS_SERVER" untuk ditinjau HR.</p>
+                </div>
+              </label>
+              <label htmlFor="geofence-enforce" className="flex items-start gap-3 p-3 border rounded-lg cursor-pointer hover:border-primary/40">
+                <RadioGroupItem id="geofence-enforce" value="enforce" className="mt-1" />
+                <div className="space-y-0.5">
+                  <p className="font-medium text-sm">Tegakkan</p>
+                  <p className="text-xs text-muted-foreground">Absensi di luar radius + toleransi ditolak server dengan pesan ke karyawan.</p>
+                </div>
+              </label>
+            </RadioGroup>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Toleransi Tambahan (meter)</Label>
+                <Input
+                  type="number" min={0}
+                  value={geofenceConfig.tolerance_m}
+                  onChange={(e) => setGeofenceConfig(prev => ({ ...prev, tolerance_m: parseFloat(e.target.value) || 0 }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Kredit Akurasi GPS Maksimum (meter)</Label>
+                <Input
+                  type="number" min={0}
+                  value={geofenceConfig.max_accuracy_credit_m}
+                  onChange={(e) => setGeofenceConfig(prev => ({ ...prev, max_accuracy_credit_m: parseFloat(e.target.value) || 0 }))}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={saveGeofenceConfig} disabled={isSavingGeofence}>
+                {isSavingGeofence && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                Simpan Pengaturan Validasi Lokasi
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader className="p-4 sm:p-6">

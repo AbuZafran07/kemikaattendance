@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { differenceInCalendarDays } from "date-fns";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
+import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
+import { useOvertimePolicy } from "@/hooks/usePolicySettings";
 
 interface AdminCreateLeaveDialogProps {
   open: boolean;
@@ -25,8 +27,18 @@ interface EmployeeRow {
   jabatan: string;
 }
 
+interface SpecialLeaveType {
+  id: string;
+  code: string;
+  name: string;
+  default_duration_days: number;
+  requires_document: boolean;
+}
+
+
 const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLeaveDialogProps) => {
   const { toast } = useToast();
+  const { policy: overtimePolicy } = useOvertimePolicy();
   const [loading, setLoading] = useState(false);
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [selectedUserId, setSelectedUserId] = useState("");
@@ -36,10 +48,13 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
   const [reason, setReason] = useState("");
   const [delegatedTo, setDelegatedTo] = useState("");
   const [delegationNotes, setDelegationNotes] = useState("");
+  const [specialLeaveTypes, setSpecialLeaveTypes] = useState<SpecialLeaveType[]>([]);
+  const [specialLeaveTypeId, setSpecialLeaveTypeId] = useState("");
 
   useEffect(() => {
     if (open) {
       fetchEmployees();
+      fetchSpecialLeaveTypes();
       resetForm();
     }
   }, [open]);
@@ -52,6 +67,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
     setReason("");
     setDelegatedTo("");
     setDelegationNotes("");
+    setSpecialLeaveTypeId("");
   };
 
   const fetchEmployees = async () => {
@@ -62,6 +78,36 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
       .order("full_name");
     if (data) setEmployees(data);
   };
+
+  const fetchSpecialLeaveTypes = async () => {
+    const { data } = await supabase
+      .from("special_leave_types")
+      .select("id, code, name, default_duration_days, requires_document")
+      .eq("is_active", true)
+      .order("display_order");
+    if (data) setSpecialLeaveTypes(data);
+  };
+
+  const selectedSpecialType = useMemo(
+    () => specialLeaveTypes.find((t) => t.id === specialLeaveTypeId),
+    [specialLeaveTypes, specialLeaveTypeId]
+  );
+
+  // Izin khusus: jatah tetap per jenis dihitung HARI KERJA (weekend & hari libur dilewati)
+  useEffect(() => {
+    if (leaveType !== "izin_khusus" || !selectedSpecialType || !startDate) return;
+    const computed = getSpecialLeaveEndDate(
+      startDate,
+      selectedSpecialType.default_duration_days,
+      overtimePolicy.holidays || []
+    );
+    if (computed) setEndDate(computed);
+  }, [leaveType, selectedSpecialType, startDate, overtimePolicy.holidays]);
+
+  useEffect(() => {
+    if (leaveType !== "izin_khusus") setSpecialLeaveTypeId("");
+  }, [leaveType]);
+
 
   const selectedEmployee = useMemo(
     () => employees.find((e) => e.id === selectedUserId),
@@ -85,12 +131,19 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
       toast({ title: "Lengkapi semua field", variant: "destructive" });
       return;
     }
-    if (!delegatedTo || !delegationNotes.trim()) {
+    if (leaveType !== "lupa_absen" && (!delegatedTo || !delegationNotes.trim())) {
       toast({ title: "Pendelegasian tugas wajib diisi", description: "Pilih karyawan pengganti dan tuliskan detail tugas", variant: "destructive" });
       return;
     }
 
-    const totalDays = differenceInCalendarDays(new Date(endDate), new Date(startDate)) + 1;
+    if (leaveType === "izin_khusus" && !selectedSpecialType) {
+      toast({ title: "Jenis izin khusus harus dipilih", variant: "destructive" });
+      return;
+    }
+
+    const totalDays = leaveType === "izin_khusus" && selectedSpecialType
+      ? selectedSpecialType.default_duration_days
+      : differenceInCalendarDays(new Date(endDate), new Date(startDate)) + 1;
     if (totalDays <= 0) {
       toast({ title: "Tanggal tidak valid", description: "Tanggal selesai harus setelah tanggal mulai", variant: "destructive" });
       return;
@@ -110,8 +163,9 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
         approved_by: currentUser?.id,
         approved_at: new Date().toISOString(),
         approval_notes: "Dibuat langsung oleh Admin",
-        delegated_to: delegatedTo,
-        delegation_notes: delegationNotes.trim(),
+        delegated_to: leaveType === "lupa_absen" ? null : delegatedTo || null,
+        delegation_notes: leaveType === "lupa_absen" ? null : delegationNotes.trim() || null,
+        special_leave_type_id: leaveType === "izin_khusus" ? specialLeaveTypeId : null,
       } as any).select("id").single();
 
       if (error) throw error;
@@ -172,9 +226,32 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
                 <SelectItem value="izin">Izin</SelectItem>
                 <SelectItem value="sakit">Sakit</SelectItem>
                 <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
+                <SelectItem value="izin_khusus">Izin Khusus</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {leaveType === "izin_khusus" && (
+            <div>
+              <Label>Jenis Izin Khusus</Label>
+              <Select value={specialLeaveTypeId} onValueChange={setSpecialLeaveTypeId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Pilih jenis izin khusus" />
+                </SelectTrigger>
+                <SelectContent>
+                  {specialLeaveTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name} ({t.default_duration_days} hari)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedSpecialType && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Jatah tetap {selectedSpecialType.default_duration_days} hari kalender, tanggal selesai terisi otomatis.
+                </p>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>Tanggal Mulai</Label>
@@ -182,7 +259,12 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
             </div>
             <div>
               <Label>Tanggal Selesai</Label>
-              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              <Input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                disabled={leaveType === "izin_khusus"}
+              />
             </div>
           </div>
           <div>
@@ -190,6 +272,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan cuti..." />
           </div>
 
+          {leaveType !== "lupa_absen" && (
           <div className="border-t pt-4 space-y-3">
             <div>
               <p className="text-sm font-semibold">Pendelegasian Tugas</p>
@@ -230,6 +313,8 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
               />
             </div>
           </div>
+          )}
+
 
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>Batal</Button>

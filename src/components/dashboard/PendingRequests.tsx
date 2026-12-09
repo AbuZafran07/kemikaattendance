@@ -2,7 +2,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { CalendarDays, Clock, Plane, MapPin } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useTranslation } from "react-i18next";
 
 interface LeaveRequest {
   id: string;
@@ -44,30 +43,34 @@ interface PendingRequestsProps {
 }
 
 const PendingRequests = ({ leaveRequests, overtimeRequests, businessTravelRequests = [] }: PendingRequestsProps) => {
-  const { t } = useTranslation();
   const formatLeaveType = (type: string) => {
-    const key = `dashboard.pending.leaveType.${type}`;
-    const translated = t(key);
-    return translated === key ? type : translated;
+    const types: Record<string, string> = {
+      cuti_tahunan: "Cuti Tahunan",
+      izin: "Izin",
+      sakit: "Sakit",
+      lupa_absen: "Lupa Absen",
+      izin_khusus: "Izin Khusus",
+    };
+    return types[type] || type;
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("dashboard.pending.title")}</CardTitle>
-        <CardDescription>{t("dashboard.pending.description")}</CardDescription>
+        <CardTitle>Permintaan Pending</CardTitle>
+        <CardDescription>Menunggu approval HRGA</CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="leave" className="w-full">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="leave" className="text-xs">
-              {t("dashboard.pending.tabLeave", { count: leaveRequests.length })}
+              Cuti ({leaveRequests.length})
             </TabsTrigger>
             <TabsTrigger value="overtime" className="text-xs">
-              {t("dashboard.pending.tabOvertime", { count: overtimeRequests.length })}
+              Lembur ({overtimeRequests.length})
             </TabsTrigger>
             <TabsTrigger value="travel" className="text-xs">
-              {t("dashboard.pending.tabTravel", { count: businessTravelRequests.length })}
+              Dinas ({businessTravelRequests.length})
             </TabsTrigger>
           </TabsList>
           <TabsContent value="leave" className="mt-4">

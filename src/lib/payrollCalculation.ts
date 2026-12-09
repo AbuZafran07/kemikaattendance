@@ -52,6 +52,7 @@ const BPJS_KES_MAX_SALARY = 12000000;
 const BPJS_JP_MAX_SALARY = 10547400;
 
 // Dynamic BPJS config interface (rates stored as percentages in DB)
+export type BPJSBaseCalculation = "basic" | "basic_plus_fixed";
 export interface BPJSRatesConfig {
   kes_employee_rate: number;
   kes_employer_rate: number;
@@ -61,13 +62,33 @@ export interface BPJSRatesConfig {
   jp_employee_rate: number;
   jp_employer_rate: number;
   jp_max_salary: number;
+  jp_max_salary_history?: { effective_from: string; value: number }[];
   jkk_employer_rate: number;
   jkm_employer_rate: number;
+  // Dasar perhitungan BPJS: "basic" = hanya gaji pokok, "basic_plus_fixed" = gapok + tunjangan tetap
+  base_calculation?: BPJSBaseCalculation;
+  base_calculation_effective_date?: string;
+  // Komponen tunjangan tetap yang dipakai sebagai dasar BPJS (hanya berlaku bila base_calculation = basic_plus_fixed).
+  // Default: semua true demi kompatibilitas. Atur false untuk menjadikan tunjangan tsb "tidak tetap".
+  fixed_allowance_components?: {
+    jabatan?: boolean;
+    komunikasi?: boolean;
+    operasional?: boolean;
+  };
 }
 
 // Biaya Jabatan (5% of bruto, max 6,000,000/year or 500,000/month)
 const BIAYA_JABATAN_RATE = 0.05;
 const BIAYA_JABATAN_MAX_YEARLY = 6000000;
+
+/**
+ * PKP dibulatkan ke bawah ke ribuan penuh sebelum dikalikan tarif Pasal 17.
+ * Contoh: 7.579.992,25 -> 7.579.000.
+ */
+export function roundDownPkp(pkp: number): number {
+  if (!Number.isFinite(pkp) || pkp <= 0) return 0;
+  return Math.floor(pkp / 1000) * 1000;
+}
 
 export function calculatePPh21Annual(pkp: number, customBrackets?: TaxBracketConfig[]): number {
   if (pkp <= 0) return 0;
@@ -98,10 +119,15 @@ export interface TERRate {
 }
 
 /**
- * Find applicable TER rate for a given bruto amount
+ * Find applicable TER rate for a given bruto amount.
+ * Order-independent: sorts a copy by bruto_min then bruto_max before searching,
+ * so a bruto that exactly equals the shared boundary between two tiers always
+ * resolves to the LOWER tier, regardless of the input array's original order.
+ * Does not mutate the input array.
  */
 export function findTERRate(brutoMonthly: number, terRates: TERRate[]): TERRate | null {
-  return terRates.find(
+  const sorted = [...terRates].sort((a, b) => a.bruto_min - b.bruto_min || a.bruto_max - b.bruto_max);
+  return sorted.find(
     r => brutoMonthly >= r.bruto_min && brutoMonthly <= r.bruto_max
   ) || null;
 }
@@ -122,7 +148,7 @@ export function calculatePPh21TER(brutoMonthly: number, terRates: TERRate[]): { 
  * 1. Penghasilan Bruto Setahun = sum of 12 months bruto
  * 2. Pengurang = Biaya Jabatan (5%, max 6jt) + Iuran JHT Employee + Iuran JP Employee
  * 3. Penghasilan Netto = Bruto - Pengurang
- * 4. PKP = Netto - PTKP (no rounding)
+ * 4. PKP = Netto - PTKP, dibulatkan ke bawah ke ribuan penuh
  * 5. PPh21 Terutang = progressive tax on PKP (rounded)
  * 6. PPh21 Desember = Terutang - PPh21 Jan-Nov
  */
@@ -134,11 +160,12 @@ export function calculatePPh21Reconciliation(
   biayaJabatanRate: number = BIAYA_JABATAN_RATE,
   biayaJabatanMaxYearly: number = BIAYA_JABATAN_MAX_YEARLY,
   customBrackets?: TaxBracketConfig[],
+  monthsWorked: number = 12,
 ): { tax: number; yearlyTax: number; adjustment: number; mode: "REKONSILIASI"; biayaJabatan: number; yearlyNetto: number; pkp: number } {
-  const biayaJabatan = Math.min(yearlyBruto * biayaJabatanRate, biayaJabatanMaxYearly);
+  const biayaJabatan = calculateBiayaJabatan(yearlyBruto, monthsWorked, biayaJabatanRate, biayaJabatanMaxYearly);
   const totalPengurang = biayaJabatan + yearlyBpjsKtEmployee;
   const yearlyNetto = yearlyBruto - totalPengurang;
-  const pkp = Math.max(0, yearlyNetto - ptkpValue);
+  const pkp = roundDownPkp(yearlyNetto - ptkpValue);
   const yearlyTax = calculatePPh21Annual(pkp, customBrackets);
 
   // December adjustment (can be negative = refund)
@@ -157,9 +184,103 @@ export function calculatePPh21Reconciliation(
 
 // ===== Existing Payroll Calculation =====
 
+export interface TaxablePayrollRow {
+  bruto_income: number;
+  bruto_basis?: string | null;
+  bpjs_jht_employer?: number;
+  bpjs_jp_employer?: number;
+}
+
+export function getTaxableBruto(row: TaxablePayrollRow): number {
+  return row.bruto_basis === 'pph_taxable' ? row.bruto_income
+    : row.bruto_income - (row.bpjs_jht_employer || 0) - (row.bpjs_jp_employer || 0);
+}
+
+export function calculateBiayaJabatan(bruto: number, monthsWorked = 12, rate = BIAYA_JABATAN_RATE, maxYearly = BIAYA_JABATAN_MAX_YEARLY): number {
+  const months = Math.max(1, Math.min(12, Math.trunc(monthsWorked)));
+  return Math.min(bruto * rate, (maxYearly / 12) * months);
+}
+
+export function getJpSalaryCap(config?: BPJSRatesConfig, month?: number, year?: number): number {
+  const fallback = config?.jp_max_salary ?? BPJS_JP_MAX_SALARY;
+  if (!month || !year) return fallback;
+  const date = `${year}-${String(month).padStart(2, '0')}-01`;
+  const entries = [...(config?.jp_max_salary_history || [])].sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+  return entries.find(entry => entry.effective_from <= date)?.value ?? (entries.length ? entries[entries.length - 1]?.value ?? fallback : fallback);
+}
+
+export function getEmployerBpjs(row: { bpjs_kes_employer?: number; bpjs_jht_employer?: number; bpjs_jp_employer?: number; bpjs_jkk_employer?: number; bpjs_jkm_employer?: number }): number {
+  return (row.bpjs_kes_employer || 0) + (row.bpjs_jht_employer || 0) + (row.bpjs_jp_employer || 0) + (row.bpjs_jkk_employer || 0) + (row.bpjs_jkm_employer || 0);
+}
+
+/** Display only: allocate the stored total; never recalculate payroll deductions. */
+export function splitBpjsKtEmployee(
+  row: { bpjs_ketenagakerjaan: number; basic_salary?: number | null; tunjangan_jabatan?: number | null; tunjangan_operasional?: number | null },
+  config: BPJSRatesConfig | undefined,
+  month: number,
+  year: number,
+): { jht: number; jp: number; estimated: boolean } {
+  const total = row.bpjs_ketenagakerjaan;
+  const fallback = () => {
+    const jht = Math.round(total * 2 / 3);
+    return { jht, jp: total - jht, estimated: true };
+  };
+  if (!Number.isFinite(total) || total < 0) return fallback();
+  if (total === 0) return { jht: 0, jp: 0, estimated: false };
+  if (!config || !Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year)) return fallback();
+  // Monthly payroll uses the policy in effect during that month (including June 2026).
+  const monthEnd = `${year}-${String(month).padStart(2, '0')}-31`;
+  const effectiveDate = config.base_calculation_effective_date;
+  if (!effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) return fallback();
+  const usesFixed = monthEnd >= effectiveDate && config.base_calculation === 'basic_plus_fixed';
+  let base = row.basic_salary;
+  if (typeof base !== 'number' || !Number.isFinite(base) || base <= 0) return fallback();
+  if (usesFixed) {
+    for (const [enabled, amount] of [
+      [config.fixed_allowance_components?.jabatan ?? true, row.tunjangan_jabatan],
+      [config.fixed_allowance_components?.operasional ?? true, row.tunjangan_operasional],
+    ] as const) {
+      if (!enabled) continue;
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return fallback();
+      base += amount;
+    }
+  }
+  const date = `${year}-${String(month).padStart(2, '0')}-01`;
+  const history = config.jp_max_salary_history?.filter(e => e.effective_from <= date && Number.isFinite(e.value) && e.value > 0);
+  if (!history?.length || !Number.isFinite(config.jp_employee_rate) || config.jp_employee_rate < 0) return fallback();
+  const cap = getJpSalaryCap(config, month, year);
+  const jp = Math.round(Math.min(base, cap) * config.jp_employee_rate / 100);
+  const jht = total - jp;
+  if (!Number.isFinite(jp) || jp > total || jht < 0) return fallback();
+  return { jht, jp, estimated: false };
+}
+
+export function getPayrollEmployerCost(row: TaxablePayrollRow & Parameters<typeof getEmployerBpjs>[0] & { basic_salary: number; allowance: number; overtime_total: number }): number {
+  return row.basic_salary + row.allowance + row.overtime_total + getEmployerBpjs(row);
+}
+
+export function getPphLabel(amount: number): string {
+  return amount < 0 ? 'Pengembalian kelebihan PPh 21' : 'PPh 21';
+}
+
+export function isResignTaxPeriod(resignDate: Date | null, periodStart: Date, periodEnd: Date): boolean {
+  return Boolean(resignDate && resignDate >= periodStart && resignDate <= periodEnd);
+}
+
+export function summarizeTaxYear(rows: (TaxablePayrollRow & { month: number; bpjs_ketenagakerjaan: number; pph21_monthly: number })[]) {
+  return {
+    bruto: rows.reduce((sum, row) => sum + getTaxableBruto(row), 0),
+    bpjsEmployee: rows.reduce((sum, row) => sum + row.bpjs_ketenagakerjaan, 0),
+    withheld: rows.reduce((sum, row) => sum + row.pph21_monthly, 0),
+    monthsWorked: Math.max(1, Math.min(12, new Set(rows.map(row => row.month)).size)),
+  };
+}
+
 export interface PayrollInput {
   basicSalary: number;
   allowance: number;
+  // Tunjangan tetap (jabatan + komunikasi + operasional) — dipakai jika base_calculation = basic_plus_fixed
+  fixedAllowance?: number;
   overtimeTotal: number;
   ptkpStatus: string;
   overtimeHours: number;
@@ -168,6 +289,9 @@ export interface PayrollInput {
   deductionNotes?: string;
   // TER support
   month?: number; // 1-12
+  year?: number;
+  monthsWorked?: number;
+  lastTaxPeriod?: boolean;
   terRates?: TERRate[]; // TER rates for this PTKP category
   totalPphJanNov?: number; // Sum of PPh21 paid Jan-Nov (for Dec reconciliation)
   // BPJS Kesehatan opt-out
@@ -175,7 +299,7 @@ export interface PayrollInput {
   // BPJS Ketenagakerjaan opt-out (JHT, JP, JKK, JKM)
   bpjsKetenagakerjaanEnabled?: boolean; // default true
   // December reconciliation — actual yearly data from previous months
-  prevMonthsBruto?: number;   // Sum of Jan-Nov bruto_income
+  prevMonthsBruto?: number;   // Prior months taxable bruto, converted using getTaxableBruto
   prevMonthsBpjsKt?: number;  // Sum of Jan-Nov bpjs_ketenagakerjaan (JHT+JP employee)
   // Dynamic BPJS config
   bpjsConfig?: BPJSRatesConfig;
@@ -193,6 +317,7 @@ export interface PayrollResult {
   overtime_total: number;
   overtime_hours: number;
   bruto_income: number;
+  bruto_basis: 'pph_taxable';
   bpjs_kesehatan: number;
   bpjs_ketenagakerjaan: number;
   bpjs_kes_employer: number;
@@ -217,8 +342,9 @@ export interface PayrollResult {
 export function calculatePayroll(input: PayrollInput): PayrollResult {
   const {
     basicSalary, allowance, overtimeTotal, ptkpStatus, overtimeHours,
+    fixedAllowance = 0,
     loanDeduction = 0, otherDeduction = 0, deductionNotes = "",
-    month, terRates, totalPphJanNov = 0,
+    month, year, monthsWorked = 12, lastTaxPeriod = false, terRates, totalPphJanNov = 0,
     bpjsKesehatanEnabled = true,
     bpjsKetenagakerjaanEnabled = true,
     prevMonthsBruto = 0, prevMonthsBpjsKt = 0,
@@ -240,31 +366,34 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   const jhtEmployerRate = bpjsConfig ? bpjsConfig.jht_employer_rate / 100 : BPJS_JHT_EMPLOYER_RATE;
   const jpEmployeeRate = bpjsConfig ? bpjsConfig.jp_employee_rate / 100 : BPJS_JP_RATE;
   const jpEmployerRate = bpjsConfig ? bpjsConfig.jp_employer_rate / 100 : BPJS_JP_EMPLOYER_RATE;
-  const jpMaxSalary = bpjsConfig ? bpjsConfig.jp_max_salary : BPJS_JP_MAX_SALARY;
+  const jpMaxSalary = getJpSalaryCap(bpjsConfig, month, year);
   const jkkEmployerRate = bpjsConfig ? bpjsConfig.jkk_employer_rate / 100 : BPJS_JKK_EMPLOYER_RATE;
   const jkmEmployerRate = bpjsConfig ? bpjsConfig.jkm_employer_rate / 100 : BPJS_JKM_EMPLOYER_RATE;
 
-  // Employee BPJS - based on basic salary only
-  const bpjsKesSalary = Math.min(basicSalary, kesMaxSalary);
-  const bpjsJpSalary = Math.min(basicSalary, jpMaxSalary);
+  // Tentukan dasar perhitungan BPJS: gapok saja, atau gapok + tunjangan tetap
+  const baseCalc: BPJSBaseCalculation = bpjsConfig?.base_calculation ?? "basic";
+  const bpjsBase = baseCalc === "basic_plus_fixed" ? basicSalary + fixedAllowance : basicSalary;
+
+  // Employee BPJS - based on configured base
+  const bpjsKesSalary = Math.min(bpjsBase, kesMaxSalary);
+  const bpjsJpSalary = Math.min(bpjsBase, jpMaxSalary);
   const bpjsKesehatan = bpjsKesehatanEnabled ? Math.round(bpjsKesSalary * kesEmployeeRate) : 0;
-  const bpjsJhtEmployee = bpjsKetenagakerjaanEnabled ? Math.round(basicSalary * jhtEmployeeRate) : 0;
+  const bpjsJhtEmployee = bpjsKetenagakerjaanEnabled ? Math.round(bpjsBase * jhtEmployeeRate) : 0;
   const bpjsJpEmployee = bpjsKetenagakerjaanEnabled ? Math.round(bpjsJpSalary * jpEmployeeRate) : 0;
   const bpjsKetenagakerjaan = bpjsJhtEmployee + bpjsJpEmployee;
 
-  // Employer BPJS - based on basic salary only
+  // Employer BPJS - based on configured base
   const bpjsKesEmployer = bpjsKesehatanEnabled ? Math.round(bpjsKesSalary * kesEmployerRate) : 0;
-  const bpjsJhtEmployer = bpjsKetenagakerjaanEnabled ? Math.round(basicSalary * jhtEmployerRate) : 0;
+  const bpjsJhtEmployer = bpjsKetenagakerjaanEnabled ? Math.round(bpjsBase * jhtEmployerRate) : 0;
   const bpjsJpEmployer = bpjsKetenagakerjaanEnabled ? Math.round(bpjsJpSalary * jpEmployerRate) : 0;
-  const bpjsJkkEmployer = bpjsKetenagakerjaanEnabled ? Math.round(basicSalary * jkkEmployerRate) : 0;
-  const bpjsJkmEmployer = bpjsKetenagakerjaanEnabled ? Math.round(basicSalary * jkmEmployerRate) : 0;
+  const bpjsJkkEmployer = bpjsKetenagakerjaanEnabled ? Math.round(bpjsBase * jkkEmployerRate) : 0;
+  const bpjsJkmEmployer = bpjsKetenagakerjaanEnabled ? Math.round(bpjsBase * jkmEmployerRate) : 0;
 
-  // Bruto = Gaji Pokok + Semua Tunjangan/Tambahan + BPJS Perusahaan
-  const totalBpjsEmployer = bpjsKesEmployer + bpjsJhtEmployer + bpjsJpEmployer + bpjsJkkEmployer + bpjsJkmEmployer;
-  const brutoIncome = basicSalary + allowance + overtimeTotal + totalBpjsEmployer;
+  // Taxable bruto includes employer health/JKK/JKM, but not employer JHT/JP.
+  const brutoIncome = basicSalary + allowance + overtimeTotal + bpjsKesEmployer + bpjsJkkEmployer + bpjsJkmEmployer;
 
   const totalBpjsEmployee = bpjsKesehatan + bpjsKetenagakerjaan;
-  const nettoIncome = brutoIncome - totalBpjsEmployee - totalBpjsEmployer;
+  const nettoIncome = basicSalary + allowance + overtimeTotal - totalBpjsEmployee;
 
   // Use dynamic PTKP config if available, fallback to hardcoded defaults
   const effectivePtkp = ptkpConfig || PTKP_VALUES;
@@ -278,7 +407,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   // Determine calculation mode
   const hasTER = terRates && terRates.length > 0 && month;
 
-  if (hasTER && month < 12) {
+  if (hasTER && month < 12 && !lastTaxPeriod) {
     // Jan-Nov: Use TER — no rounding, keep decimal precision like Excel
     const terResult = calculatePPh21TER(brutoIncome, terRates);
     pph21Monthly = terResult.tax;
@@ -287,14 +416,14 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     // PKP not used in TER but we still calculate for display
     const annualNetto = nettoIncome * 12;
     pkp = Math.max(0, annualNetto - ptkpValue);
-  } else if (hasTER && month === 12) {
+  } else if ((month === 12 || lastTaxPeriod) && month) {
     // December: Reconciliation using actual yearly data
     // Yearly bruto = Jan-Nov actual + December current
     const yearlyBruto = prevMonthsBruto + brutoIncome;
     // Yearly JHT+JP employee = Jan-Nov actual + December current
     const yearlyBpjsKt = prevMonthsBpjsKt + bpjsKetenagakerjaan;
 
-    const reconResult = calculatePPh21Reconciliation(yearlyBruto, yearlyBpjsKt, ptkpValue, totalPphJanNov, bjRate, bjMaxYearly, taxBrackets);
+    const reconResult = calculatePPh21Reconciliation(yearlyBruto, yearlyBpjsKt, ptkpValue, totalPphJanNov, bjRate, bjMaxYearly, taxBrackets, monthsWorked);
     pph21Monthly = reconResult.tax; // Can be negative (refund)
     pph21Mode = "REKONSILIASI";
     pph21TerRate = 0;
@@ -320,6 +449,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     overtime_total: overtimeTotal,
     overtime_hours: overtimeHours,
     bruto_income: brutoIncome,
+    bruto_basis: 'pph_taxable',
     bpjs_kesehatan: bpjsKesehatan,
     bpjs_ketenagakerjaan: bpjsKetenagakerjaan,
     bpjs_kes_employer: bpjsKesEmployer,
@@ -398,4 +528,27 @@ export function formatRupiah(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+/**
+ * Rounds a tax amount to full rupiah per PER-11/PJ/2025 Pasal 129 ayat (3):
+ * round half-up (>=0.5 rounds up, <0.5 rounds down) — never Math.floor/truncate.
+ * Two-step: round to 2 decimals (half-up, float-safe via toFixed), then round
+ * that to a whole rupiah (half-up). Symmetric for negative values. Invalid
+ * input (NaN/null/undefined/non-number) returns 0.
+ * For display/exported tax output ONLY — never apply to stored payroll data.
+ */
+export function roundRupiahTax(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  const fixed = Math.abs(value).toFixed(2);
+  const dotIndex = fixed.indexOf(".");
+  const intPart = parseInt(fixed.slice(0, dotIndex), 10);
+  const decPart = parseInt(fixed.slice(dotIndex + 1), 10);
+  return sign * (decPart >= 50 ? intPart + 1 : intPart);
+}
+
+/** Rounds a DPP (bruto)/PPh21 pair to full rupiah for e-Bupot-style export rows. */
+export function toBupotRow(dpp: number, pph: number): { dpp: number; pph: number } {
+  return { dpp: roundRupiahTax(dpp), pph: roundRupiahTax(pph) };
 }

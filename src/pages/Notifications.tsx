@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmployeeAvatar } from "@/components/ui/employee-avatar";
-import { Clock, Calendar, CheckCircle2, MapPin, RefreshCw, Plane } from "lucide-react";
+import { Clock, Calendar, CheckCircle2, MapPin, RefreshCw, Plane, ShieldAlert } from "lucide-react";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -84,18 +83,34 @@ interface BusinessTravelNotification {
   };
 }
 
+interface DisciplineNotification {
+  id: string;
+  user_id: string;
+  notif_type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+  profiles: {
+    full_name: string;
+    nik: string;
+    departemen: string;
+    photo_url?: string;
+  };
+}
+
 const Notifications = () => {
-  const { t, i18n } = useTranslation();
-  const dateLocaleStr = i18n.resolvedLanguage?.startsWith("en") ? "en-US" : "id-ID";
   const [attendanceNotifications, setAttendanceNotifications] = useState<AttendanceNotification[]>([]);
   const [leaveNotifications, setLeaveNotifications] = useState<RequestNotification[]>([]);
   const [overtimeNotifications, setOvertimeNotifications] = useState<RequestNotification[]>([]);
   const [businessTravelNotifications, setBusinessTravelNotifications] = useState<BusinessTravelNotification[]>([]);
+  const [disciplineNotifications, setDisciplineNotifications] = useState<DisciplineNotification[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [attendancePage, setAttendancePage] = useState(1);
   const [leavePage, setLeavePage] = useState(1);
   const [overtimePage, setOvertimePage] = useState(1);
   const [travelPage, setTravelPage] = useState(1);
+  const [disciplinePage, setDisciplinePage] = useState(1);
   const itemsPerPage = 10;
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -117,8 +132,50 @@ const Notifications = () => {
       fetchLeaveRequests(),
       fetchOvertimeRequests(),
       fetchBusinessTravelRequests(),
+      fetchDisciplineNotifications(),
     ]);
     setIsRefreshing(false);
+  };
+
+  const fetchDisciplineNotifications = async () => {
+    const { data: notifData } = await supabase
+      .from("attendance_notifications")
+      .select("*")
+      .eq("target_role", "hr")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (!notifData || notifData.length === 0) {
+      setDisciplineNotifications([]);
+      return;
+    }
+
+    const userIds = [...new Set(notifData.map((n) => n.user_id))];
+    const { data: profilesData } = await supabase
+      .from("profiles")
+      .select("id, full_name, nik, departemen, photo_url")
+      .in("id", userIds);
+
+    const profilesWithSignedUrls = await Promise.all(
+      (profilesData || []).map(async (p) => {
+        const signedUrl = await getSignedPhotoUrl(p.photo_url);
+        return { ...p, photo_url: signedUrl };
+      }),
+    );
+
+    const profilesMap = new Map(
+      profilesWithSignedUrls.map((p) => [
+        p.id,
+        { full_name: p.full_name, nik: p.nik, departemen: p.departemen, photo_url: p.photo_url },
+      ]),
+    );
+
+    setDisciplineNotifications(
+      notifData.map((n) => ({
+        ...n,
+        profiles: profilesMap.get(n.user_id) || { full_name: "Unknown", nik: "-", departemen: "-" },
+      })) as DisciplineNotification[],
+    );
   };
 
   const fetchAttendance = async () => {
@@ -325,13 +382,13 @@ const Notifications = () => {
 
           if (payload.eventType === "INSERT") {
             toast({
-              title: t("notifPage.toast.checkInTitle"),
-              description: t("notifPage.toast.checkInDesc"),
+              title: "Check-In Baru",
+              description: "Seorang karyawan baru saja check-in",
             });
           } else if (payload.eventType === "UPDATE" && payload.new.check_out_time) {
             toast({
-              title: t("notifPage.toast.checkOutTitle"),
-              description: t("notifPage.toast.checkOutDesc"),
+              title: "Check-Out Baru",
+              description: "Seorang karyawan baru saja check-out",
             });
           }
         },
@@ -354,8 +411,8 @@ const Notifications = () => {
 
           if (payload.eventType === "INSERT") {
             toast({
-              title: t("notifPage.toast.newLeave"),
-              description: t("notifPage.toast.newLeaveDesc"),
+              title: "Pengajuan Cuti Baru",
+              description: "Ada pengajuan cuti yang memerlukan persetujuan",
             });
           }
         },
@@ -378,8 +435,8 @@ const Notifications = () => {
 
           if (payload.eventType === "INSERT") {
             toast({
-              title: t("notifPage.toast.newOvertime"),
-              description: t("notifPage.toast.newOvertimeDesc"),
+              title: "Pengajuan Lembur Baru",
+              description: "Ada pengajuan lembur yang memerlukan persetujuan",
             });
           }
         },
@@ -402,10 +459,32 @@ const Notifications = () => {
 
           if (payload.eventType === "INSERT") {
             toast({
-              title: t("notifPage.toast.newTravel"),
-              description: t("notifPage.toast.newTravelDesc"),
+              title: "Pengajuan Perjalanan Dinas Baru",
+              description: "Ada pengajuan perjalanan dinas yang memerlukan persetujuan",
             });
           }
+        },
+      )
+      .subscribe();
+
+    // Subscribe to attendance discipline notifications (SP1/SP2, lock, alasan telat, dst.)
+    const disciplineChannel = supabase
+      .channel("attendance-discipline-changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "attendance_notifications",
+          filter: "target_role=eq.hr",
+        },
+        (payload) => {
+          console.log("Discipline notification:", payload);
+          fetchDisciplineNotifications();
+          toast({
+            title: (payload.new as { title?: string })?.title || "Notifikasi Disiplin Absensi",
+            description: (payload.new as { message?: string })?.message,
+          });
         },
       )
       .subscribe();
@@ -415,18 +494,19 @@ const Notifications = () => {
       supabase.removeChannel(leaveChannel);
       supabase.removeChannel(overtimeChannel);
       supabase.removeChannel(travelChannel);
+      supabase.removeChannel(disciplineChannel);
     };
   };
 
   const formatTime = (dateString: string) => {
-    return new Date(dateString).toLocaleTimeString(dateLocaleStr, {
+    return new Date(dateString).toLocaleTimeString("id-ID", {
       hour: "2-digit",
       minute: "2-digit",
     });
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(dateLocaleStr, {
+    return new Date(dateString).toLocaleDateString("id-ID", {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -436,13 +516,13 @@ const Notifications = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "hadir":
-        return <Badge className="bg-primary">{t("common.present")}</Badge>;
+        return <Badge className="bg-primary">Hadir</Badge>;
       case "terlambat":
-        return <Badge variant="destructive">{t("common.late")}</Badge>;
+        return <Badge variant="destructive">Terlambat</Badge>;
       case "pulang_cepat":
-        return <Badge variant="destructive">{t("common.earlyLeave")}</Badge>;
+        return <Badge variant="destructive">Pulang Cepat</Badge>;
       case "pending":
-        return <Badge variant="secondary">{t("common.pending")}</Badge>;
+        return <Badge variant="secondary">Pending</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
@@ -453,10 +533,10 @@ const Notifications = () => {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{t("notifPage.title")}</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Pusat Notifikasi</h1>
             <p className="text-muted-foreground mt-1">
-              {t("notifPage.subtitle")}{" "}
-              {new Date().toLocaleDateString(dateLocaleStr, {
+              Aktivitas real-time hari ini -{" "}
+              {new Date().toLocaleDateString("id-ID", {
                 weekday: "long",
                 day: "numeric",
                 month: "long",
@@ -472,7 +552,7 @@ const Notifications = () => {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("notifPage.stats.attendance")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Aktivitas Absensi</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -487,7 +567,7 @@ const Notifications = () => {
             onClick={() => navigate("/dashboard/leave")}
           >
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("notifPage.stats.leavePending")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Cuti Pending</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -502,7 +582,7 @@ const Notifications = () => {
             onClick={() => navigate("/dashboard/overtime")}
           >
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("notifPage.stats.overtimePending")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Lembur Pending</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -517,7 +597,7 @@ const Notifications = () => {
             onClick={() => navigate("/dashboard/business-travel")}
           >
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("notifPage.stats.travelPending")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Perjalanan Dinas Pending</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -526,22 +606,38 @@ const Notifications = () => {
               </div>
             </CardContent>
           </Card>
+
+          <Card
+            className="cursor-pointer hover:bg-accent/5 transition-colors"
+            onClick={() => navigate("/dashboard/attendance-discipline")}
+          >
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Disiplin Absensi</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-destructive" />
+                <span className="text-3xl font-bold">{disciplineNotifications.length}</span>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         <Tabs defaultValue="attendance" className="space-y-4">
           <TabsList>
-            <TabsTrigger value="attendance">{t("notifPage.tabs.attendance")} ({attendanceNotifications.length})</TabsTrigger>
-            <TabsTrigger value="leave">{t("notifPage.tabs.leave")} ({leaveNotifications.length})</TabsTrigger>
-            <TabsTrigger value="overtime">{t("notifPage.tabs.overtime")} ({overtimeNotifications.length})</TabsTrigger>
-            <TabsTrigger value="travel">{t("notifPage.tabs.travel")} ({businessTravelNotifications.length})</TabsTrigger>
+            <TabsTrigger value="attendance">Aktivitas Absensi ({attendanceNotifications.length})</TabsTrigger>
+            <TabsTrigger value="leave">Cuti Pending ({leaveNotifications.length})</TabsTrigger>
+            <TabsTrigger value="overtime">Lembur Pending ({overtimeNotifications.length})</TabsTrigger>
+            <TabsTrigger value="travel">Perjalanan Dinas ({businessTravelNotifications.length})</TabsTrigger>
+            <TabsTrigger value="discipline">Disiplin Absensi ({disciplineNotifications.length})</TabsTrigger>
           </TabsList>
 
           {/* ✅ TAB AKTIVITAS ABSENSI – SUDAH ADA TANGGAL */}
           <TabsContent value="attendance" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>{t("notifPage.stats.attendance")}</CardTitle>
-                <CardDescription>{t("notifPage.card.attendanceDesc")}</CardDescription>
+                <CardTitle>Aktivitas Absensi</CardTitle>
+                <CardDescription>Check-in dan check-out karyawan</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3 max-h-[calc(100vh-400px)] overflow-auto">
@@ -587,7 +683,7 @@ const Notifications = () => {
                       </div>
                     ))
                   ) : (
-                    <div className="text-center py-8 text-muted-foreground">{t("notifPage.empty.attendance")}</div>
+                    <div className="text-center py-8 text-muted-foreground">Belum ada aktivitas absensi hari ini</div>
                   )}
                 </div>
                 <DataTablePagination
@@ -604,8 +700,8 @@ const Notifications = () => {
           <TabsContent value="leave" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>{t("notifPage.card.leaveTitle")}</CardTitle>
-                <CardDescription>{t("notifPage.card.leaveDesc")}</CardDescription>
+                <CardTitle>Pengajuan Cuti Menunggu Persetujuan</CardTitle>
+                <CardDescription>Tinjau dan setujui pengajuan cuti karyawan</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3 max-h-[calc(100vh-400px)] overflow-auto">
@@ -634,7 +730,7 @@ const Notifications = () => {
                       </div>
                     ))
                   ) : (
-                    <div className="text-center py-8 text-muted-foreground">{t("notifPage.empty.leave")}</div>
+                    <div className="text-center py-8 text-muted-foreground">Tidak ada pengajuan cuti yang pending</div>
                   )}
                 </div>
                 <DataTablePagination
@@ -651,8 +747,8 @@ const Notifications = () => {
           <TabsContent value="overtime" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>{t("notifPage.card.overtimeTitle")}</CardTitle>
-                <CardDescription>{t("notifPage.card.overtimeDesc")}</CardDescription>
+                <CardTitle>Pengajuan Lembur Menunggu Persetujuan</CardTitle>
+                <CardDescription>Tinjau dan setujui pengajuan lembur karyawan</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3 max-h-[calc(100vh-400px)] overflow-auto">
@@ -682,7 +778,7 @@ const Notifications = () => {
                     ))
                   ) : (
                     <div className="text-center py-8 text-muted-foreground">
-                      {t("notifPage.empty.overtime")}
+                      Tidak ada pengajuan lembur yang pending
                     </div>
                   )}
                 </div>
@@ -700,8 +796,8 @@ const Notifications = () => {
           <TabsContent value="travel" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>{t("notifPage.card.travelTitle")}</CardTitle>
-                <CardDescription>{t("notifPage.card.travelDesc")}</CardDescription>
+                <CardTitle>Pengajuan Perjalanan Dinas Menunggu Persetujuan</CardTitle>
+                <CardDescription>Tinjau dan setujui pengajuan perjalanan dinas karyawan</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3 max-h-[calc(100vh-400px)] overflow-auto">
@@ -729,24 +825,24 @@ const Notifications = () => {
                         </div>
                         <div className="text-right space-y-1">
                           <p className="text-sm text-muted-foreground">
-                            {new Date(notification.start_date).toLocaleDateString(dateLocaleStr, {
+                            {new Date(notification.start_date).toLocaleDateString("id-ID", {
                               day: "numeric",
                               month: "short",
                             })}{" "}
                             -{" "}
-                            {new Date(notification.end_date).toLocaleDateString(dateLocaleStr, {
+                            {new Date(notification.end_date).toLocaleDateString("id-ID", {
                               day: "numeric",
                               month: "short",
                             })}
                           </p>
-                          <Badge variant="secondary">{notification.total_days} {t("common.days")}</Badge>
+                          <Badge variant="secondary">{notification.total_days} hari</Badge>
                           {getStatusBadge(notification.status)}
                         </div>
                       </div>
                     ))
                   ) : (
                     <div className="text-center py-8 text-muted-foreground">
-                      {t("notifPage.empty.travel")}
+                      Tidak ada pengajuan perjalanan dinas yang pending
                     </div>
                   )}
                 </div>
@@ -755,6 +851,55 @@ const Notifications = () => {
                   totalItems={businessTravelNotifications.length}
                   itemsPerPage={itemsPerPage}
                   onPageChange={setTravelPage}
+                  showRowsPerPage={false}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="discipline" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Notifikasi Disiplin Absensi</CardTitle>
+                <CardDescription>Alasan telat, SP1/SP2, lock akun, dan surat pengajuan unlock</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3 max-h-[calc(100vh-400px)] overflow-auto">
+                  {disciplineNotifications.length > 0 ? (
+                    getPaginatedData(disciplineNotifications, disciplinePage).map((notification) => (
+                      <div
+                        key={notification.id}
+                        className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-accent/5 transition-colors cursor-pointer"
+                        onClick={() => navigate("/dashboard/attendance-discipline")}
+                      >
+                        <div className="flex items-center gap-4">
+                          <EmployeeAvatar
+                            src={notification.profiles.photo_url}
+                            name={notification.profiles.full_name}
+                            fallbackClassName="bg-destructive/10 text-destructive"
+                          />
+                          <div>
+                            <p className="font-semibold">{notification.title}</p>
+                            <p className="text-sm text-muted-foreground">{notification.message}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {notification.profiles.full_name} • {notification.profiles.departemen}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground whitespace-nowrap">
+                          {formatDate(notification.created_at)}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-8 text-muted-foreground">Belum ada notifikasi disiplin absensi</div>
+                  )}
+                </div>
+                <DataTablePagination
+                  currentPage={disciplinePage}
+                  totalItems={disciplineNotifications.length}
+                  itemsPerPage={itemsPerPage}
+                  onPageChange={setDisciplinePage}
                   showRowsPerPage={false}
                 />
               </CardContent>

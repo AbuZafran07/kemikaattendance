@@ -308,6 +308,8 @@
       "leaveDesc": "Buat pengajuan cuti tahunan, izin, atau sakit",
       "travelTitle": "Ajukan Perjalanan Dinas",
       "travelDesc": "Buat pengajuan perjalanan dinas luar",
+      "vehicleTitle": "Peminjaman Mobil",
+      "vehicleDesc": "Ajukan peminjaman mobil kantor untuk keperluan dinas",
       "overtimeTitle": "Ajukan Lembur",
       "overtimeDesc": "Buat pengajuan jam lembur",
       "historyTitle": "Riwayat Pengajuan",
@@ -353,6 +355,10 @@
       "allowance": {
         "title": "Tunjangan Kehadiran",
         "desc": "Konfigurasi perhitungan tunjangan kehadiran"
+      },
+      "travelAllowance": {
+        "title": "Tunjangan Perjalanan Dinas",
+        "desc": "Nilai tunjangan per hari saat karyawan dinas luar"
       },
       "bank": {
         "title": "Bank Perusahaan",

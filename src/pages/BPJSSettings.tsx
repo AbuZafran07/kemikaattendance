@@ -7,9 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ArrowLeft, Loader2, Info, Shield } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ArrowLeft, Loader2, Info, Shield, Calculator } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { format } from "date-fns";
+import { clearFixedAllowanceComponentsCache } from "@/lib/bpjsFixedComponents";
+
+export type BPJSBaseCalculation = "basic" | "basic_plus_fixed";
 
 export interface BPJSConfig {
   // Kesehatan
@@ -24,6 +30,7 @@ export interface BPJSConfig {
   // JP
   jp_employee_rate: number;    // default 1%
   jp_employer_rate: number;    // default 2%
+  jp_max_salary_history?: { effective_from: string; value: number }[];
   jp_max_salary: number;       // default 10.547.400
 
   // JKK
@@ -31,6 +38,17 @@ export interface BPJSConfig {
 
   // JKM
   jkm_employer_rate: number;   // default 0.3%
+
+  // Dasar perhitungan BPJS
+  base_calculation: BPJSBaseCalculation; // default "basic"
+  // Tanggal efektif perubahan dasar perhitungan (YYYY-MM-DD), diisi otomatis saat base_calculation berubah.
+  base_calculation_effective_date?: string;
+  // Komponen tunjangan tetap yang dipakai sebagai dasar BPJS (hanya aktif saat base_calculation = basic_plus_fixed)
+  fixed_allowance_components: {
+    jabatan: boolean;
+    komunikasi: boolean;
+    operasional: boolean;
+  };
 }
 
 export const DEFAULT_BPJS_CONFIG: BPJSConfig = {
@@ -44,6 +62,9 @@ export const DEFAULT_BPJS_CONFIG: BPJSConfig = {
   jp_max_salary: 10547400,
   jkk_employer_rate: 0.24,
   jkm_employer_rate: 0.3,
+  base_calculation: "basic",
+  base_calculation_effective_date: undefined,
+  fixed_allowance_components: { jabatan: true, komunikasi: false, operasional: true },
 };
 
 const formatCurrency = (v: number) =>
@@ -53,19 +74,38 @@ export default function BPJSSettings() {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [historyDate, setHistoryDate] = useState(`${new Date().getFullYear() + 1}-03-01`);
+  const [historyValue, setHistoryValue] = useState("");
+  const todayDate = format(new Date(), "yyyy-MM-dd");
   const [config, setConfig] = useState<BPJSConfig>(DEFAULT_BPJS_CONFIG);
 
+  const missingMarchEntry = todayDate >= `${new Date().getFullYear()}-03-01` && !(config.jp_max_salary_history || []).some(entry => entry.effective_from.startsWith(`${new Date().getFullYear()}-`));
+  const addHistoryEntry = () => {
+    const value = Number(historyValue);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(historyDate) || !Number.isFinite(value) || value <= 0) { toast.error("Isi tanggal berlaku dan batas upah yang valid"); return; }
+    const entries = config.jp_max_salary_history || [];
+    if (entries.some(entry => entry.effective_from === historyDate)) { toast.error("Tanggal berlaku sudah ada dalam riwayat"); return; }
+    const history = [...entries, { effective_from: historyDate, value }].sort((a,b) => a.effective_from.localeCompare(b.effective_from));
+    setConfig(prev => ({ ...prev, jp_max_salary_history: history, jp_max_salary: history[history.length - 1]?.value ?? prev.jp_max_salary }));
+    setHistoryValue("");
+  };
   useEffect(() => { fetchSettings(); }, []);
 
   const fetchSettings = async () => {
     try {
-      const { data, error } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "bpjs_config")
-        .maybeSingle();
+      const { data, error } = await supabase.rpc("get_bpjs_config");
       if (error) throw error;
-      if (data?.value) setConfig({ ...DEFAULT_BPJS_CONFIG, ...(data.value as any) });
+      if (data) {
+        const loaded = data as any;
+        setConfig({
+          ...DEFAULT_BPJS_CONFIG,
+          ...loaded,
+          fixed_allowance_components: {
+            ...DEFAULT_BPJS_CONFIG.fixed_allowance_components,
+            ...(loaded.fixed_allowance_components || {}),
+          },
+        });
+      }
     } catch (e: any) {
       console.error("Error fetching BPJS config:", e);
     } finally {
@@ -78,11 +118,20 @@ export default function BPJSSettings() {
     try {
       const { data: existing } = await supabase
         .from("system_settings")
-        .select("id")
+        .select("id, value")
         .eq("key", "bpjs_config")
         .maybeSingle();
 
-      const payload = { key: "bpjs_config", value: config as any, description: "Konfigurasi tarif BPJS Ketenagakerjaan & Kesehatan", updated_at: new Date().toISOString() };
+      // Auto-stamp tanggal efektif jika base_calculation berubah
+      const prevConfig = (existing?.value as any) || {};
+      const baseChanged = (prevConfig.base_calculation ?? "basic") !== config.base_calculation;
+      const today = new Date().toISOString().slice(0, 10);
+      const finalConfig: BPJSConfig = {
+        ...prevConfig, ...config,
+        base_calculation_effective_date: baseChanged ? today : (config.base_calculation_effective_date || prevConfig.base_calculation_effective_date),
+      };
+
+      const payload = { key: "bpjs_config", value: finalConfig as any, description: "Konfigurasi tarif BPJS Ketenagakerjaan & Kesehatan", updated_at: new Date().toISOString() };
 
       if (existing) {
         const { error } = await supabase.from("system_settings").update(payload).eq("key", "bpjs_config");
@@ -91,7 +140,11 @@ export default function BPJSSettings() {
         const { error } = await supabase.from("system_settings").insert(payload);
         if (error) throw error;
       }
-      toast.success("Pengaturan BPJS berhasil disimpan");
+      setConfig(finalConfig);
+      clearFixedAllowanceComponentsCache();
+      toast.success(baseChanged
+        ? `Pengaturan BPJS disimpan. Dasar perhitungan berlaku efektif: ${today}`
+        : "Pengaturan BPJS berhasil disimpan");
     } catch (e: any) {
       toast.error("Gagal menyimpan: " + e.message);
     } finally {
@@ -133,6 +186,78 @@ export default function BPJSSettings() {
             Pastikan menyesuaikan dengan regulasi terbaru dari BPJS.
           </AlertDescription>
         </Alert>
+
+        {/* Dasar Perhitungan BPJS */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+              <Calculator className="h-5 w-5 text-primary" /> Dasar Perhitungan BPJS
+            </CardTitle>
+            <CardDescription>
+              Pilih komponen gaji yang dipakai sebagai dasar (DPP) perhitungan iuran BPJS Kesehatan & Ketenagakerjaan.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <RadioGroup
+              value={config.base_calculation}
+              onValueChange={(v) => setConfig(prev => ({ ...prev, base_calculation: v as BPJSBaseCalculation }))}
+              className="space-y-3"
+            >
+              <label htmlFor="base-basic" className="flex items-start gap-3 p-3 border rounded-lg cursor-pointer hover:border-primary/40">
+                <RadioGroupItem id="base-basic" value="basic" className="mt-1" />
+                <div className="space-y-0.5">
+                  <p className="font-medium text-sm">Gaji Pokok saja</p>
+                  <p className="text-xs text-muted-foreground">DPP BPJS = Gaji Pokok (rekomendasi standar saat ini).</p>
+                </div>
+              </label>
+              <label htmlFor="base-plus" className="flex items-start gap-3 p-3 border rounded-lg cursor-pointer hover:border-primary/40">
+                <RadioGroupItem id="base-plus" value="basic_plus_fixed" className="mt-1" />
+                <div className="space-y-0.5">
+                  <p className="font-medium text-sm">Gaji Pokok + Tunjangan Tetap</p>
+                  <p className="text-xs text-muted-foreground">DPP BPJS = Gapok + Tunjangan Jabatan + Tunjangan Komunikasi + Tunjangan Operasional.</p>
+                </div>
+              </label>
+            </RadioGroup>
+
+            {config.base_calculation === "basic_plus_fixed" && (
+              <div className="mt-4 p-3 border rounded-lg bg-muted/30 space-y-3">
+                <div>
+                  <p className="font-medium text-sm">Komponen Tunjangan Tetap</p>
+                  <p className="text-xs text-muted-foreground">
+                    Centang tunjangan yang dianggap <strong>tetap</strong> dan dimasukkan ke DPP BPJS. Hilangkan centang untuk menjadikannya <strong>tidak tetap</strong> (tidak menambah dasar iuran BPJS, namun tetap masuk komponen gaji bruto).
+                  </p>
+                </div>
+                {(["jabatan", "komunikasi", "operasional"] as const).map((key) => (
+                  <label key={key} htmlFor={`fac-${key}`} className="flex items-center gap-3 cursor-pointer">
+                    <Checkbox
+                      id={`fac-${key}`}
+                      checked={config.fixed_allowance_components[key]}
+                      onCheckedChange={(checked) =>
+                        setConfig(prev => ({
+                          ...prev,
+                          fixed_allowance_components: {
+                            ...prev.fixed_allowance_components,
+                            [key]: checked === true,
+                          },
+                        }))
+                      }
+                    />
+                    <span className="text-sm capitalize">Tunjangan {key}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground mt-3">
+              Perubahan berlaku saat <strong>Generate Payroll</strong> berikutnya. Tetap menghormati batas maksimal gaji per program.
+            </p>
+            {config.base_calculation_effective_date && (
+              <p className="text-xs text-primary mt-2">
+                <strong>Berlaku efektif sejak:</strong> {new Date(config.base_calculation_effective_date).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
 
         {/* BPJS Kesehatan */}
         <Card>
@@ -199,13 +324,24 @@ export default function BPJSSettings() {
               </div>
               <div className="space-y-2">
                 <Label>Batas Maks. Gaji</Label>
-                <Input type="number" value={config.jp_max_salary} onChange={e => updateField("jp_max_salary", e.target.value)} />
-                <p className="text-xs text-muted-foreground">{formatCurrency(config.jp_max_salary)}</p>
+                <Input type="number" readOnly value={config.jp_max_salary} onChange={e => updateField("jp_max_salary", e.target.value)} />
+                <p className="text-xs text-muted-foreground">{formatCurrency(config.jp_max_salary)} · Entri terbaru pada riwayat</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        <section className="space-y-3 border-y border-border py-5">
+          <h2 className="font-semibold">Riwayat batas upah JP</h2>
+          {missingMarchEntry && <Alert><AlertDescription>Sudah melewati 1 Maret, tetapi belum ada batas JP untuk tahun ini. Konfirmasikan batas resmi BPJS sebelum menghitung payroll.</AlertDescription></Alert>}
+          {(config.jp_max_salary_history || []).map(entry => <div key={entry.effective_from} className="flex flex-wrap justify-between gap-2 text-sm"><span>Berlaku {entry.effective_from}</span><span className="font-medium">{formatCurrency(entry.value)}</span></div>)}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="space-y-2"><Label htmlFor="jp-effective-date">Tanggal berlaku</Label><Input id="jp-effective-date" type="date" value={historyDate} onChange={e => setHistoryDate(e.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="jp-history-value">Batas upah baru (Rp)</Label><Input id="jp-history-value" type="number" min="1" value={historyValue} onChange={e => setHistoryValue(e.target.value)} /></div>
+            <Button variant="outline" onClick={addHistoryEntry}>Tambah entri JP</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Entri baru disimpan dengan Simpan Pengaturan. Payroll final tidak dihitung ulang.</p>
+        </section>
         {/* JKK & JKM */}
         <Card>
           <CardHeader>

@@ -160,3 +160,19 @@ All colors MUST be HSL.
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+/* Vehicle availability roles: both themes keep status text readable. */
+:root {
+  --vehicle-free: 150 55% 94%; --vehicle-free-ink: 155 70% 22%;
+  --vehicle-pending: 45 95% 91%; --vehicle-pending-ink: 32 85% 25%;
+  --vehicle-busy: 0 80% 95%; --vehicle-busy-ink: 0 65% 32%;
+}
+.dark {
+  --vehicle-free: 155 45% 17%; --vehicle-free-ink: 150 65% 80%;
+  --vehicle-pending: 38 55% 19%; --vehicle-pending-ink: 45 85% 78%;
+  --vehicle-busy: 0 45% 21%; --vehicle-busy-ink: 0 85% 83%;
+}
+.vehicle-day-free { background-color: hsl(var(--vehicle-free)); color: hsl(var(--vehicle-free-ink)); border-color: hsl(var(--vehicle-free-ink) / .25); }
+.vehicle-day-pending, .vehicle-holiday-note { background-color: hsl(var(--vehicle-pending)); color: hsl(var(--vehicle-pending-ink)); border-color: hsl(var(--vehicle-pending-ink) / .25); }
+.vehicle-day-busy { background-color: hsl(var(--vehicle-busy)); color: hsl(var(--vehicle-busy-ink)); border-color: hsl(var(--vehicle-busy-ink) / .25); }
+.vehicle-day-past { background-color: hsl(var(--muted) / .15); color: hsl(var(--muted-foreground) / .55); }
+.vehicle-day-free:hover, .vehicle-day-pending:hover, .vehicle-day-busy:hover { filter: brightness(.96); }

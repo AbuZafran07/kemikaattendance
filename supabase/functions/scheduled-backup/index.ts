@@ -1,21 +1,12 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { listBackupTables, tablePageReader, collectTables, buildManifest } from "../_shared/backup-tables.ts";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const TABLES = [
-  "profiles",
-  "attendance",
-  "leave_requests",
-  "overtime_requests",
-  "business_travel_requests",
-  "payroll_periods",
-  "payroll",
-  "payroll_overrides",
-  "employee_loans",
-  "loan_installments",
-];
 
-const MAX_BACKUPS = 4;
+const MAX_BACKUPS = 14; // backup harian, simpan 14 hari terakhir
 const FIREBASE_SERVER_KEY = Deno.env.get("FIREBASE_SERVER_KEY");
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+
+
 
 async function sendEmailNotification(
   adminEmails: string[],
@@ -77,11 +68,11 @@ async function sendEmailNotification(
               </tr>
               <tr>
                 <td style="padding:10px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;">Tipe</td>
-                <td style="padding:10px 16px;font-size:13px;color:#1e293b;border-bottom:1px solid #e2e8f0;">Backup Terjadwal (Mingguan)</td>
+                <td style="padding:10px 16px;font-size:13px;color:#1e293b;border-bottom:1px solid #e2e8f0;">Backup Terjadwal (Harian)</td>
               </tr>
               <tr style="background-color:#f8fafc;">
                 <td style="padding:10px 16px;font-size:13px;color:#64748b;">Tabel</td>
-                <td style="padding:10px 16px;font-size:13px;color:#1e293b;">${TABLES.length} tabel</td>
+                <td style="padding:10px 16px;font-size:13px;color:#1e293b;">Semua tabel</td>
               </tr>
             </table>
           </td>
@@ -130,7 +121,7 @@ async function sendEmailNotification(
 }
 
 async function notifyAdminsPush(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   profiles: { id: string; fcm_token: string | null }[],
   success: boolean,
   details: string
@@ -168,7 +159,7 @@ async function notifyAdminsPush(
 }
 
 async function notifyAdmins(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   success: boolean,
   details: string
 ) {
@@ -206,28 +197,60 @@ Deno.serve(async (req) => {
     return new Response(null, {
       headers: {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
       },
     });
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const cronSecret = Deno.env.get("BUDGET_EXPENSE_SECRET");
   const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-  try {
-    const backupData: Record<string, unknown[]> = {};
-    let totalRecords = 0;
-    for (const table of TABLES) {
-      const { data, error } = await supabase.from(table).select("*");
-      if (error) {
-        console.error(`Error fetching ${table}:`, error.message);
-        backupData[table] = [];
-      } else {
-        backupData[table] = data || [];
-        totalRecords += (data || []).length;
-      }
+  // Authentication: either a valid admin Bearer token, or a shared cron secret header
+  const providedCronSecret = req.headers.get("x-cron-secret");
+  const isCron = !!cronSecret && providedCronSecret === cronSecret;
+
+  if (!isCron) {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      });
     }
+    const token = authHeader.replace("Bearer ", "");
+    const authClient = createClient(supabaseUrl, anonKey);
+    const { data: userData, error: userErr } = await authClient.auth.getUser(token);
+    if (userErr || !userData?.user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      });
+    }
+    const { data: roleRow } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userData.user.id)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (!roleRow) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      });
+    }
+  }
+
+
+  try {
+    const { tables: backupTables, skipped: skippedTables } = await listBackupTables(supabase);
+    const TABLES = backupTables.map((t) => t.table_name);
+    const backupData = await collectTables(TABLES, tablePageReader(supabase, backupTables));
+    const manifest = buildManifest(backupData, skippedTables);
+    const totalRecords = manifest.total_records;
+
 
     const backup = {
       version: "1.0",
@@ -235,6 +258,7 @@ Deno.serve(async (req) => {
       created_at: new Date().toISOString(),
       type: "scheduled",
       tables: TABLES,
+      manifest,
       data: backupData,
     };
 
@@ -273,11 +297,12 @@ Deno.serve(async (req) => {
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
     });
   } catch (err) {
-    console.error("Scheduled backup failed:", err);
+    const message = err instanceof Error ? err.message : "Unknown error";
+    console.error("Scheduled backup failed:", message);
 
-    await notifyAdmins(supabase, false, err.message || "Unknown error");
+    await notifyAdmins(supabase, false, message || "Unknown error");
 
-    return new Response(JSON.stringify({ error: err.message }), {
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
     });

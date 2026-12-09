@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { Download, FileSpreadsheet, FileText, Loader2, User, Coins, Calculator } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { exportToExcelFile } from "@/lib/excelExport";
+import { exportToExcelFile, exportMultiSheetExcelFile } from "@/lib/excelExport";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format, eachDayOfInterval, parseISO, isWithinInterval, startOfMonth, endOfMonth } from "date-fns";
@@ -20,6 +20,7 @@ import logoImage from "@/assets/logo.png";
 import { formatAttendanceStatus, formatLeaveType } from "@/lib/statusUtils";
 import { isWeekend } from "@/hooks/usePolicySettings";
 import { isAttendanceExempt } from "@/lib/employeeFilters";
+import { buildAttendanceReportRows } from "@/lib/attendanceReportRows";
 
 const loadImageAsBase64 = (src: string): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -50,6 +51,7 @@ export default function Reports() {
   const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [endDate, setEndDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [department, setDepartment] = useState<string>("all");
+  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<"active" | "inactive" | "all">("active");
 
   // Helper function to fetch admin user IDs
   const fetchAdminUserIds = async (): Promise<Set<string>> => {
@@ -70,145 +72,23 @@ export default function Reports() {
       const adminUserIds = await fetchAdminUserIds();
 
       if (reportType === "attendance") {
-        const { data: attendanceData, error: attendanceError } = await supabase
-          .from("attendance")
-          .select("*")
-          .gte("check_in_time", `${startDate}T00:00:00`)
-          .lte("check_in_time", `${endDate}T23:59:59`);
-
-        if (attendanceError) throw attendanceError;
-
-        // Fetch approved leave requests within date range
-        const { data: leaveData, error: leaveError } = await supabase
-          .from("leave_requests")
-          .select("*")
-          .eq("status", "approved")
-          .lte("start_date", endDate)
-          .gte("end_date", startDate);
-
-        if (leaveError) throw leaveError;
-
-        // Fetch approved business travel requests within date range
-        const { data: travelData, error: travelError } = await supabase
-          .from("business_travel_requests")
-          .select("*")
-          .eq("status", "approved")
-          .lte("start_date", endDate)
-          .gte("end_date", startDate);
-
-        if (travelError) throw travelError;
-
-        const { data: profiles, error: profilesError } = await supabase
-          .from("profiles")
-          .select("id, full_name, departemen, nik, status, resign_date");
-
-        if (profilesError) throw profilesError;
-
-        const profilesMap = new Map(profiles?.map((p) => [p.id, p]) || []);
-
-        // Build set of excluded user IDs (admins + exempt departments + inactive)
-        const excludedUserIds = new Set([
-          ...Array.from(adminUserIds),
-          ...(profiles || []).filter(p => isAttendanceExempt(p.departemen) || p.status !== "Active").map(p => p.id),
-        ]);
-
-        // Merge attendance data and exclude admins/exempt/inactive
-        let mergedAttendance =
-          attendanceData
-            ?.filter((record) => !excludedUserIds.has(record.user_id))
-            ?.map((record) => ({
-              ...record,
-              profiles: profilesMap.get(record.user_id),
-            }))
-            .filter((record) => record.profiles) || [];
-
-        if (department !== "all") {
-          mergedAttendance = mergedAttendance.filter((record) => record.profiles?.departemen === department);
-        }
-
-        // Convert attendance to report format
-        const attendanceRows = mergedAttendance.map((record: any) => {
-          const checkIn = new Date(record.check_in_time);
-          const checkOut = record.check_out_time ? new Date(record.check_out_time) : null;
-          return {
-            Date: format(checkIn, "yyyy-MM-dd"),
-            NIK: record.profiles?.nik || "-",
-            Name: record.profiles?.full_name || "-",
-            Department: record.profiles?.departemen || "-",
-            "Check In Time": format(checkIn, "HH:mm"),
-            "Check Out Time": checkOut ? format(checkOut, "HH:mm") : "-",
-            Status: formatAttendanceStatus(record.status),
-            "Duration (min)": record.duration_minutes || "-",
-          };
+        const attendanceRows = await buildAttendanceReportRows({
+          startDate,
+          endDate,
+          department,
+          adminUserIds,
         });
 
-        // Add leave records (expand each day within range)
-        const leaveRows: any[] = [];
-        const dateRangeStart = parseISO(startDate);
-        const dateRangeEnd = parseISO(endDate);
-
-        leaveData?.forEach((leave) => {
-          // Skip admin users
-          if (adminUserIds.has(leave.user_id)) return;
-          const profile = profilesMap.get(leave.user_id);
-          if (!profile) return;
-          if (department !== "all" && profile.departemen !== department) return;
-
-          const leaveStart = parseISO(leave.start_date);
-          const leaveEnd = parseISO(leave.end_date);
-          const days = eachDayOfInterval({ start: leaveStart, end: leaveEnd });
-
-          days.forEach((day) => {
-            if (isWithinInterval(day, { start: dateRangeStart, end: dateRangeEnd })) {
-              leaveRows.push({
-                Date: format(day, "yyyy-MM-dd"),
-                NIK: profile.nik || "-",
-                Name: profile.full_name || "-",
-                Department: profile.departemen || "-",
-                "Check In Time": "-",
-                "Check Out Time": "-",
-                Status: formatLeaveType(leave.leave_type),
-                "Duration (min)": "-",
-              });
-            }
-          });
-        });
-
-        // Add business travel records (expand each day within range)
-        const travelRows: any[] = [];
-        travelData?.forEach((travel) => {
-          // Skip admin users
-          if (adminUserIds.has(travel.user_id)) return;
-          const profile = profilesMap.get(travel.user_id);
-          if (!profile) return;
-          if (department !== "all" && profile.departemen !== department) return;
-
-          const travelStart = parseISO(travel.start_date);
-          const travelEnd = parseISO(travel.end_date);
-          const days = eachDayOfInterval({ start: travelStart, end: travelEnd });
-
-          days.forEach((day) => {
-            if (isWithinInterval(day, { start: dateRangeStart, end: dateRangeEnd })) {
-              travelRows.push({
-                Date: format(day, "yyyy-MM-dd"),
-                NIK: profile.nik || "-",
-                Name: profile.full_name || "-",
-                Department: profile.departemen || "-",
-                "Check In Time": "-",
-                "Check Out Time": "-",
-                Status: "Dinas",
-                "Duration (min)": "-",
-              });
-            }
-          });
-        });
-
-        // Combine and sort by date, then name
-        data = [...attendanceRows, ...leaveRows, ...travelRows].sort((a, b) => {
-          const dateCompare = a.Date.localeCompare(b.Date);
-          if (dateCompare !== 0) return dateCompare;
-          return a.Name.localeCompare(b.Name);
-        });
+        data = attendanceRows.map((row) => ({
+          Date: row.date,
+          NIK: row.nik,
+          Name: row.name,
+          Department: row.department,
+          "Check In Time": row.checkIn,
+          "Check Out Time": row.checkOut,
+          Status: row.status,
+          "Duration (min)": row.durationMinutes ?? "-",
+        }));
 
         filename = `Attendance_Report_${startDate}_to_${endDate}.xlsx`;
       } else if (reportType === "leave") {
@@ -484,22 +364,76 @@ export default function Reports() {
         if (error) throw error;
 
         // Exclude admin users from employee database report
-        const filteredEmployees = employeeData?.filter((emp) => !adminUserIds.has(emp.id)) || [];
+        let filteredEmployees = employeeData?.filter((emp) => !adminUserIds.has(emp.id)) || [];
 
-        data = filteredEmployees.map((emp: any) => ({
-          NIK: emp.nik,
-          "Full Name": emp.full_name,
-          Email: emp.email,
-          Department: emp.departemen,
-          Position: emp.jabatan,
-          Phone: emp.phone || "-",
-          "Join Date": emp.join_date,
-          "Annual Leave Quota": emp.annual_leave_quota,
-          "Remaining Leave": emp.remaining_leave,
-          Status: emp.status,
-          "Resign Date": emp.status === "Resigned" && emp.resign_date ? emp.resign_date : "-",
-        }));
-        filename = `Employee_Database_${format(new Date(), "yyyy-MM-dd")}.xlsx`;
+        // Apply status filter — active vs inactive/resigned should not be mixed
+        if (employeeStatusFilter === "active") {
+          filteredEmployees = filteredEmployees.filter((e) => e.status === "Active");
+        } else if (employeeStatusFilter === "inactive") {
+          filteredEmployees = filteredEmployees.filter((e) => e.status === "Inactive" || e.status === "Resigned");
+        }
+
+        const formatCurrencyVal = (v: any) =>
+          v == null || v === "" ? 0 : Number(v);
+
+        const mapEmployee = (emp: any) => ({
+          NIK: emp.nik || "-",
+          "Nama Lengkap": emp.full_name || "-",
+          Email: emp.email || "-",
+          "No. HP": emp.phone || "-",
+          Alamat: emp.address || "-",
+          Departemen: emp.departemen || "-",
+          Jabatan: emp.jabatan || "-",
+          Status: emp.status || "-",
+          "Tipe Kontrak": emp.contract_type || "-",
+          "Tipe Kerja": emp.work_type || "-",
+          "Tanggal Bergabung": emp.join_date || "-",
+          "Tanggal Resign": emp.status === "Resigned" && emp.resign_date ? emp.resign_date : "-",
+          "Kuota Cuti Tahunan": emp.annual_leave_quota ?? 0,
+          "Sisa Cuti": emp.remaining_leave ?? 0,
+          NPWP: emp.npwp || "-",
+          "Status PTKP": emp.ptkp_status || "-",
+          "Gaji Pokok": formatCurrencyVal(emp.basic_salary),
+          "Tunjangan Jabatan": formatCurrencyVal(emp.tunjangan_jabatan),
+          "Tunjangan Komunikasi": formatCurrencyVal(emp.tunjangan_komunikasi),
+          "Tunjangan Operasional": formatCurrencyVal(emp.tunjangan_operasional),
+          "BPJS Kesehatan": emp.bpjs_kesehatan_enabled ? "Aktif" : "Tidak",
+          "BPJS Ketenagakerjaan": emp.bpjs_ketenagakerjaan_enabled ? "Aktif" : "Tidak",
+          "Nama Bank": emp.bank_name || "-",
+          "No. Rekening": emp.bank_account_number || "-",
+        });
+
+        // Sort active first, then inactive/resigned, alphabetical by name within group
+        const sortByName = (a: any, b: any) =>
+          (a.full_name || "").localeCompare(b.full_name || "");
+        const activeList = filteredEmployees.filter((e) => e.status === "Active").sort(sortByName);
+        const inactiveList = filteredEmployees
+          .filter((e) => e.status === "Inactive" || e.status === "Resigned")
+          .sort(sortByName);
+
+        const statusSuffix =
+          employeeStatusFilter === "active"
+            ? "Aktif"
+            : employeeStatusFilter === "inactive"
+              ? "Inactive-Resign"
+              : "Semua";
+        filename = `Database_Karyawan_${statusSuffix}_${format(new Date(), "yyyy-MM-dd")}.xlsx`;
+
+        if (employeeStatusFilter === "all") {
+          // Always export two separate sheets when "Semua" is selected
+          await exportMultiSheetExcelFile(
+            [
+              { sheetName: "Aktif", data: activeList.map(mapEmployee) },
+              { sheetName: "Inactive-Resign", data: inactiveList.map(mapEmployee) },
+            ],
+            filename,
+          );
+          toast({ title: t("common.success"), description: t("reportsPage.toast.excelOk") });
+          setLoading(false);
+          return;
+        }
+
+        data = [...activeList, ...inactiveList].map(mapEmployee);
       }
 
       await exportToExcelFile(data, "Report", filename);
@@ -523,138 +457,24 @@ export default function Reports() {
       const adminUserIds = await fetchAdminUserIds();
 
       if (reportType === "attendance") {
-        const { data: attendanceData, error: attendanceError } = await supabase
-          .from("attendance")
-          .select("*")
-          .gte("check_in_time", `${startDate}T00:00:00`)
-          .lte("check_in_time", `${endDate}T23:59:59`);
-
-        if (attendanceError) throw attendanceError;
-
-        // Fetch approved leave requests within date range
-        const { data: leaveData, error: leaveError } = await supabase
-          .from("leave_requests")
-          .select("*")
-          .eq("status", "approved")
-          .lte("start_date", endDate)
-          .gte("end_date", startDate);
-
-        if (leaveError) throw leaveError;
-
-        // Fetch approved business travel requests within date range
-        const { data: travelData, error: travelError } = await supabase
-          .from("business_travel_requests")
-          .select("*")
-          .eq("status", "approved")
-          .lte("start_date", endDate)
-          .gte("end_date", startDate);
-
-        if (travelError) throw travelError;
-
-        const { data: profiles, error: profilesError } = await supabase
-          .from("profiles")
-          .select("id, full_name, departemen, nik");
-
-        if (profilesError) throw profilesError;
-
-        const profilesMap = new Map(profiles?.map((p) => [p.id, p]) || []);
-
-        // Merge attendance data and exclude admins
-        let mergedAttendance =
-          attendanceData
-            ?.filter((record) => !adminUserIds.has(record.user_id))
-            ?.map((record) => ({
-              ...record,
-              profiles: profilesMap.get(record.user_id),
-            }))
-            .filter((record) => record.profiles) || [];
-
-        if (department !== "all") {
-          mergedAttendance = mergedAttendance.filter((record) => record.profiles?.departemen === department);
-        }
-
         columns = ["Date", "NIK", "Name", "Department", "Check In", "Check Out", "Status"];
 
-        // Convert attendance to report format
-        const attendanceRows = mergedAttendance.map((record: any) => {
-          const checkIn = new Date(record.check_in_time);
-          const checkOut = record.check_out_time ? new Date(record.check_out_time) : null;
-          return [
-            format(checkIn, "yyyy-MM-dd"),
-            record.profiles?.nik || "-",
-            record.profiles?.full_name || "-",
-            record.profiles?.departemen || "-",
-            format(checkIn, "HH:mm"),
-            checkOut ? format(checkOut, "HH:mm") : "-",
-            formatAttendanceStatus(record.status),
-          ];
+        const attendanceRows = await buildAttendanceReportRows({
+          startDate,
+          endDate,
+          department,
+          adminUserIds,
         });
 
-        // Add leave records (expand each day within range)
-        const leaveRows: any[] = [];
-        const dateRangeStart = parseISO(startDate);
-        const dateRangeEnd = parseISO(endDate);
-
-        leaveData?.forEach((leave) => {
-          // Skip admin users
-          if (adminUserIds.has(leave.user_id)) return;
-          const profile = profilesMap.get(leave.user_id);
-          if (!profile) return;
-          if (department !== "all" && profile.departemen !== department) return;
-
-          const leaveStart = parseISO(leave.start_date);
-          const leaveEnd = parseISO(leave.end_date);
-          const days = eachDayOfInterval({ start: leaveStart, end: leaveEnd });
-
-          days.forEach((day) => {
-            if (isWithinInterval(day, { start: dateRangeStart, end: dateRangeEnd })) {
-              leaveRows.push([
-                format(day, "yyyy-MM-dd"),
-                profile.nik || "-",
-                profile.full_name || "-",
-                profile.departemen || "-",
-                "-",
-                "-",
-                formatLeaveType(leave.leave_type),
-              ]);
-            }
-          });
-        });
-
-        // Add business travel records (expand each day within range)
-        const travelRows: any[] = [];
-        travelData?.forEach((travel) => {
-          // Skip admin users
-          if (adminUserIds.has(travel.user_id)) return;
-          const profile = profilesMap.get(travel.user_id);
-          if (!profile) return;
-          if (department !== "all" && profile.departemen !== department) return;
-
-          const travelStart = parseISO(travel.start_date);
-          const travelEnd = parseISO(travel.end_date);
-          const days = eachDayOfInterval({ start: travelStart, end: travelEnd });
-
-          days.forEach((day) => {
-            if (isWithinInterval(day, { start: dateRangeStart, end: dateRangeEnd })) {
-              travelRows.push([
-                format(day, "yyyy-MM-dd"),
-                profile.nik || "-",
-                profile.full_name || "-",
-                profile.departemen || "-",
-                "-",
-                "-",
-                "Dinas",
-              ]);
-            }
-          });
-        });
-
-        // Combine and sort by date, then name
-        data = [...attendanceRows, ...leaveRows, ...travelRows].sort((a, b) => {
-          const dateCompare = a[0].localeCompare(b[0]);
-          if (dateCompare !== 0) return dateCompare;
-          return a[2].localeCompare(b[2]);
-        });
+        data = attendanceRows.map((row) => [
+          row.date,
+          row.nik,
+          row.name,
+          row.department,
+          row.checkIn,
+          row.checkOut,
+          row.status,
+        ]);
 
         title = `Laporan Absensi (${startDate} s.d ${endDate})`;
       } else if (reportType === "leave") {
@@ -1048,6 +868,24 @@ export default function Reports() {
                 </Select>
               </div>
             </div>
+
+            {reportType === "employees" && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="employeeStatus">Status Karyawan</Label>
+                  <Select value={employeeStatusFilter} onValueChange={(v: any) => setEmployeeStatusFilter(v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">Hanya Aktif</SelectItem>
+                      <SelectItem value="inactive">Hanya Inactive / Resign</SelectItem>
+                      <SelectItem value="all">Semua (dipisah per grup)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
 
             {reportType !== "employees" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

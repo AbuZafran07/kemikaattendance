@@ -1,4 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import VehicleBookingBrowser from "@/components/VehicleBookingBrowser";
+import { useTranslation } from "react-i18next";
+import "@/i18n/vehicle";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,8 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday, parseISO } from "date-fns";
-import { id as idLocale, enUS } from "date-fns/locale";
-import { useTranslation } from "react-i18next";
+import { id } from "date-fns/locale";
 
 interface Holiday {
   id: string;
@@ -51,16 +54,20 @@ interface CompanyEvent {
   end_date: string;
 }
 
-const CompanyCalendar = () => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.resolvedLanguage?.startsWith("en") ? enUS : idLocale;
-  const leaveTypeLabels: Record<string, string> = {
-    cuti_tahunan: t("companyCalendar.leaveTypes.cuti_tahunan"),
-    izin: t("companyCalendar.leaveTypes.izin"),
-    sakit: t("companyCalendar.leaveTypes.sakit"),
-    lupa_absen: t("companyCalendar.leaveTypes.lupa_absen"),
-  };
+const leaveTypeLabels: Record<string, string> = {
+  cuti_tahunan: "Cuti Tahunan",
+  izin: "Izin",
+  sakit: "Sakit",
+  lupa_absen: "Lupa Absen",
+  izin_khusus: "Izin Khusus",
+};
+
+const CompanyCalendar = ({ vehicleTab, onVehicleTabChange }: { vehicleTab?: string; onVehicleTabChange?: (tab: string) => void }) => {
   const { user, userRole } = useAuth();
+  const { t: vt } = useTranslation("vehicle");
+  const [localTab, setLocalTab] = useState("calendar");
+  const activeTab = vehicleTab ?? localTab;
+  const setTab = onVehicleTabChange ?? setLocalTab;
   const isAdmin = userRole === "admin";
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -177,13 +184,13 @@ const CompanyCalendar = () => {
 
     const map = new Map<string, TravelDay[]>();
     if (data) {
-      data.forEach((tr) => {
-        const start = parseISO(tr.start_date);
-        const end = parseISO(tr.end_date);
+      data.forEach((t) => {
+        const start = parseISO(t.start_date);
+        const end = parseISO(t.end_date);
         eachDayOfInterval({ start, end }).forEach((d) => {
           const key = format(d, "yyyy-MM-dd");
           const existing = map.get(key) || [];
-          existing.push({ destination: tr.destination, purpose: tr.purpose });
+          existing.push({ destination: t.destination, purpose: t.purpose });
           map.set(key, existing);
         });
       });
@@ -241,7 +248,7 @@ const CompanyCalendar = () => {
     return day === 0 || day === 6;
   };
 
-  const dayNames = (t("companyCalendar.dayNames", { returnObjects: true }) as string[]) || ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+  const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
   const handleAddEvent = async () => {
     if (!addEventDate || !newEventTitle.trim() || !user) return;
@@ -257,11 +264,11 @@ const CompanyCalendar = () => {
         created_by: user.id,
       });
       if (error) throw error;
-      toast.success(t("companyCalendar.toast.eventAdded"));
+      toast.success("Event berhasil ditambahkan");
       setAddEventDate(null);
       fetchCompanyEvents();
     } catch (err: any) {
-      toast.error(t("companyCalendar.toast.eventAddFailed") + err.message);
+      toast.error("Gagal menambah event: " + err.message);
     } finally {
       setAddingEvent(false);
     }
@@ -286,10 +293,10 @@ const CompanyCalendar = () => {
       }
       setHolidays(updatedHolidays);
       setFullOvertimeConfig(updatedConfig);
-      toast.success(t("companyCalendar.toast.holidayAdded"));
+      toast.success("Hari libur berhasil ditambahkan");
       setAddEventDate(null);
     } catch (err: any) {
-      toast.error(t("companyCalendar.toast.holidayAddFailed") + err.message);
+      toast.error("Gagal menambah hari libur: " + err.message);
     } finally {
       setAddingEvent(false);
     }
@@ -303,10 +310,10 @@ const CompanyCalendar = () => {
       if (error) throw error;
       setHolidays(updatedHolidays);
       setFullOvertimeConfig(updatedConfig);
-      toast.success(t("companyCalendar.toast.holidayDeleted"));
+      toast.success("Hari libur berhasil dihapus");
       setSelectedDate(null);
     } catch (err: any) {
-      toast.error(t("companyCalendar.toast.deleteFailed") + err.message);
+      toast.error("Gagal menghapus: " + err.message);
     }
   };
 
@@ -319,11 +326,11 @@ const CompanyCalendar = () => {
       if (error) throw error;
       setHolidays(updatedHolidays);
       setFullOvertimeConfig(updatedConfig);
-      toast.success(t("companyCalendar.toast.holidayUpdated"));
+      toast.success("Hari libur berhasil diperbarui");
       setEditingHoliday(null);
       setSelectedDate(null);
     } catch (err: any) {
-      toast.error(t("companyCalendar.toast.updateFailed") + err.message);
+      toast.error("Gagal mengubah: " + err.message);
     }
   };
 
@@ -331,11 +338,11 @@ const CompanyCalendar = () => {
     try {
       const { error } = await supabase.from("company_events").delete().eq("id", eventId);
       if (error) throw error;
-      toast.success(t("companyCalendar.toast.eventDeleted"));
+      toast.success("Event berhasil dihapus");
       setSelectedDate(null);
       fetchCompanyEvents();
     } catch (err: any) {
-      toast.error(t("companyCalendar.toast.eventDeleteFailed") + err.message);
+      toast.error("Gagal menghapus event: " + err.message);
     }
   };
 
@@ -350,12 +357,12 @@ const CompanyCalendar = () => {
         updated_at: new Date().toISOString(),
       }).eq("id", editingEvent.id);
       if (error) throw error;
-      toast.success(t("companyCalendar.toast.eventUpdated"));
+      toast.success("Event berhasil diperbarui");
       setEditingEvent(null);
       setSelectedDate(null);
       fetchCompanyEvents();
     } catch (err: any) {
-      toast.error(t("companyCalendar.toast.eventUpdateFailed") + err.message);
+      toast.error("Gagal mengubah event: " + err.message);
     }
   };
 
@@ -365,14 +372,14 @@ const CompanyCalendar = () => {
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
             <Calendar className="h-4 w-4" />
-            {t("companyCalendar.title")}
+            Kalender Perusahaan
           </CardTitle>
-          <div className="flex items-center gap-1">
+          <div className={activeTab === "cars" ? "hidden" : "flex items-center gap-1"}>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="text-sm font-medium min-w-[120px] text-center">
-              {format(currentMonth, "MMMM yyyy", { locale: dateLocale })}
+              {format(currentMonth, "MMMM yyyy", { locale: id })}
             </span>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
               <ChevronRight className="h-4 w-4" />
@@ -380,7 +387,9 @@ const CompanyCalendar = () => {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="pt-0">
+      {vehicleTab !== undefined && <div className="px-6 pb-3"><Tabs value={activeTab} onValueChange={setTab}><TabsList><TabsTrigger value="calendar">{vt('calendar')}</TabsTrigger><TabsTrigger value="cars">{vt('cars')}</TabsTrigger></TabsList></Tabs></div>}
+      {activeTab === 'cars' && <CardContent className="pt-0"><VehicleBookingBrowser month={currentMonth} onMonthChange={setCurrentMonth} holidayDates={new Set(holidays.map(h => h.date))} markedDates={new Set([...holidays.map(h => h.date), ...leaveDaysMap.keys(), ...travelDaysMap.keys(), ...companyEventsMap.keys()])} /></CardContent>}
+      <CardContent className={activeTab === 'cars' ? 'hidden' : 'pt-0'}>
         {/* Day headers */}
         <div className="grid grid-cols-7 gap-0.5 mb-1">
           {dayNames.map(d => (
@@ -454,7 +463,7 @@ const CompanyCalendar = () => {
                 )}
                 {!holidayName && !companyEvents && !leaveDays && travelDays && (
                   <span className="text-[7px] leading-tight text-green-600 text-center line-clamp-2 mt-0.5 px-0.5">
-                    {t("companyCalendar.travelPrefix")}: {travelDays[0].destination}
+                    Dinas: {travelDays[0].destination}
                   </span>
                 )}
                 {!holidayName && !companyEvents && !leaveDays && !travelDays && specialPeriod && (
@@ -479,7 +488,7 @@ const CompanyCalendar = () => {
                   <TooltipTrigger asChild>{content}</TooltipTrigger>
                   <TooltipContent side="top" className="max-w-[200px]">
                     <div className="space-y-1">
-                      <p className="font-medium text-xs">{format(date, "d MMMM yyyy", { locale: dateLocale })}</p>
+                      <p className="font-medium text-xs">{format(date, "d MMMM yyyy", { locale: id })}</p>
                       {holidayName && (
                         <div className="flex items-center gap-1 text-xs">
                           <Palmtree className="h-3 w-3 text-destructive" />
@@ -492,7 +501,7 @@ const CompanyCalendar = () => {
                           <span>{specialPeriod.name}</span>
                           {specialPeriod.check_out_start && (
                             <span className="text-muted-foreground">
-                              ({t("companyCalendar.tooltip.checkOutPrefix")}: {specialPeriod.check_out_start})
+                              (Pulang: {specialPeriod.check_out_start})
                             </span>
                           )}
                         </div>
@@ -510,10 +519,10 @@ const CompanyCalendar = () => {
                           <span>{l.label}</span>
                         </div>
                       ))}
-                      {travelDays && travelDays.map((tr, i) => (
+                      {travelDays && travelDays.map((t, i) => (
                         <div key={`t-${i}`} className="flex items-center gap-1 text-xs">
                           <Plane className="h-3 w-3 text-green-500" />
-                          <span>{t("companyCalendar.travelPrefix")}: {tr.destination}</span>
+                          <span>Dinas: {t.destination}</span>
                         </div>
                       ))}
                     </div>
@@ -530,27 +539,27 @@ const CompanyCalendar = () => {
         <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="h-2 w-2 rounded-full bg-destructive" />
-            {t("companyCalendar.legend.holiday")}
+            Hari Libur
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="h-2 w-2 rounded-full bg-chart-4" />
-            {t("companyCalendar.legend.specialHours")}
+            Jam Kerja Khusus
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="h-2 w-2 rounded-full bg-blue-500" />
-            {t("companyCalendar.legend.officeEvent")}
+            Event Kantor
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="h-2 w-2 rounded-full bg-indigo-500" />
-            {t("companyCalendar.legend.myLeave")}
+            Cuti Saya
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="h-2 w-2 rounded-full bg-green-500" />
-            {t("companyCalendar.legend.travel")}
+            Dinas
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <div className="h-2 w-2 rounded-full bg-primary" />
-            {t("companyCalendar.legend.today")}
+            Hari Ini
           </div>
         </div>
       </CardContent>
@@ -561,7 +570,7 @@ const CompanyCalendar = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CalendarDays className="h-4 w-4" />
-              {selectedDate && format(selectedDate, "EEEE, d MMMM yyyy", { locale: dateLocale })}
+              {selectedDate && format(selectedDate, "EEEE, d MMMM yyyy", { locale: id })}
             </DialogTitle>
           </DialogHeader>
           {selectedDate && (() => {
@@ -579,7 +588,7 @@ const CompanyCalendar = () => {
                   <div className="flex items-start gap-3 p-3 rounded-lg bg-destructive/10">
                     <Palmtree className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
                     <div className="flex-1">
-                      <p className="font-medium text-sm">{t("companyCalendar.detail.holiday")}</p>
+                      <p className="font-medium text-sm">Hari Libur</p>
                       <p className="text-sm text-muted-foreground">{holidayName}</p>
                     </div>
                     {isAdmin && holidayObj && (
@@ -602,13 +611,13 @@ const CompanyCalendar = () => {
                   <div className="flex items-start gap-3 p-3 rounded-lg bg-chart-4/10">
                     <Clock className="h-5 w-5 text-chart-4 mt-0.5 shrink-0" />
                     <div>
-                      <p className="font-medium text-sm">{t("companyCalendar.detail.specialHours")}</p>
+                      <p className="font-medium text-sm">Jam Kerja Khusus</p>
                       <p className="text-sm text-muted-foreground">{specialPeriod.name}</p>
                       {specialPeriod.check_in_end && (
-                        <p className="text-xs text-muted-foreground">{t("companyCalendar.detail.checkInUntil", { time: specialPeriod.check_in_end })}</p>
+                        <p className="text-xs text-muted-foreground">Masuk: s.d. {specialPeriod.check_in_end}</p>
                       )}
                       {specialPeriod.check_out_start && (
-                        <p className="text-xs text-muted-foreground">{t("companyCalendar.detail.checkOutFrom", { time: specialPeriod.check_out_start })}</p>
+                        <p className="text-xs text-muted-foreground">Pulang: mulai {specialPeriod.check_out_start}</p>
                       )}
                     </div>
                   </div>
@@ -617,7 +626,7 @@ const CompanyCalendar = () => {
                   <div key={`ce-${i}`} className="flex items-start gap-3 p-3 rounded-lg bg-blue-500/10">
                     <CalendarDays className="h-5 w-5 text-blue-500 mt-0.5 shrink-0" />
                     <div className="flex-1">
-                      <p className="font-medium text-sm">{t("companyCalendar.detail.officeEvent")}</p>
+                      <p className="font-medium text-sm">Event Kantor</p>
                       <p className="text-sm text-foreground">{e.title}</p>
                       {e.description && <p className="text-xs text-muted-foreground mt-1">{e.description}</p>}
                     </div>
@@ -644,11 +653,11 @@ const CompanyCalendar = () => {
                   <div key={`l-${i}`} className="flex items-start gap-3 p-3 rounded-lg bg-indigo-500/10">
                     <Briefcase className="h-5 w-5 text-indigo-500 mt-0.5 shrink-0" />
                     <div className="flex-1">
-                      <p className="font-medium text-sm">{t("companyCalendar.detail.leavePermit")}</p>
+                      <p className="font-medium text-sm">Cuti / Izin</p>
                       <p className="text-sm text-muted-foreground">{l.label}</p>
                       {l.delegate_name && (
                         <div className="mt-2 pt-2 border-t border-indigo-500/20 space-y-0.5">
-                          <p className="text-xs text-muted-foreground">{t("companyCalendar.detail.delegateTo")}</p>
+                          <p className="text-xs text-muted-foreground">Tugas didelegasikan ke:</p>
                           <p className="text-xs font-medium">
                             {l.delegate_name}
                             {l.delegate_jabatan ? ` - ${l.delegate_jabatan}` : ""}
@@ -663,18 +672,18 @@ const CompanyCalendar = () => {
                     </div>
                   </div>
                 ))}
-                {travelDays && travelDays.map((tr, i) => (
+                {travelDays && travelDays.map((t, i) => (
                   <div key={`t-${i}`} className="flex items-start gap-3 p-3 rounded-lg bg-green-500/10">
                     <Plane className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
                     <div>
-                      <p className="font-medium text-sm">{t("companyCalendar.detail.travel")}</p>
-                      <p className="text-sm text-foreground">{tr.destination}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{tr.purpose}</p>
+                      <p className="font-medium text-sm">Perjalanan Dinas</p>
+                      <p className="text-sm text-foreground">{t.destination}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t.purpose}</p>
                     </div>
                   </div>
                 ))}
                 {!holidayName && !specialPeriod && !companyEvents && !leaveDays && !travelDays && (
-                  <p className="text-sm text-muted-foreground text-center py-4">{t("companyCalendar.detail.noEvent")}</p>
+                  <p className="text-sm text-muted-foreground text-center py-4">Tidak ada event pada tanggal ini.</p>
                 )}
 
                 {/* Admin quick add buttons */}
@@ -687,7 +696,7 @@ const CompanyCalendar = () => {
                       setSelectedDate(null);
                     }}>
                       <Palmtree className="h-3.5 w-3.5 mr-1" />
-                      {t("companyCalendar.detail.addHoliday")}
+                      Tambah Libur
                     </Button>
                     <Button variant="outline" size="sm" className="flex-1" onClick={() => {
                       setAddEventDate(selectedDate);
@@ -698,7 +707,7 @@ const CompanyCalendar = () => {
                       setSelectedDate(null);
                     }}>
                       <CalendarDays className="h-3.5 w-3.5 mr-1" />
-                      {t("companyCalendar.detail.addEvent")}
+                      Tambah Event
                     </Button>
                   </div>
                 )}
@@ -714,30 +723,30 @@ const CompanyCalendar = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plus className="h-4 w-4" />
-              {addMode === "holiday" ? t("companyCalendar.form.addHoliday") : t("companyCalendar.form.addOfficeEvent")}
+              {addMode === "holiday" ? "Tambah Hari Libur" : "Tambah Event Kantor"}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              {addEventDate && format(addEventDate, "EEEE, d MMMM yyyy", { locale: dateLocale })}
+              {addEventDate && format(addEventDate, "EEEE, d MMMM yyyy", { locale: id })}
             </p>
 
             {/* Mode tabs */}
             <div className="flex gap-2">
               <Button variant={addMode === "event" ? "default" : "outline"} size="sm" onClick={() => setAddMode("event")} className="flex-1">
                 <CalendarDays className="h-3.5 w-3.5 mr-1" />
-                {t("companyCalendar.form.officeEvent")}
+                Event Kantor
               </Button>
               <Button variant={addMode === "holiday" ? "default" : "outline"} size="sm" onClick={() => setAddMode("holiday")} className="flex-1">
                 <Palmtree className="h-3.5 w-3.5 mr-1" />
-                {t("companyCalendar.form.holiday")}
+                Hari Libur
               </Button>
             </div>
 
             <div className="space-y-2">
-              <Label>{addMode === "holiday" ? t("companyCalendar.form.holidayName") : t("companyCalendar.form.eventTitle")}</Label>
+              <Label>{addMode === "holiday" ? "Nama Hari Libur *" : "Judul Event *"}</Label>
               <Input
-                placeholder={addMode === "holiday" ? t("companyCalendar.form.holidayPlaceholder") : t("companyCalendar.form.eventPlaceholder")}
+                placeholder={addMode === "holiday" ? "Contoh: Hari Raya Idul Fitri" : "Contoh: Rapat Bulanan"}
                 value={newEventTitle}
                 onChange={(e) => setNewEventTitle(e.target.value)}
               />
@@ -746,7 +755,7 @@ const CompanyCalendar = () => {
             {addMode === "event" && (
               <>
                 <div className="space-y-2">
-                  <Label>{t("companyCalendar.form.endDate")}</Label>
+                  <Label>Tanggal Selesai</Label>
                   <Input
                     type="date"
                     value={newEventEndDate}
@@ -755,9 +764,9 @@ const CompanyCalendar = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>{t("companyCalendar.form.descriptionOptional")}</Label>
+                  <Label>Deskripsi (opsional)</Label>
                   <Textarea
-                    placeholder={t("companyCalendar.form.descriptionPlaceholder")}
+                    placeholder="Deskripsi event..."
                     value={newEventDescription}
                     onChange={(e) => setNewEventDescription(e.target.value)}
                     rows={3}
@@ -767,9 +776,9 @@ const CompanyCalendar = () => {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddEventDate(null)}>{t("companyCalendar.form.cancel")}</Button>
+            <Button variant="outline" onClick={() => setAddEventDate(null)}>Batal</Button>
             <Button onClick={addMode === "holiday" ? handleAddHoliday : handleAddEvent} disabled={!newEventTitle.trim() || addingEvent}>
-              {addingEvent ? t("companyCalendar.form.saving") : t("companyCalendar.form.save")}
+              {addingEvent ? "Menyimpan..." : "Simpan"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -781,7 +790,7 @@ const CompanyCalendar = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Pencil className="h-4 w-4" />
-              {t("companyCalendar.form.editHoliday")}
+              Edit Hari Libur
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
@@ -789,13 +798,13 @@ const CompanyCalendar = () => {
               <p className="text-sm text-muted-foreground">{editingHoliday.date}</p>
             )}
             <div className="space-y-2">
-              <Label>{t("companyCalendar.form.holidayNameLabel")}</Label>
+              <Label>Nama Hari Libur</Label>
               <Input value={editHolidayName} onChange={(e) => setEditHolidayName(e.target.value)} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingHoliday(null)}>{t("companyCalendar.form.cancel")}</Button>
-            <Button onClick={handleEditHoliday} disabled={!editHolidayName.trim()}>{t("companyCalendar.form.save")}</Button>
+            <Button variant="outline" onClick={() => setEditingHoliday(null)}>Batal</Button>
+            <Button onClick={handleEditHoliday} disabled={!editHolidayName.trim()}>Simpan</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -806,32 +815,32 @@ const CompanyCalendar = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Pencil className="h-4 w-4" />
-              {t("companyCalendar.form.editEvent")}
+              Edit Event Kantor
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>{t("companyCalendar.form.eventTitleLabel")}</Label>
+              <Label>Judul Event</Label>
               <Input value={editEventTitle} onChange={(e) => setEditEventTitle(e.target.value)} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>{t("companyCalendar.form.startDate")}</Label>
+                <Label>Tanggal Mulai</Label>
                 <Input type="date" value={editEventStartDate} onChange={(e) => setEditEventStartDate(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>{t("companyCalendar.form.endDate")}</Label>
+                <Label>Tanggal Selesai</Label>
                 <Input type="date" value={editEventEndDate} onChange={(e) => setEditEventEndDate(e.target.value)} min={editEventStartDate} />
               </div>
             </div>
             <div className="space-y-2">
-              <Label>{t("companyCalendar.form.descriptionOptional")}</Label>
+              <Label>Deskripsi (opsional)</Label>
               <Textarea value={editEventDescription} onChange={(e) => setEditEventDescription(e.target.value)} rows={3} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingEvent(null)}>{t("companyCalendar.form.cancel")}</Button>
-            <Button onClick={handleEditEvent} disabled={!editEventTitle.trim()}>{t("companyCalendar.form.save")}</Button>
+            <Button variant="outline" onClick={() => setEditingEvent(null)}>Batal</Button>
+            <Button onClick={handleEditEvent} disabled={!editEventTitle.trim()}>Simpan</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

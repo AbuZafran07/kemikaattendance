@@ -1,496 +1,304 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Progress } from "@/components/ui/progress";
-import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { ArrowLeft, Loader2, Target, Award, DollarSign, TrendingUp, Paperclip, AlertTriangle } from "lucide-react";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import KPIMonthlyAttachments from "@/components/KPIMonthlyAttachments";
+import { supabase } from "@/integrations/supabase/client";
+import { ArrowLeft, Target, TrendingUp, Award, Loader2 } from "lucide-react";
 import logo from "@/assets/logo.png";
 
-type FormulaType = "ratio" | "akumulasi" | "avg" | "lower" | "threshold" | "custom";
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-interface ThresholdRule { op: "=" | "<" | "<=" | ">" | ">="; value: number; score: number; }
-interface CustomVar { label: string; alias: string; }
+interface ThresholdRule { op: "=" | "<" | "<=" | ">" | ">="; val: number; score: number; }
+interface CustomVar { lbl: string; }
 
-interface Indicator {
+interface KpiIndicator {
   id: string;
   user_id: string;
   year: number;
   name: string;
-  description: string | null;
+  description: string;
   weight: number;
   target: string;
   unit: string;
-  formula_type: FormulaType;
+  formula_type: "ratio" | "akumulasi" | "avg" | "lower" | "threshold" | "custom";
   thresholds: ThresholdRule[];
   custom_vars: CustomVar[];
   custom_expr: string;
   sort_order: number;
 }
 
-interface Realization {
+interface KpiRealization {
   id?: string;
   indicator_id: string;
   user_id: string;
   month: number;
   year: number;
-  value: number | null;
-  custom_values: Record<string, number>;
+  value?: number | null;
+  custom_values?: Record<string, number>;
 }
 
-interface GradeSetting {
-  id?: string;
-  grade: string;
-  min_score: number;
-  bonus_percent: number;
-}
+interface KpiGrade { id: string; grade: string; min_score: number; bonus_percent: number; }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-import { safeEval } from "@/lib/kpiFormula";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
 
-const computeIndicatorScore = (ind: Indicator, reals: Realization[]): { score: number; realized: number } => {
-  const target = parseFloat(ind.target) || 0;
-  const filled = reals.filter((r) => {
-    if (ind.formula_type === "custom") return r.custom_values && Object.keys(r.custom_values).length > 0;
-    return r.value !== null && r.value !== undefined;
-  });
-  if (filled.length === 0) return { score: 0, realized: 0 };
-  let realized = 0; let score = 0;
-  switch (ind.formula_type) {
-    case "ratio":
-    case "avg": {
-      const sum = filled.reduce((a, r) => a + (Number(r.value) || 0), 0);
-      realized = sum / filled.length;
-      score = target > 0 ? (realized / target) * 100 : 0;
-      break;
+const FORMULA_LABELS: Record<string, string> = {
+  ratio: "Rasio", akumulasi: "Akumulasi", avg: "Rata-rata",
+  lower: "Lower better", threshold: "Threshold", custom: "Kustom",
+};
+
+// ─── Score Engine ─────────────────────────────────────────────────────────────
+
+function computeScore(ind: KpiIndicator, realizations: KpiRealization[]) {
+  const tgtNum = parseFloat(ind.target) || 0;
+  const reals = realizations.filter(r => r.indicator_id === ind.id);
+
+  if (ind.formula_type === "custom") {
+    const cvars = ind.custom_vars || [];
+    let lastMonth: KpiRealization | null = null;
+    for (let mi = 11; mi >= 0; mi--) {
+      const r = reals.find(x => x.month === mi);
+      if (r && cvars.every((_, vi) => r.custom_values?.[`v${vi}`] !== undefined)) { lastMonth = r; break; }
     }
-    case "akumulasi": {
-      realized = filled.reduce((a, r) => a + (Number(r.value) || 0), 0);
-      score = target > 0 ? (realized / target) * 100 : 0;
-      break;
-    }
-    case "lower": {
-      const sum = filled.reduce((a, r) => a + (Number(r.value) || 0), 0);
-      realized = sum / filled.length;
-      score = realized > 0 ? (target / realized) * 100 : 0;
-      break;
-    }
-    case "threshold": {
-      const sum = filled.reduce((a, r) => a + (Number(r.value) || 0), 0);
-      realized = sum / filled.length;
-      for (const rule of ind.thresholds || []) {
-        const v = Number(rule.value); let ok = false;
-        switch (rule.op) {
-          case "=": ok = realized === v; break;
-          case "<": ok = realized < v; break;
-          case "<=": ok = realized <= v; break;
-          case ">": ok = realized > v; break;
-          case ">=": ok = realized >= v; break;
-        }
-        if (ok) { score = Number(rule.score) || 0; break; }
-      }
-      break;
-    }
-    case "custom": {
-      const monthly = filled.map((r) => safeEval(ind.custom_expr, r.custom_values || {}));
-      realized = monthly.reduce((a, b) => a + b, 0) / monthly.length;
-      score = target > 0 ? (realized / target) * 100 : 0;
-      break;
+    if (!lastMonth) return { score: null, realVal: null, filledCount: reals.length };
+    try {
+      let expr = ind.custom_expr || "0";
+      cvars.forEach((_, vi) => { expr = expr.split(`v${vi}`).join( String(lastMonth!.custom_values?.[`v${vi}`] ?? 0)); });
+      // eslint-disable-next-line no-new-func
+      const realVal = Function('"use strict";return (' + expr + ')')() as number;
+      return { score: tgtNum ? Math.min((realVal / tgtNum) * 100, 120) : null, realVal, filledCount: reals.length };
+    } catch { return { score: null, realVal: null, filledCount: reals.length }; }
+  }
+
+  const filled = reals.filter(r => r.value !== null && r.value !== undefined).map(r => r.value as number);
+  if (!filled.length) return { score: null, realVal: null, filledCount: 0 };
+
+  let realVal: number | null = null, score: number | null = null;
+  if (ind.formula_type === "ratio" || ind.formula_type === "avg") {
+    realVal = filled.reduce((a, b) => a + b, 0) / filled.length;
+    score = tgtNum ? Math.min((realVal / tgtNum) * 100, 120) : null;
+  } else if (ind.formula_type === "akumulasi") {
+    realVal = filled.reduce((a, b) => a + b, 0);
+    score = tgtNum ? Math.min((realVal / tgtNum) * 100, 120) : null;
+  } else if (ind.formula_type === "lower") {
+    realVal = filled.reduce((a, b) => a + b, 0) / filled.length;
+    score = realVal === 0 ? 120 : tgtNum ? Math.min((tgtNum / realVal) * 100, 120) : null;
+  } else if (ind.formula_type === "threshold") {
+    const v = filled[filled.length - 1]; realVal = v; score = 0;
+    for (const t of (ind.thresholds || [])) {
+      const m = t.op === "=" ? v === t.val : t.op === "<" ? v < t.val : t.op === "<=" ? v <= t.val : t.op === ">" ? v > t.val : v >= t.val;
+      if (m) { score = t.score; break; }
     }
   }
-  return { score: Math.min(120, Math.max(0, score)), realized };
-};
+  return { score, realVal, filledCount: filled.length };
+}
 
-const scoreColorClass = (s: number) => {
-  if (s >= 90) return "bg-emerald-500";
-  if (s >= 75) return "bg-blue-500";
-  if (s >= 60) return "bg-amber-500";
-  return "bg-red-500";
-};
+function scoreBadgeClass(score: number | null) {
+  if (score === null) return "bg-muted text-muted-foreground";
+  if (score >= 90) return "bg-green-100 text-green-800";
+  if (score >= 75) return "bg-blue-100 text-blue-800";
+  if (score >= 60) return "bg-amber-100 text-amber-800";
+  return "bg-red-100 text-red-800";
+}
 
-const formatRupiah = (n: number) =>
-  new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n || 0);
+// ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function EmployeeKPI() {
-  const { toast } = useToast();
   const navigate = useNavigate();
   const { profile } = useAuth();
-  const { t } = useTranslation();
-  const MONTHS_LOCAL = (t("common.monthsShort", { returnObjects: true }) as string[]) || MONTHS;
 
-  const [year, setYear] = useState<number>(new Date().getFullYear());
-  const [loading, setLoading] = useState(false);
-  const [indicators, setIndicators] = useState<Indicator[]>([]);
-  const [realizations, setRealizations] = useState<Realization[]>([]);
-  const [grades, setGrades] = useState<GradeSetting[]>([]);
-  const [attachmentCounts, setAttachmentCounts] = useState<Record<number, number>>({});
+  const [indicators, setIndicators] = useState<KpiIndicator[]>([]);
+  const [realizations, setRealizations] = useState<KpiRealization[]>([]);
+  const [grades, setGrades] = useState<KpiGrade[]>([]);
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [loading, setLoading] = useState(true);
 
-  const yearOptions = useMemo(() => {
-    const y = new Date().getFullYear();
-    return [y - 2, y - 1, y, y + 1];
-  }, []);
-
-  const userId = profile?.id;
+  const currentYear = new Date().getFullYear();
+  const yearOptions = [currentYear - 1, currentYear];
 
   const fetchData = useCallback(async () => {
-    if (!userId) return;
+    if (!profile?.id) return;
     setLoading(true);
-    try {
-      const [indRes, realRes, gradeRes, attRes] = await Promise.all([
-        supabase.from("kpi_indicators").select("*").eq("user_id", userId).eq("year", year).order("sort_order", { ascending: true }),
-        supabase.from("kpi_realizations").select("*").eq("user_id", userId).eq("year", year),
-        supabase.from("kpi_grade_settings").select("*").order("min_score", { ascending: false }),
-        supabase.from("kpi_monthly_attachments").select("month").eq("user_id", userId).eq("year", year),
-      ]);
-      setIndicators((indRes.data || []) as unknown as Indicator[]);
-      setRealizations(((realRes.data || []) as unknown as Realization[]).map((r) => ({
-        ...r,
-        custom_values: (r.custom_values || {}) as Record<string, number>,
-      })));
-      setGrades((gradeRes.data || []) as GradeSetting[]);
-      const counts: Record<number, number> = {};
-      ((attRes.data || []) as { month: number }[]).forEach((row) => {
-        counts[row.month] = (counts[row.month] || 0) + 1;
-      });
-      setAttachmentCounts(counts);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : t("empKpi.loadFail");
-      toast({ title: "Error", description: msg, variant: "destructive" });
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, year, toast]);
+    const [indRes, realRes, gradeRes] = await Promise.all([
+      supabase.from("kpi_indicators").select("*").eq("user_id", profile.id).eq("year", selectedYear).order("sort_order"),
+      supabase.from("kpi_realizations").select("*").eq("user_id", profile.id).eq("year", selectedYear),
+      supabase.from("kpi_grade_settings").select("*").order("min_score", { ascending: false }),
+    ]);
+    setIndicators((indRes.data || []).map((d: any) => ({ ...d, thresholds: d.thresholds || [], custom_vars: d.custom_vars || [], custom_expr: d.custom_expr || "" })));
+    setRealizations((realRes.data || []).map((d: any) => ({ ...d, custom_values: d.custom_values || {} })));
+    if (gradeRes.data?.length) setGrades(gradeRes.data as KpiGrade[]);
+    else setGrades([
+      { id: "a", grade: "A", min_score: 90, bonus_percent: 15 },
+      { id: "b", grade: "B", min_score: 75, bonus_percent: 10 },
+      { id: "c", grade: "C", min_score: 60, bonus_percent: 5 },
+      { id: "d", grade: "D", min_score: 0, bonus_percent: 0 },
+    ]);
+    setLoading(false);
+  }, [profile?.id, selectedYear]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const realsByIndicator = useMemo(() => {
-    const map = new Map<string, Realization[]>();
-    indicators.forEach((i) => map.set(i.id, []));
-    realizations.forEach((r) => {
-      if (!r.indicator_id) return;
-      const arr = map.get(r.indicator_id) || [];
-      arr.push(r);
-      map.set(r.indicator_id, arr);
-    });
-    return map;
-  }, [indicators, realizations]);
+  const getRealization = (indId: string, month: number) =>
+    realizations.find(r => r.indicator_id === indId && r.month === month);
 
-  const indicatorScores = useMemo(() => {
-    return indicators.map((ind) => {
-      const reals = realsByIndicator.get(ind.id) || [];
-      const { score, realized } = computeIndicatorScore(ind, reals);
-      return { ind, score, realized, contribution: (score * (Number(ind.weight) || 0)) / 100 };
-    });
-  }, [indicators, realsByIndicator]);
-
-  const finalScore = useMemo(
-    () => indicatorScores.reduce((a, x) => a + x.contribution, 0),
-    [indicatorScores]
-  );
-
-  const myGrade = useMemo(() => {
-    const sorted = [...grades].sort((a, b) => b.min_score - a.min_score);
-    return sorted.find((g) => finalScore >= g.min_score) || null;
-  }, [grades, finalScore]);
-
-  const basicSalary = Number(profile?.basic_salary) || 0;
-  const bonusPercent = myGrade?.bonus_percent || 0;
-  const bonusAmount = (basicSalary * bonusPercent) / 100;
-
-  // Upsert single realization (value or custom) — wajib ada lampiran bulan tsb
-  const upsertRealization = async (
-    indicator_id: string,
-    month: number,
-    payload: { value?: number | null; custom_values?: Record<string, number> }
-  ): Promise<boolean> => {
-    if (!userId) return false;
-
-    // Validasi: minimal 1 lampiran untuk bulan tsb (cek live ke DB untuk antisipasi race)
-    const { count, error: cntErr } = await supabase
-      .from("kpi_monthly_attachments")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("year", year)
-      .eq("month", month);
-    if (cntErr) {
-      toast({ title: t("empKpi.validateFail"), description: cntErr.message, variant: "destructive" });
-      return false;
-    }
-    if (!count || count === 0) {
-      toast({
-        title: t("empKpi.attachRequired"),
-        description: t("empKpi.attachRequiredDesc", { month: MONTHS_LOCAL[month - 1] }),
-        variant: "destructive",
-      });
-      // Sync state
-      setAttachmentCounts((prev) => ({ ...prev, [month]: 0 }));
-      return false;
-    }
-    setAttachmentCounts((prev) => ({ ...prev, [month]: count }));
-
-    const existing = realizations.find((r) => r.indicator_id === indicator_id && r.month === month);
-    const row = {
-      indicator_id,
-      user_id: userId,
-      month,
-      year,
-      value: payload.value !== undefined ? payload.value : existing?.value ?? null,
-      custom_values: payload.custom_values !== undefined ? payload.custom_values : existing?.custom_values ?? {},
+  const upsertRealization = async (indId: string, month: number, value: number | null, customValues?: Record<string, number>) => {
+    const existing = getRealization(indId, month);
+    const payload: any = {
+      indicator_id: indId, user_id: profile?.id,
+      month, year: selectedYear,
+      value: value ?? null,
+      custom_values: customValues ?? {},
+      updated_at: new Date().toISOString(),
     };
-    const { data, error } = await supabase
-      .from("kpi_realizations")
-      .upsert(row, { onConflict: "indicator_id,month,year" })
-      .select()
-      .single();
-    if (error) {
-      toast({ title: t("empKpi.saveFail"), description: error.message, variant: "destructive" });
-      return false;
+    if (existing?.id) {
+      await supabase.from("kpi_realizations").update(payload).eq("id", existing.id);
+      setRealizations(prev => prev.map(r => r.id === existing.id ? { ...r, ...payload } : r));
+    } else {
+      const { data } = await supabase.from("kpi_realizations").insert(payload).select().single();
+      if (data) setRealizations(prev => [...prev, data as KpiRealization]);
     }
-    setRealizations((prev) => {
-      const idx = prev.findIndex((p) => p.indicator_id === indicator_id && p.month === month);
-      const next = [...prev];
-      const merged = { ...(data as unknown as Realization), custom_values: ((data as { custom_values?: Record<string, number> }).custom_values || {}) };
-      if (idx >= 0) next[idx] = merged; else next.push(merged);
-      return next;
-    });
-    return true;
   };
 
-  const handleAttachmentCountChange = useCallback((month: number, count: number) => {
-    setAttachmentCounts((prev) => (prev[month] === count ? prev : { ...prev, [month]: count }));
-  }, []);
-
-  if (!userId) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+  // Computed
+  const scoreResults = indicators.map(ind => ({ ind, ...computeScore(ind, realizations) }));
+  const allHaveScore = scoreResults.length > 0 && scoreResults.every(r => r.score !== null);
+  const finalScore = allHaveScore ? scoreResults.reduce((s, r) => s + (r.score! * (r.ind.weight / 100)), 0) : null;
+  const finalGrade = finalScore !== null ? [...grades].sort((a, b) => b.min_score - a.min_score).find(g => finalScore >= g.min_score) || null : null;
+  const baseSalary = profile?.basic_salary || 0;
+  const bonusAmount = baseSalary * ((finalGrade?.bonus_percent || 0) / 100);
 
   return (
-    <div className="min-h-screen bg-muted/30">
+    <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-background border-b shadow-sm" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-        <div className="flex items-center justify-between gap-3 px-4 py-3 max-w-6xl mx-auto">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <img src={logo} alt="Logo" className="w-9 h-9 object-contain" />
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold truncate">{t("empKpi.title")}</h1>
-              <p className="text-xs text-muted-foreground truncate">{profile?.full_name}</p>
-            </div>
-          </div>
-          <div className="shrink-0">
-            <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-              <SelectTrigger className="w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {yearOptions.map((y) => (
-                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+      <div className="sticky top-0 z-10 bg-background border-b px-4 py-3 flex items-center gap-3">
+        <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
+          <ArrowLeft className="w-5 h-5" />
+        </Button>
+        <img src={logo} alt="logo" className="h-7 object-contain" />
+        <div>
+          <h1 className="text-base font-semibold leading-tight">KPI Saya</h1>
+          <p className="text-xs text-muted-foreground">Key Performance Indicator</p>
         </div>
-      </header>
+        <div className="ml-auto">
+          <select
+            className="text-xs border rounded px-2 py-1"
+            value={selectedYear}
+            onChange={e => setSelectedYear(Number(e.target.value))}
+          >
+            {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+      </div>
 
-      <main className="max-w-6xl mx-auto p-4 space-y-4">
+      <div className="p-4 space-y-4 max-w-2xl mx-auto pb-24">
         {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div>
+          <div className="flex items-center justify-center py-20"><Loader2 className="animate-spin w-6 h-6 text-muted-foreground" /></div>
         ) : indicators.length === 0 ? (
-          <Card>
-            <CardContent className="py-16 text-center text-muted-foreground">
-              <Target className="w-12 h-12 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">{t("empKpi.noKpi", { year })}</p>
-              <p className="text-sm">{t("empKpi.contactHr")}</p>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
+            <Target className="w-12 h-12 mb-3 opacity-30" />
+            <p className="text-sm">Belum ada KPI yang ditetapkan</p>
+            <p className="text-xs mt-1">Hubungi HR/Admin untuk setup indicator KPI kamu</p>
+          </div>
         ) : (
-          <Tabs defaultValue="input" className="w-full">
-            <TabsList className="grid grid-cols-3 w-full">
-              <TabsTrigger value="input">{t("empKpi.tabInput")}</TabsTrigger>
-              <TabsTrigger value="progress">{t("empKpi.tabProgress")}</TabsTrigger>
-              <TabsTrigger value="score">{t("empKpi.tabScore")}</TabsTrigger>
+          <Tabs defaultValue="realisasi">
+            <TabsList className="w-full mb-4">
+              <TabsTrigger value="realisasi" className="flex-1">Input Realisasi</TabsTrigger>
+              <TabsTrigger value="progress" className="flex-1">Progress</TabsTrigger>
+              <TabsTrigger value="score" className="flex-1">Score</TabsTrigger>
             </TabsList>
 
-            {/* TAB 1: INPUT */}
-            <TabsContent value="input" className="space-y-4 mt-4">
-              {/* Lampiran wajib per bulan */}
-              <Card className="border-amber-300 bg-amber-50/50 dark:bg-amber-950/10">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <Paperclip className="w-4 h-4 text-amber-600" />
-                    {t("empKpi.monthlyAttachTitle")}
-                  </CardTitle>
-                  <p className="text-xs text-muted-foreground flex items-start gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                    <span>{t("empKpi.monthlyAttachDesc")}</span>
-                  </p>
-                </CardHeader>
-                <CardContent>
-                  <Accordion type="multiple" className="w-full">
-                    {MONTHS_LOCAL.map((m, idx) => {
-                      const month = idx + 1;
-                      const cnt = attachmentCounts[month] || 0;
-                      return (
-                        <AccordionItem key={month} value={`m-${month}`}>
-                          <AccordionTrigger className="py-2 text-sm hover:no-underline">
-                            <div className="flex items-center gap-2 flex-1 mr-2">
-                              <span className="font-medium">{m} {year}</span>
-                              <Badge variant={cnt > 0 ? "default" : "destructive"} className="text-[10px]">
-                                {cnt > 0 ? t("empKpi.filesCount", { n: cnt }) : t("empKpi.noFile")}
-                              </Badge>
-                            </div>
-                          </AccordionTrigger>
-                          <AccordionContent>
-                            <KPIMonthlyAttachments
-                              ownerUserId={userId}
-                              year={year}
-                              month={month}
-                              monthLabel={`${m} ${year}`}
-                              onCountChange={(c) => handleAttachmentCountChange(month, c)}
-                            />
-                          </AccordionContent>
-                        </AccordionItem>
-                      );
-                    })}
-                  </Accordion>
-                </CardContent>
-              </Card>
+            {/* ─── TAB: INPUT REALISASI ──────────────────────────────── */}
+            <TabsContent value="realisasi" className="space-y-4">
+              <p className="text-xs text-muted-foreground">Isi nilai realisasi tiap bulan untuk setiap indicator KPI kamu.</p>
+              {indicators.map(ind => {
+                const { score, filledCount } = computeScore(ind, realizations);
+                const barPct = score !== null ? Math.min(score, 100) : 0;
+                const barColor = score === null ? "bg-muted" : score >= 90 ? "bg-green-500" : score >= 75 ? "bg-blue-500" : score >= 60 ? "bg-amber-500" : "bg-red-500";
 
-              {indicators.map((ind) => {
-                const reals = realsByIndicator.get(ind.id) || [];
-                const filledCount = reals.filter((r) =>
-                  ind.formula_type === "custom"
-                    ? r.custom_values && Object.keys(r.custom_values).length > 0
-                    : r.value !== null && r.value !== undefined
-                ).length;
                 return (
                   <Card key={ind.id}>
-                    <CardHeader>
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                    <CardHeader className="pb-2">
+                      <div className="flex justify-between items-start">
                         <div>
-                          <CardTitle className="text-base">{ind.name}</CardTitle>
-                          {ind.description && (
-                            <p className="text-xs text-muted-foreground mt-1">{ind.description}</p>
-                          )}
+                          <CardTitle className="text-sm">{ind.name}</CardTitle>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            Target: <strong>{ind.target} {ind.unit}</strong> · Bobot {ind.weight}% · {FORMULA_LABELS[ind.formula_type]}
+                          </p>
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                          <Badge variant="outline">{t("empKpi.target", { val: ind.target, unit: ind.unit })}</Badge>
-                          <Badge variant="outline">{t("empKpi.weight", { n: ind.weight })}</Badge>
-                          <Badge variant="secondary">{ind.formula_type}</Badge>
-                        </div>
+                        <Badge className={`text-xs shrink-0 ${scoreBadgeClass(score)}`}>
+                          {score !== null ? score.toFixed(1) : "—"}
+                        </Badge>
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                      {ind.formula_type !== "custom" ? (
-                        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                          {MONTHS_LOCAL.map((m, idx) => {
-                            const month = idx + 1;
-                            const r = reals.find((x) => x.month === month);
-                            const val = r?.value;
-                            const filled = val !== null && val !== undefined;
-                            const hasAtt = (attachmentCounts[month] || 0) > 0;
+                      {ind.formula_type === "custom" ? (
+                        <div className="space-y-2">
+                          {MONTHS.map((m, mi) => {
+                            const r = getRealization(ind.id, mi);
                             return (
-                              <div key={`${month}-${attachmentCounts[month] || 0}`} className="space-y-1">
-                                <Label className="text-xs flex items-center gap-1">
-                                  {m}
-                                  {!hasAtt && <Paperclip className="w-3 h-3 text-destructive" />}
-                                </Label>
+                              <div key={mi} className="bg-muted/30 rounded-lg p-2.5">
+                                <p className="text-xs font-medium mb-1.5">{m}</p>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {ind.custom_vars.map((cv, vi) => {
+                                    const val = r?.custom_values?.[`v${vi}`];
+                                    return (
+                                      <div key={vi}>
+                                        <Label className="text-xs mb-0.5 block">{cv.lbl}</Label>
+                                        <Input
+                                          type="number"
+                                          className={`h-8 text-sm ${val !== undefined ? "border-blue-400" : ""}`}
+                                          defaultValue={val ?? ""}
+                                          onBlur={async e => {
+                                            const v = e.target.value === "" ? undefined : +e.target.value;
+                                            const existing = getRealization(ind.id, mi);
+                                            const cv = { ...(existing?.custom_values || {}) };
+                                            if (v === undefined) delete cv[`v${vi}`]; else cv[`v${vi}`] = v;
+                                            await upsertRealization(ind.id, mi, null, cv);
+                                          }}
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-2">
+                          {MONTHS.map((m, mi) => {
+                            const r = getRealization(ind.id, mi);
+                            return (
+                              <div key={mi} className="bg-muted/30 rounded p-2">
+                                <p className="text-xs text-muted-foreground mb-1">{m}</p>
                                 <Input
                                   type="number"
-                                  step="any"
-                                  defaultValue={val ?? ""}
-                                  disabled={!hasAtt}
-                                  title={hasAtt ? "" : t("empKpi.uploadFirst")}
-                                  className={filled ? "bg-blue-50 border-blue-300 dark:bg-blue-950/30" : ""}
-                                  onBlur={async (e) => {
-                                    const raw = e.target.value;
-                                    const num = raw === "" ? null : Number(raw);
-                                    const prev = val ?? null;
-                                    if (num === prev) return;
-                                    const ok = await upsertRealization(ind.id, month, { value: num });
-                                    if (!ok) e.target.value = prev === null ? "" : String(prev);
+                                  className={`h-8 text-sm text-right ${r?.value !== null && r?.value !== undefined ? "border-blue-400" : ""}`}
+                                  defaultValue={r?.value ?? ""}
+                                  placeholder="—"
+                                  onBlur={async e => {
+                                    const v = e.target.value === "" ? null : +e.target.value;
+                                    await upsertRealization(ind.id, mi, v);
                                   }}
                                 />
                               </div>
                             );
                           })}
                         </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {ind.custom_vars && ind.custom_vars.length > 0 ? (
-                            MONTHS_LOCAL.map((m, idx) => {
-                              const month = idx + 1;
-                              const r = reals.find((x) => x.month === month);
-                              const cv = r?.custom_values || {};
-                              const hasAtt = (attachmentCounts[month] || 0) > 0;
-                              return (
-                                <div key={`${month}-${attachmentCounts[month] || 0}`} className="border rounded-md p-2">
-                                  <p className="text-xs font-medium mb-2 flex items-center gap-1">
-                                    {m}
-                                    {!hasAtt && <Paperclip className="w-3 h-3 text-destructive" />}
-                                  </p>
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                                    {ind.custom_vars.map((v) => {
-                                      const cur = cv[v.alias];
-                                      const filled = cur !== undefined && cur !== null;
-                                      return (
-                                        <div key={v.alias} className="space-y-1">
-                                          <Label className="text-xs">{v.label} ({v.alias})</Label>
-                                          <Input
-                                            type="number"
-                                            step="any"
-                                            defaultValue={cur ?? ""}
-                                            disabled={!hasAtt}
-                                            title={hasAtt ? "" : t("empKpi.uploadFirst")}
-                                            className={filled ? "bg-blue-50 border-blue-300 dark:bg-blue-950/30" : ""}
-                                            onBlur={async (e) => {
-                                              const raw = e.target.value;
-                                              const next = { ...(cv || {}) };
-                                              if (raw === "") delete next[v.alias];
-                                              else next[v.alias] = Number(raw);
-                                              const ok = await upsertRealization(ind.id, month, { custom_values: next });
-                                              if (!ok) e.target.value = cur === undefined || cur === null ? "" : String(cur);
-                                            }}
-                                          />
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              );
-                            })
-                          ) : (
-                            <p className="text-sm text-muted-foreground">{t("empKpi.customNotSet")}</p>
-                          )}
-                        </div>
                       )}
 
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                          <span>{t("empKpi.monthsFilled")}</span>
-                          <span>{filledCount}/12</span>
+                      <div className="border-t pt-2 space-y-1">
+                        <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${barPct}%` }} />
                         </div>
-                        <Progress value={(filledCount / 12) * 100} />
+                        <p className="text-xs text-muted-foreground text-right">{filledCount}/12 bulan terisi</p>
                       </div>
                     </CardContent>
                   </Card>
@@ -498,163 +306,159 @@ export default function EmployeeKPI() {
               })}
             </TabsContent>
 
-            {/* TAB 2: PROGRESS */}
-            <TabsContent value="progress" className="space-y-4 mt-4">
-              {indicatorScores.map(({ ind, score, realized }) => {
-                const reals = realsByIndicator.get(ind.id) || [];
-                const target = parseFloat(ind.target) || 0;
+            {/* ─── TAB: PROGRESS ─────────────────────────────────────── */}
+            <TabsContent value="progress" className="space-y-3">
+              {scoreResults.map(({ ind, score, realVal, filledCount }) => {
+                const barPct = score !== null ? Math.min(score, 100) : 0;
+                const barColor = score === null ? "bg-muted" : score >= 90 ? "bg-green-500" : score >= 75 ? "bg-blue-500" : score >= 60 ? "bg-amber-500" : "bg-red-500";
+                const reals = realizations.filter(r => r.indicator_id === ind.id);
+
                 return (
                   <Card key={ind.id}>
-                    <CardHeader>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <CardTitle className="text-base">{ind.name}</CardTitle>
-                        <Badge className={`${scoreColorClass(score)} text-white border-transparent`}>
-                          {t("empKpi.score", { n: score.toFixed(1) })}
-                        </Badge>
+                    <CardHeader className="pb-2">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <CardTitle className="text-sm">{ind.name}</CardTitle>
+                          <p className="text-xs text-muted-foreground">Bobot {ind.weight}% · {filledCount}/12 bulan</p>
+                        </div>
+                        <div className="text-right">
+                          <Badge className={`text-xs ${scoreBadgeClass(score)}`}>
+                            {score !== null ? score.toFixed(1) : "—"}
+                          </Badge>
+                          {score !== null && (
+                            <p className="text-xs text-muted-foreground mt-0.5">{(score * (ind.weight / 100)).toFixed(2)} poin</p>
+                          )}
+                        </div>
                       </div>
                     </CardHeader>
-                    <CardContent className="space-y-3">
-                      <div>
-                        <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                          <span>{t("empKpi.realization", { val: realized.toFixed(2), unit: ind.unit })}</span>
-                          <span>{t("empKpi.target", { val: ind.target, unit: ind.unit })}</span>
-                        </div>
-                        <div className="h-3 w-full rounded-full bg-secondary overflow-hidden">
-                          <div
-                            className={`h-full ${scoreColorClass(score)} transition-all`}
-                            style={{ width: `${Math.min(100, score)}%` }}
-                          />
-                        </div>
+                    <CardContent>
+                      <div className="h-1.5 bg-muted rounded-full overflow-hidden mb-3">
+                        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${barPct}%` }} />
                       </div>
-                      <div className="overflow-x-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>{t("empKpi.month")}</TableHead>
-                              <TableHead>{t("empKpi.realCol")}</TableHead>
-                              <TableHead>{t("empKpi.targetCol")}</TableHead>
-                              <TableHead className="text-center">{t("empKpi.statusCol")}</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {MONTHS_LOCAL.map((m, idx) => {
-                              const month = idx + 1;
-                              const r = reals.find((x) => x.month === month);
-                              let realisasiVal: number | null = null;
-                              if (ind.formula_type === "custom") {
-                                if (r?.custom_values && Object.keys(r.custom_values).length > 0) {
-                                  realisasiVal = safeEval(ind.custom_expr, r.custom_values);
-                                }
-                              } else {
-                                realisasiVal = r?.value ?? null;
-                              }
-                              const filled = realisasiVal !== null;
-                              const meets =
-                                filled &&
-                                (ind.formula_type === "lower"
-                                  ? (realisasiVal as number) <= target
-                                  : (realisasiVal as number) >= target);
-                              return (
-                                <TableRow key={month}>
-                                  <TableCell>{m}</TableCell>
-                                  <TableCell>{filled ? (realisasiVal as number).toFixed(2) : "-"}</TableCell>
-                                  <TableCell>{ind.target}</TableCell>
-                                  <TableCell className="text-center">
-                                    {!filled ? (
-                                      <span className="text-muted-foreground">-</span>
-                                    ) : meets ? (
-                                      <span className="text-emerald-600 font-bold">✓</span>
-                                    ) : (
-                                      <span className="text-red-600 font-bold">✗</span>
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
-                      </div>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="text-xs p-1.5">Bulan</TableHead>
+                            <TableHead className="text-xs text-right p-1.5">Realisasi</TableHead>
+                            <TableHead className="text-xs text-right p-1.5">Target</TableHead>
+                            <TableHead className="text-xs text-right p-1.5"></TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {MONTHS.map((m, mi) => {
+                            const r = reals.find(x => x.month === mi);
+                            const val = r?.value ?? null;
+                            const tgtNum = parseFloat(ind.target) || 0;
+                            const ok = val === null ? null : ind.formula_type === "lower" ? val <= tgtNum : val >= tgtNum;
+                            return (
+                              <TableRow key={mi}>
+                                <TableCell className="text-xs p-1.5">{m}</TableCell>
+                                <TableCell className="text-xs text-right p-1.5">{val !== null ? val.toLocaleString("id-ID") : "—"}</TableCell>
+                                <TableCell className="text-xs text-right p-1.5">{ind.target} {ind.unit}</TableCell>
+                                <TableCell className="text-xs text-right p-1.5">
+                                  {ok === null ? "—" : ok ? <span className="text-green-600">✓</span> : <span className="text-red-500">✗</span>}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
                     </CardContent>
                   </Card>
                 );
               })}
             </TabsContent>
 
-            {/* TAB 3: SCORE */}
-            <TabsContent value="score" className="space-y-4 mt-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* ─── TAB: SCORE ────────────────────────────────────────── */}
+            <TabsContent value="score" className="space-y-3">
+              {/* Score summary */}
+              <div className="grid grid-cols-2 gap-3">
                 <Card>
-                  <CardContent className="p-5 flex items-center gap-4">
-                    <div className="p-3 rounded-full bg-primary/10">
-                      <TrendingUp className="w-6 h-6 text-primary" />
+                  <CardContent className="pt-4 pb-3">
+                    <div className="flex items-center gap-2 mb-1">
+                      <TrendingUp className="w-4 h-4 text-muted-foreground" />
+                      <p className="text-xs text-muted-foreground">Score Akhir</p>
                     </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">{t("empKpi.finalScore")}</p>
-                      <p className="text-3xl font-bold">{finalScore.toFixed(1)}</p>
-                    </div>
+                    <p className={`text-3xl font-bold ${finalScore === null ? "text-muted-foreground" : finalScore >= 90 ? "text-green-600" : finalScore >= 75 ? "text-blue-600" : finalScore >= 60 ? "text-amber-600" : "text-red-600"}`}>
+                      {finalScore !== null ? finalScore.toFixed(1) : "—"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{allHaveScore ? "Semua lengkap" : "Belum semua terisi"}</p>
                   </CardContent>
                 </Card>
                 <Card>
-                  <CardContent className="p-5 flex items-center gap-4">
-                    <div className="p-3 rounded-full bg-amber-500/10">
-                      <Award className="w-6 h-6 text-amber-600" />
+                  <CardContent className="pt-4 pb-3">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Award className="w-4 h-4 text-muted-foreground" />
+                      <p className="text-xs text-muted-foreground">Grade</p>
                     </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">{t("empKpi.grade")}</p>
-                      <p className="text-3xl font-bold">{myGrade?.grade || "-"}</p>
-                    </div>
+                    <p className={`text-3xl font-bold ${finalGrade?.grade === "A" ? "text-green-600" : finalGrade?.grade === "B" ? "text-blue-600" : finalGrade?.grade === "C" ? "text-amber-600" : "text-muted-foreground"}`}>
+                      {finalGrade?.grade || "—"}
+                    </p>
+                    {finalGrade && <p className="text-xs text-muted-foreground mt-0.5">Bonus {finalGrade.bonus_percent}%</p>}
                   </CardContent>
                 </Card>
               </div>
 
+              {/* Per indicator scores */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">{t("empKpi.indicatorBreakdown")}</CardTitle>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">Detail Per Indicator</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  {indicatorScores.map(({ ind, score, contribution }) => (
-                    <div key={ind.id} className="flex flex-wrap items-center justify-between gap-2 p-3 border rounded-md">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{ind.name}</p>
-                        <p className="text-xs text-muted-foreground">{t("empKpi.weightShort", { n: ind.weight })}</p>
+                  {scoreResults.map(({ ind, score }) => (
+                    <div key={ind.id} className="flex items-center justify-between py-2 border-b last:border-0">
+                      <div>
+                        <p className="text-sm font-medium">{ind.name}</p>
+                        <p className="text-xs text-muted-foreground">Bobot {ind.weight}%</p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge className={`${scoreColorClass(score)} text-white border-transparent`}>
-                          {score.toFixed(1)}
-                        </Badge>
-                        <Badge variant="outline">{t("empKpi.contribPoints", { n: contribution.toFixed(2) })}</Badge>
+                      <div className="text-right">
+                        <Badge className={`text-xs ${scoreBadgeClass(score)}`}>{score !== null ? score.toFixed(1) : "—"}</Badge>
+                        {score !== null && <p className="text-xs text-muted-foreground">{(score * (ind.weight / 100)).toFixed(2)} poin</p>}
                       </div>
                     </div>
                   ))}
                 </CardContent>
               </Card>
 
+              {/* Bonus info */}
+              {finalScore !== null && (
+                <Card className="border-green-200 bg-green-50">
+                  <CardContent className="pt-4 space-y-2">
+                    <p className="text-sm font-semibold text-green-800">Estimasi Bonus KPI {selectedYear}</p>
+                    {[
+                      { lbl: "Gaji pokok", val: "Rp " + baseSalary.toLocaleString("id-ID") },
+                      { lbl: `Bonus KPI (${finalGrade?.bonus_percent || 0}%)`, val: "Rp " + Math.round(bonusAmount).toLocaleString("id-ID") },
+                      { lbl: "Total", val: "Rp " + Math.round(baseSalary + bonusAmount).toLocaleString("id-ID"), bold: true },
+                    ].map(item => (
+                      <div key={item.lbl} className="flex justify-between text-sm">
+                        <span className="text-green-700">{item.lbl}</span>
+                        <span className={`text-green-800 ${item.bold ? "font-bold" : "font-medium"}`}>{item.val}</span>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Grade info table */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">{t("empKpi.gradeTable")}</CardTitle>
-                </CardHeader>
+                <CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground">Tabel Grade & Bonus</CardTitle></CardHeader>
                 <CardContent>
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>{t("empKpi.grade")}</TableHead>
-                        <TableHead>{t("empKpi.minScore")}</TableHead>
-                        <TableHead>{t("empKpi.bonusPercent")}</TableHead>
+                        <TableHead className="text-xs">Grade</TableHead>
+                        <TableHead className="text-xs">Min Score</TableHead>
+                        <TableHead className="text-xs text-right">Bonus</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {grades.map((g) => {
-                        const isMine = myGrade?.grade === g.grade;
-                        return (
-                          <TableRow key={g.grade} className={isMine ? "bg-emerald-50 dark:bg-emerald-950/20 font-semibold" : ""}>
-                            <TableCell>
-                              {g.grade} {isMine && <Badge className="ml-2 bg-emerald-600">{t("empKpi.you")}</Badge>}
-                            </TableCell>
-                            <TableCell>{g.min_score}</TableCell>
-                            <TableCell>{g.bonus_percent}%</TableCell>
-                          </TableRow>
-                        );
-                      })}
+                      {grades.map(g => (
+                        <TableRow key={g.id} className={finalGrade?.grade === g.grade ? "bg-muted/50" : ""}>
+                          <TableCell className="text-xs font-medium">{g.grade}</TableCell>
+                          <TableCell className="text-xs">≥ {g.min_score}</TableCell>
+                          <TableCell className="text-xs text-right">{g.bonus_percent}%</TableCell>
+                        </TableRow>
+                      ))}
                     </TableBody>
                   </Table>
                 </CardContent>
@@ -662,7 +466,7 @@ export default function EmployeeKPI() {
             </TabsContent>
           </Tabs>
         )}
-      </main>
+      </div>
     </div>
   );
 }

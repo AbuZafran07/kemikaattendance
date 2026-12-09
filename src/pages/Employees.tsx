@@ -8,6 +8,7 @@ import { Plus, Search, Download, MoreVertical, Upload, User, Pencil, Eye, Mail, 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { EmployeeDetailDialog } from "@/components/EmployeeDetailDialog";
+import FinalSettlementDialog from "@/components/FinalSettlementDialog";
 import {
   Table,
   TableBody,
@@ -40,17 +41,15 @@ import {
 } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useState, useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useDepartmentJabatan } from "@/hooks/useDepartmentJabatan";
 import { employeeSchema, employeeEditSchema } from "@/lib/validationSchemas";
 import { compressEmployeePhoto, blobToFile } from "@/lib/imageCompression";
 import logger from "@/lib/logger";
+import { exportToExcelFile } from "@/lib/excelExport";
 
 const Employees = () => {
-  const { t, i18n } = useTranslation();
-  const localeCode = i18n.language === 'en' ? 'en-US' : 'id-ID';
   const { departments: DEPARTMENT_OPTIONS, jabatanOptions: JABATAN_OPTIONS } = useDepartmentJabatan();
   const [employees, setEmployees] = useState<any[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -73,6 +72,7 @@ const Employees = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<any>(null);
   const [viewingEmployee, setViewingEmployee] = useState<any>(null);
+  const [settlementEmployee, setSettlementEmployee] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -189,8 +189,8 @@ const Employees = () => {
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
         toast({
-          title: t("employeesPage.toast.fileTooLargeTitle"),
-          description: t("employeesPage.toast.fileTooLargeDesc"),
+          title: "File terlalu besar",
+          description: "Maksimal ukuran foto 5MB",
           variant: "destructive",
         });
         return;
@@ -244,8 +244,8 @@ const Employees = () => {
       });
       setFormErrors(errors);
       toast({
-        title: t("employeesPage.toast.validationFailedTitle"),
-        description: t("employeesPage.toast.validationFailedDesc"),
+        title: "Validasi Gagal",
+        description: "Periksa kembali data yang dimasukkan",
         variant: "destructive",
       });
       return;
@@ -289,8 +289,8 @@ const Employees = () => {
       }
 
       toast({
-        title: t("employeesPage.toast.successTitle"),
-        description: t("employeesPage.toast.addedDesc"),
+        title: "Berhasil",
+        description: "Karyawan berhasil ditambahkan",
       });
 
       setIsDialogOpen(false);
@@ -299,7 +299,7 @@ const Employees = () => {
       fetchEmployeeRoles();
     } catch (error: any) {
       toast({
-        title: t("employeesPage.toast.addFailedTitle"),
+        title: "Gagal Menambahkan Karyawan",
         description: error.message,
         variant: "destructive",
       });
@@ -323,8 +323,8 @@ const Employees = () => {
       });
       setEditFormErrors(errors);
       toast({
-        title: t("employeesPage.toast.validationFailedTitle"),
-        description: t("employeesPage.toast.validationFailedDesc"),
+        title: "Validasi Gagal",
+        description: "Periksa kembali data yang dimasukkan",
         variant: "destructive",
       });
       return;
@@ -332,10 +332,10 @@ const Employees = () => {
 
     // Extra validation: resign_date wajib jika status Resigned
     if (editFormData.status === "Resigned" && !editFormData.resign_date) {
-      setEditFormErrors({ resign_date: t("employeesPage.toast.resignDateRequiredField") });
+      setEditFormErrors({ resign_date: "Tanggal resign wajib diisi untuk status Resigned" });
       toast({
-        title: t("employeesPage.toast.resignDateRequiredTitle"),
-        description: t("employeesPage.toast.resignDateRequiredDesc"),
+        title: "Tanggal Resign Diperlukan",
+        description: "Mohon isi tanggal resign untuk karyawan dengan status Resigned",
         variant: "destructive",
       });
       return;
@@ -395,8 +395,8 @@ const Employees = () => {
       if (error) throw error;
 
       toast({
-        title: t("employeesPage.toast.successTitle"),
-        description: t("employeesPage.toast.updatedDesc"),
+        title: "Berhasil",
+        description: "Data karyawan berhasil diperbarui",
       });
 
       setIsEditDialogOpen(false);
@@ -405,7 +405,7 @@ const Employees = () => {
       fetchEmployees();
     } catch (error: any) {
       toast({
-        title: t("employeesPage.toast.updateFailedTitle"),
+        title: "Gagal Memperbarui",
         description: error.message,
         variant: "destructive",
       });
@@ -501,7 +501,7 @@ const Employees = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm(t("employeesPage.confirmDelete"))) return;
+    if (!confirm("Yakin ingin menghapus karyawan ini?")) return;
 
     const { error } = await supabase
       .from('profiles')
@@ -510,14 +510,14 @@ const Employees = () => {
 
     if (error) {
       toast({
-        title: t("employeesPage.toast.deleteFailedTitle"),
+        title: "Gagal Menghapus",
         description: error.message,
         variant: "destructive",
       });
     } else {
       toast({
-        title: t("employeesPage.toast.successTitle"),
-        description: t("employeesPage.toast.deletedDesc"),
+        title: "Berhasil",
+        description: "Karyawan berhasil dihapus",
       });
       fetchEmployees();
     }
@@ -532,18 +532,20 @@ const Employees = () => {
   const handleAdminResetPassword = async () => {
     if (!resetPasswordEmployee || !newPassword) {
       toast({
-        title: t("employeesPage.toast.passwordRequiredTitle"),
-        description: t("employeesPage.toast.passwordRequiredDesc"),
+        title: "Password Diperlukan",
+        description: "Masukkan password baru",
         variant: "destructive",
       });
       return;
     }
 
+    // Validate password with same requirements as backend (admin-reset-password edge function)
+    // Minimum 8 characters, at least one uppercase, one lowercase, one number, one special character
     const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
     if (!passwordRegex.test(newPassword)) {
       toast({
-        title: t("employeesPage.toast.weakPasswordTitle"),
-        description: t("employeesPage.toast.weakPasswordDesc"),
+        title: "Password Lemah",
+        description: "Password minimal 8 karakter dengan huruf besar, huruf kecil, angka, dan simbol (!@#$%^&*)",
         variant: "destructive",
       });
       return;
@@ -562,8 +564,8 @@ const Employees = () => {
       if (error) throw error;
 
       toast({
-        title: t("employeesPage.toast.successTitle"),
-        description: t("employeesPage.toast.resetSuccess", { name: resetPasswordEmployee.full_name }),
+        title: "Berhasil",
+        description: `Password untuk ${resetPasswordEmployee.full_name} berhasil direset`,
       });
 
       setIsResetPasswordDialogOpen(false);
@@ -571,8 +573,8 @@ const Employees = () => {
       setNewPassword("");
     } catch (error: any) {
       toast({
-        title: t("employeesPage.toast.resetFailedTitle"),
-        description: error.message || t("employeesPage.toast.genericError"),
+        title: "Gagal Reset Password",
+        description: error.message || "Terjadi kesalahan",
         variant: "destructive",
       });
     } finally {
@@ -602,11 +604,8 @@ const Employees = () => {
       if (error) throw error;
 
       toast({
-        title: t("employeesPage.toast.successTitle"),
-        description: t("employeesPage.toast.roleSuccess", {
-          name: setAdminEmployee.full_name,
-          role: newRole === 'admin' ? t("employeesPage.toast.roleAdmin") : t("employeesPage.toast.roleEmployee"),
-        }),
+        title: "Berhasil",
+        description: `${setAdminEmployee.full_name} sekarang menjadi ${newRole === 'admin' ? 'Admin' : 'Karyawan'}`,
       });
 
       setIsSetAdminDialogOpen(false);
@@ -614,8 +613,8 @@ const Employees = () => {
       fetchEmployeeRoles();
     } catch (error: any) {
       toast({
-        title: t("employeesPage.toast.roleFailedTitle"),
-        description: error.message || t("employeesPage.toast.genericError"),
+        title: "Gagal Mengubah Role",
+        description: error.message || "Terjadi kesalahan",
         variant: "destructive",
       });
     } finally {
@@ -656,6 +655,79 @@ const Employees = () => {
     setSearchQuery("");
   };
 
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExport = async () => {
+    if (searchFilteredEmployees.length === 0) {
+      toast({
+        title: "Tidak Ada Data",
+        description: "Tidak ada karyawan yang sesuai filter saat ini untuk diekspor",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsExporting(true);
+    try {
+      const fmtDate = (d?: string | null) => (d ? d.split("T")[0] : "-");
+      const fmtNum = (n?: number | string | null) => (n === null || n === undefined || n === "" ? "-" : Number(n));
+      const fmtBool = (b?: boolean | null) => (b ? "Ya" : "Tidak");
+
+      const data = searchFilteredEmployees.map((emp) => ({
+        "NIK": emp.nik || "-",
+        "Nama Lengkap": emp.full_name || "-",
+        "Email": emp.email || "-",
+        "Jabatan": emp.jabatan || "-",
+        "Departemen": emp.departemen || "-",
+        "Telepon": emp.phone || "-",
+        "Alamat": emp.address || "-",
+        "Status": emp.status || "Active",
+        "Tipe Kerja": emp.work_type === "wfa" ? "WFA" : emp.work_type === "hybrid" ? "Hybrid" : "WFO",
+        "Tanggal Masuk": fmtDate(emp.join_date),
+        "Tanggal Resign": emp.resign_date ? fmtDate(emp.resign_date) : "-",
+        "Keterangan Resign": emp.resign_notes || "-",
+        "Catatan": emp.notes || "-",
+        "Tipe Kontrak": emp.contract_type === "contract" ? "Kontrak" : "Tetap",
+        "No. Kontrak": emp.contract_number || "-",
+        "Mulai Kontrak": emp.contract_start_date ? fmtDate(emp.contract_start_date) : "-",
+        "Akhir Kontrak": emp.contract_end_date ? fmtDate(emp.contract_end_date) : "-",
+        "Gaji Pokok": fmtNum(emp.basic_salary),
+        "Status PTKP": emp.ptkp_status || "-",
+        "Tunj. Komunikasi": fmtNum(emp.tunjangan_komunikasi),
+        "Tunj. Jabatan": fmtNum(emp.tunjangan_jabatan),
+        "Tunj. Operasional": fmtNum(emp.tunjangan_operasional),
+        "BPJS Kesehatan": fmtBool(emp.bpjs_kesehatan_enabled),
+        "BPJS Ketenagakerjaan": fmtBool(emp.bpjs_ketenagakerjaan_enabled),
+        "NPWP": emp.npwp || "-",
+        "Bank": emp.bank_name || "-",
+        "No. Rekening": emp.bank_account_number ? `'${emp.bank_account_number}` : "-",
+        "Kuota Cuti Tahunan": fmtNum(emp.annual_leave_quota),
+        "Sisa Cuti": fmtNum(emp.remaining_leave),
+      }));
+
+      const suffix = viewMode === "active" ? "Aktif" : "Arsip";
+      await exportToExcelFile(
+        data,
+        "Data Karyawan",
+        `Data_Karyawan_${suffix}_${new Date().toISOString().split("T")[0]}.xlsx`
+      );
+
+      toast({
+        title: "Export Berhasil",
+        description: `${data.length} data karyawan (${suffix.toLowerCase()}) berhasil diekspor ke Excel`,
+      });
+    } catch (error) {
+      logger.error("Error exporting employees:", error);
+      toast({
+        title: "Export Gagal",
+        description: "Terjadi kesalahan saat mengekspor data karyawan",
+        variant: "destructive",
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const getInitials = (name: string) => {
     return name
       .split(' ')
@@ -670,15 +742,15 @@ const Employees = () => {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{t("employeesPage.header.title")}</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Data Karyawan</h1>
             <p className="text-muted-foreground mt-1">
-              {t("employeesPage.header.subtitle")}
+              Kelola informasi karyawan PT. Kemika Karya Pratama
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button variant="outline" onClick={handleExport} disabled={isExporting}>
               <Download className="h-4 w-4 mr-2" />
-              {t("employeesPage.header.export")}
+              {isExporting ? "Mengekspor..." : "Export"}
             </Button>
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               setIsDialogOpen(open);
@@ -687,14 +759,14 @@ const Employees = () => {
               <DialogTrigger asChild>
                 <Button>
                   <Plus className="h-4 w-4 mr-2" />
-                  {t("employeesPage.header.addEmployee")}
+                  Tambah Karyawan
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                  <DialogTitle>{t("employeesPage.addDialog.title")}</DialogTitle>
+                  <DialogTitle>Tambah Karyawan Baru</DialogTitle>
                   <DialogDescription>
-                    {t("employeesPage.addDialog.description")}
+                    Masukkan data karyawan baru
                   </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleAddEmployee} className="space-y-4">
@@ -725,13 +797,13 @@ const Employees = () => {
                       onChange={(e) => handlePhotoSelect(e, false)}
                     />
                     <p className="text-sm text-muted-foreground">
-                      {t("employeesPage.addDialog.uploadHint")}
+                      Klik untuk upload foto (maks 5MB)
                     </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="nik">{t("employeesPage.addDialog.nik")} *</Label>
+                      <Label htmlFor="nik">NIK *</Label>
                       <Input
                         id="nik"
                         value={formData.nik}
@@ -740,7 +812,7 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="full_name">{t("employeesPage.addDialog.fullName")} *</Label>
+                      <Label htmlFor="full_name">Nama Lengkap *</Label>
                       <Input
                         id="full_name"
                         value={formData.full_name}
@@ -749,7 +821,7 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="email">{t("employeesPage.addDialog.email")} *</Label>
+                      <Label htmlFor="email">Email *</Label>
                       <Input
                         id="email"
                         type="email"
@@ -759,7 +831,7 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="password">{t("employeesPage.addDialog.password")} *</Label>
+                      <Label htmlFor="password">Password *</Label>
                       <Input
                         id="password"
                         type="password"
@@ -770,14 +842,14 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="jabatan">{t("employeesPage.addDialog.jabatan")} *</Label>
+                      <Label htmlFor="jabatan">Jabatan *</Label>
                       <Select
                         value={formData.jabatan}
                         onValueChange={(value) => setFormData({ ...formData, jabatan: value })}
                         required
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder={t("employeesPage.addDialog.selectJabatan")} />
+                          <SelectValue placeholder="Pilih Jabatan" />
                         </SelectTrigger>
                         <SelectContent>
                           {JABATAN_OPTIONS.map((jabatan) => (
@@ -789,14 +861,14 @@ const Employees = () => {
                       </Select>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="departemen">{t("employeesPage.addDialog.departemen")} *</Label>
+                      <Label htmlFor="departemen">Departemen *</Label>
                       <Select
                         value={formData.departemen}
                         onValueChange={(value) => setFormData({ ...formData, departemen: value })}
                         required
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder={t("employeesPage.addDialog.selectDepartemen")} />
+                          <SelectValue placeholder="Pilih Departemen" />
                         </SelectTrigger>
                         <SelectContent>
                           {DEPARTMENT_OPTIONS.map((dept) => (
@@ -808,7 +880,7 @@ const Employees = () => {
                       </Select>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="phone">{t("employeesPage.addDialog.phone")}</Label>
+                      <Label htmlFor="phone">Telepon</Label>
                       <Input
                         id="phone"
                         value={formData.phone}
@@ -816,7 +888,7 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="join_date">{t("employeesPage.addDialog.joinDate")} *</Label>
+                      <Label htmlFor="join_date">Tanggal Bergabung *</Label>
                       <Input
                         id="join_date"
                         type="date"
@@ -826,26 +898,26 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="work_type">{t("employeesPage.addDialog.workType")} *</Label>
+                      <Label htmlFor="work_type">Tipe Kerja *</Label>
                       <Select
                         value={formData.work_type}
                         onValueChange={(value) => setFormData({ ...formData, work_type: value })}
                         required
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder={t("employeesPage.addDialog.selectWorkType")} />
+                          <SelectValue placeholder="Pilih Tipe Kerja" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="wfo">{t("employeesPage.addDialog.wfo")}</SelectItem>
-                          <SelectItem value="wfa">{t("employeesPage.addDialog.wfa")}</SelectItem>
+                          <SelectItem value="wfo">WFO (Work From Office)</SelectItem>
+                          <SelectItem value="wfa">Hybrid (Work From Anywhere)</SelectItem>
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground">
-                        {t("employeesPage.addDialog.hybridHint")}
+                        Hybrid: Bisa absen dari mana saja
                       </p>
                     </div>
                     <div className="space-y-2 col-span-2">
-                      <Label htmlFor="address">{t("employeesPage.addDialog.address")}</Label>
+                      <Label htmlFor="address">Alamat</Label>
                       <Input
                         id="address"
                         value={formData.address}
@@ -855,10 +927,10 @@ const Employees = () => {
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                      {t("employeesPage.addDialog.cancel")}
+                      Batal
                     </Button>
                     <Button type="submit" disabled={isUploading}>
-                      {isUploading ? t("employeesPage.addDialog.saving") : t("employeesPage.addDialog.save")}
+                      {isUploading ? "Menyimpan..." : "Simpan"}
                     </Button>
                   </div>
                 </form>
@@ -877,9 +949,9 @@ const Employees = () => {
         }}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>{t("employeesPage.editDialog.title")}</DialogTitle>
+              <DialogTitle>Edit Data Karyawan</DialogTitle>
               <DialogDescription>
-                {t("employeesPage.editDialog.description")}
+                Perbarui data karyawan
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleEditEmployee} className="space-y-4">
@@ -910,13 +982,13 @@ const Employees = () => {
                   onChange={(e) => handlePhotoSelect(e, true)}
                 />
                 <p className="text-sm text-muted-foreground">
-                  {t("employeesPage.editDialog.uploadHint")}
+                  Klik untuk ubah foto (maks 5MB)
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="edit_email">{t("employeesPage.addDialog.email")} *</Label>
+                  <Label htmlFor="edit_email">Email *</Label>
                   <Input
                     id="edit_email"
                     type="email"
@@ -927,7 +999,7 @@ const Employees = () => {
                   {editFormErrors.email && <p className="text-sm text-destructive">{editFormErrors.email}</p>}
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_nik">{t("employeesPage.addDialog.nik")} *</Label>
+                  <Label htmlFor="edit_nik">NIK *</Label>
                   <Input
                     id="edit_nik"
                     value={editFormData.nik}
@@ -936,7 +1008,7 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_full_name">{t("employeesPage.addDialog.fullName")} *</Label>
+                  <Label htmlFor="edit_full_name">Nama Lengkap *</Label>
                   <Input
                     id="edit_full_name"
                     value={editFormData.full_name}
@@ -945,13 +1017,13 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_jabatan">{t("employeesPage.addDialog.jabatan")} *</Label>
+                  <Label htmlFor="edit_jabatan">Jabatan *</Label>
                   <Select
                     value={editFormData.jabatan}
                     onValueChange={(value) => setEditFormData({ ...editFormData, jabatan: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={t("employeesPage.addDialog.selectJabatan")} />
+                      <SelectValue placeholder="Pilih Jabatan" />
                     </SelectTrigger>
                     <SelectContent>
                       {JABATAN_OPTIONS.map((jabatan) => (
@@ -963,13 +1035,13 @@ const Employees = () => {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_departemen">{t("employeesPage.addDialog.departemen")} *</Label>
+                  <Label htmlFor="edit_departemen">Departemen *</Label>
                   <Select
                     value={editFormData.departemen}
                     onValueChange={(value) => setEditFormData({ ...editFormData, departemen: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={t("employeesPage.addDialog.selectDepartemen")} />
+                      <SelectValue placeholder="Pilih Departemen" />
                     </SelectTrigger>
                     <SelectContent>
                       {DEPARTMENT_OPTIONS.map((dept) => (
@@ -981,7 +1053,7 @@ const Employees = () => {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_join_date">{t("employeesPage.addDialog.joinDate")}</Label>
+                  <Label htmlFor="edit_join_date">Tanggal Bergabung</Label>
                   <Input
                     id="edit_join_date"
                     type="date"
@@ -990,7 +1062,7 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_phone">{t("employeesPage.addDialog.phone")}</Label>
+                  <Label htmlFor="edit_phone">Telepon</Label>
                   <Input
                     id="edit_phone"
                     value={editFormData.phone}
@@ -998,29 +1070,29 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_status">{t("employeesPage.editDialog.status")}</Label>
+                  <Label htmlFor="edit_status">Status</Label>
                   <Select
                     value={editFormData.status}
                     onValueChange={(value) => setEditFormData({ ...editFormData, status: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={t("employeesPage.editDialog.selectStatus")} />
+                      <SelectValue placeholder="Pilih Status" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Active">{t("employeesPage.editDialog.statusActive")}</SelectItem>
-                      <SelectItem value="Inactive">{t("employeesPage.editDialog.statusInactive")}</SelectItem>
-                      <SelectItem value="Resigned">{t("employeesPage.editDialog.statusResigned")}</SelectItem>
+                      <SelectItem value="Active">Active</SelectItem>
+                      <SelectItem value="Inactive">Inactive (Non-aktif Sementara)</SelectItem>
+                      <SelectItem value="Resigned">Resigned (Sudah Keluar)</SelectItem>
                     </SelectContent>
                   </Select>
                   {editFormData.status === "Resigned" && (
                     <p className="text-xs text-muted-foreground">
-                      {t("employeesPage.editDialog.resignedHint")}
+                      Karyawan akan dikecualikan dari absensi, payroll, dan laporan aktif. Akun otomatis logout.
                     </p>
                   )}
                 </div>
                 {editFormData.status === "Resigned" && (
                   <div className="space-y-2">
-                    <Label htmlFor="edit_resign_date">{t("employeesPage.editDialog.resignDate")} *</Label>
+                    <Label htmlFor="edit_resign_date">Tanggal Resign *</Label>
                     <Input
                       id="edit_resign_date"
                       type="date"
@@ -1040,36 +1112,36 @@ const Employees = () => {
                       <p className="text-sm text-destructive">{editFormErrors.resign_date}</p>
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        {t("employeesPage.editDialog.resignDateHint")}
+                        Untuk arsip historis & laporan mantan karyawan.
                       </p>
                     )}
                   </div>
                 )}
                 <div className="space-y-2">
-                  <Label htmlFor="edit_work_type">{t("employeesPage.addDialog.workType")} *</Label>
+                  <Label htmlFor="edit_work_type">Tipe Kerja *</Label>
                   <Select
                     value={editFormData.work_type}
                     onValueChange={(value) => setEditFormData({ ...editFormData, work_type: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={t("employeesPage.addDialog.selectWorkType")} />
+                      <SelectValue placeholder="Pilih Tipe Kerja" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="wfo">{t("employeesPage.addDialog.wfo")}</SelectItem>
-                      <SelectItem value="wfa">{t("employeesPage.addDialog.wfa")}</SelectItem>
+                      <SelectItem value="wfo">WFO (Work From Office)</SelectItem>
+                      <SelectItem value="wfa">Hybrid (Work From Anywhere)</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {t("employeesPage.addDialog.hybridHint")}
+                    Hybrid: Bisa absen dari mana saja
                   </p>
                 </div>
 
                 {/* Payroll Info Section */}
                 <div className="col-span-2 border-t border-border pt-3 mt-2">
-                  <p className="text-sm font-semibold text-muted-foreground mb-3">{t("employeesPage.editDialog.payrollSection")}</p>
+                  <p className="text-sm font-semibold text-muted-foreground mb-3">💰 Informasi Payroll</p>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_basic_salary">{t("employeesPage.editDialog.basicSalary")}</Label>
+                  <Label htmlFor="edit_basic_salary">Gaji Pokok (Rp)</Label>
                   <Input
                     id="edit_basic_salary"
                     type="number"
@@ -1080,13 +1152,13 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_ptkp_status">{t("employeesPage.editDialog.ptkpStatus")}</Label>
+                  <Label htmlFor="edit_ptkp_status">Status PTKP</Label>
                   <Select
                     value={editFormData.ptkp_status}
                     onValueChange={(value) => setEditFormData({ ...editFormData, ptkp_status: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={t("employeesPage.editDialog.selectPtkp")} />
+                      <SelectValue placeholder="Pilih PTKP" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="TK/0">TK/0 - Tidak Kawin</SelectItem>
@@ -1104,13 +1176,13 @@ const Employees = () => {
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {t("employeesPage.editDialog.ptkpHint")}
+                    Penghasilan Tidak Kena Pajak
                   </p>
                 </div>
 
                 {/* BPJS & Tunjangan Tetap Section */}
                 <div className="col-span-2 border-t border-border pt-3 mt-2">
-                  <p className="text-sm font-semibold text-muted-foreground mb-3">{t("employeesPage.editDialog.bpjsSection")}</p>
+                  <p className="text-sm font-semibold text-muted-foreground mb-3">🏥 BPJS & Tunjangan Tetap</p>
                 </div>
                 <div className="col-span-2 flex items-center space-x-2 mb-2">
                   <Checkbox
@@ -1119,10 +1191,10 @@ const Employees = () => {
                     onCheckedChange={(checked) => setEditFormData({ ...editFormData, bpjs_kesehatan_enabled: !!checked })}
                   />
                   <Label htmlFor="edit_bpjs_kes" className="text-sm font-normal cursor-pointer">
-                    {t("employeesPage.editDialog.bpjsKes")}
+                    Ikut BPJS Kesehatan
                   </Label>
                   {!editFormData.bpjs_kesehatan_enabled && (
-                    <Badge variant="destructive" className="text-xs">{t("employeesPage.editDialog.notEnrolled")}</Badge>
+                    <Badge variant="destructive" className="text-xs">Tidak Ikut</Badge>
                   )}
                 </div>
                 <div className="col-span-2 flex items-center space-x-2 mb-2">
@@ -1132,17 +1204,17 @@ const Employees = () => {
                     onCheckedChange={(checked) => setEditFormData({ ...editFormData, bpjs_ketenagakerjaan_enabled: !!checked })}
                   />
                   <Label htmlFor="edit_bpjs_tk" className="text-sm font-normal cursor-pointer">
-                    {t("employeesPage.editDialog.bpjsTk")}
+                    Ikut BPJS Ketenagakerjaan (JHT, JP, JKK, JKM)
                   </Label>
                   {!editFormData.bpjs_ketenagakerjaan_enabled && (
-                    <Badge variant="destructive" className="text-xs">{t("employeesPage.editDialog.notEnrolled")}</Badge>
+                    <Badge variant="destructive" className="text-xs">Tidak Ikut</Badge>
                   )}
                 </div>
 
 
 
                 <div className="space-y-2">
-                  <Label htmlFor="edit_tunjangan_komunikasi">{t("employeesPage.editDialog.tunjanganKomunikasi")}</Label>
+                  <Label htmlFor="edit_tunjangan_komunikasi">Tunjangan Komunikasi (Rp)</Label>
                   <Input
                     id="edit_tunjangan_komunikasi"
                     type="number"
@@ -1153,7 +1225,7 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_tunjangan_jabatan">{t("employeesPage.editDialog.tunjanganJabatan")}</Label>
+                  <Label htmlFor="edit_tunjangan_jabatan">Tunjangan Jabatan (Rp)</Label>
                   <Input
                     id="edit_tunjangan_jabatan"
                     type="number"
@@ -1164,7 +1236,7 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_tunjangan_operasional">{t("employeesPage.editDialog.tunjanganOperasional")}</Label>
+                  <Label htmlFor="edit_tunjangan_operasional">Tunjangan Operasional (Rp)</Label>
                   <Input
                     id="edit_tunjangan_operasional"
                     type="number"
@@ -1176,7 +1248,7 @@ const Employees = () => {
                 </div>
 
                 <div className="space-y-2 col-span-2">
-                  <Label htmlFor="edit_address">{t("employeesPage.addDialog.address")}</Label>
+                  <Label htmlFor="edit_address">Alamat</Label>
                   <Input
                     id="edit_address"
                     value={editFormData.address}
@@ -1186,20 +1258,20 @@ const Employees = () => {
 
                 {/* Contract & Bank Info Section */}
                 <div className="col-span-2 border-t border-border pt-3 mt-2">
-                  <p className="text-sm font-semibold text-muted-foreground mb-3">{t("employeesPage.editDialog.contractSection")}</p>
+                  <p className="text-sm font-semibold text-muted-foreground mb-3">📄 Kontrak & Info Bank</p>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_contract_type">{t("employeesPage.editDialog.contractType")}</Label>
+                  <Label htmlFor="edit_contract_type">Tipe Kontrak</Label>
                   <Select
                     value={editFormData.contract_type}
                     onValueChange={(value) => setEditFormData({ ...editFormData, contract_type: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder={t("employeesPage.editDialog.selectContract")} />
+                      <SelectValue placeholder="Pilih Tipe Kontrak" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="permanent">{t("employeesPage.editDialog.permanent")}</SelectItem>
-                      <SelectItem value="contract">{t("employeesPage.editDialog.contract")}</SelectItem>
+                      <SelectItem value="permanent">Permanent Employee</SelectItem>
+                      <SelectItem value="contract">Contract Employee</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1213,16 +1285,16 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_bank_name">{t("employeesPage.editDialog.bankName")}</Label>
+                  <Label htmlFor="edit_bank_name">Nama Bank</Label>
                   <Input
                     id="edit_bank_name"
-                    placeholder={t("employeesPage.editDialog.bankNamePlaceholder")}
+                    placeholder="BCA, Mandiri, BNI, dll"
                     value={editFormData.bank_name}
                     onChange={(e) => setEditFormData({ ...editFormData, bank_name: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit_bank_account_number">{t("employeesPage.editDialog.bankAccount")}</Label>
+                  <Label htmlFor="edit_bank_account_number">Nomor Rekening</Label>
                   <Input
                     id="edit_bank_account_number"
                     placeholder="1234567890"
@@ -1233,7 +1305,7 @@ const Employees = () => {
 
                 {/* Cuti Section */}
                 <div className="col-span-2 border-t border-border pt-3 mt-2">
-                  <p className="text-sm font-semibold text-muted-foreground mb-3">{t("employeesPage.editDialog.leaveSection")}</p>
+                  <p className="text-sm font-semibold text-muted-foreground mb-3">📅 Pengaturan Cuti</p>
                 </div>
                 {/* Tenure info for leave eligibility */}
                 {editFormData.join_date && (() => {
@@ -1247,10 +1319,10 @@ const Employees = () => {
                   return (
                     <div className="col-span-2 mb-2">
                       <div className={`text-xs rounded-md px-3 py-2 border ${isEligible ? 'bg-green-50 border-green-200 text-green-700 dark:bg-green-950 dark:border-green-800 dark:text-green-300' : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950 dark:border-amber-800 dark:text-amber-300'}`}>
-                        <p className="font-medium">{isEligible ? '✅' : '⏳'} {t("employeesPage.editDialog.tenurePrefix")} {diffMonths} {t("employeesPage.editDialog.tenureMonths")} {editFormData.join_date})</p>
+                        <p className="font-medium">{isEligible ? '✅' : '⏳'} Masa kerja: {diffMonths} bulan (bergabung {editFormData.join_date})</p>
                         {isEligible 
-                          ? <p>{t("employeesPage.editDialog.tenureEligible")}</p>
-                          : <p>{t("employeesPage.editDialog.tenureNotEligibleBefore")} {eligibleDate.toLocaleDateString(localeCode, { day: 'numeric', month: 'long', year: 'numeric' })}{t("employeesPage.editDialog.tenureNotEligibleAfter")}</p>
+                          ? <p>Karyawan sudah memenuhi syarat masa kerja minimum 12 bulan untuk mendapatkan cuti.</p>
+                          : <p>Cuti akan otomatis aktif setelah 12 bulan masa kerja (tanggal {eligibleDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}).</p>
                         }
                       </div>
                     </div>
@@ -1263,18 +1335,18 @@ const Employees = () => {
                     onCheckedChange={(checked) => setEditFormData({ ...editFormData, leave_active: !!checked })}
                   />
                   <Label htmlFor="edit_leave_active" className="text-sm font-normal cursor-pointer">
-                    {t("employeesPage.editDialog.leaveActive")}
+                    Cuti Aktif
                   </Label>
                   {editFormData.leave_active ? (
-                    <Badge className="text-xs bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">{t("employeesPage.editDialog.leaveActiveBadge")}</Badge>
+                    <Badge className="text-xs bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Cuti Aktif</Badge>
                   ) : (
-                    <Badge variant="destructive" className="text-xs">{t("employeesPage.editDialog.leaveInactiveBadge")}</Badge>
+                    <Badge variant="destructive" className="text-xs">Belum Dapat Cuti</Badge>
                   )}
                 </div>
                 {editFormData.leave_active && (
                   <>
                     <div className="space-y-2">
-                      <Label htmlFor="edit_annual_leave_quota">{t("employeesPage.editDialog.annualQuota")}</Label>
+                      <Label htmlFor="edit_annual_leave_quota">Kuota Cuti Tahunan</Label>
                       <Input
                         id="edit_annual_leave_quota"
                         type="number"
@@ -1284,7 +1356,7 @@ const Employees = () => {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="edit_remaining_leave">{t("employeesPage.editDialog.remainingLeave")}</Label>
+                      <Label htmlFor="edit_remaining_leave">Sisa Cuti</Label>
                       <Input
                         id="edit_remaining_leave"
                         type="number"
@@ -1298,16 +1370,17 @@ const Employees = () => {
               </div>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
-                  {t("employeesPage.editDialog.cancel")}
+                  Batal
                 </Button>
                 <Button type="submit" disabled={isUploading}>
-                  {isUploading ? t("employeesPage.editDialog.saving") : t("employeesPage.editDialog.saveChanges")}
+                  {isUploading ? "Menyimpan..." : "Simpan Perubahan"}
                 </Button>
               </div>
             </form>
           </DialogContent>
         </Dialog>
 
+        <FinalSettlementDialog open={Boolean(settlementEmployee)} onOpenChange={open => { if (!open) setSettlementEmployee(null); }} employee={settlementEmployee} />
         <EmployeeDetailDialog
           open={isDetailDialogOpen}
           onOpenChange={(open) => {
@@ -1325,18 +1398,18 @@ const Employees = () => {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                   <CardTitle>
-                    {viewMode === "active" ? t("employeesPage.table.activeTitle") : t("employeesPage.table.archiveTitle")}
+                    {viewMode === "active" ? "Daftar Karyawan Aktif" : "Arsip Karyawan"}
                   </CardTitle>
                   <CardDescription>
                     {viewMode === "active"
-                      ? t("employeesPage.table.activeTotal", { count: activeCount })
-                      : t("employeesPage.table.archiveTotal", { count: archiveCount })}
+                      ? `Total ${activeCount} karyawan aktif`
+                      : `Total ${archiveCount} karyawan (Inactive / Resigned)`}
                   </CardDescription>
                 </div>
                 <div className="relative w-full sm:w-64">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder={t("employeesPage.table.search")}
+                    placeholder="Cari karyawan..."
                     className="pl-10"
                     value={searchQuery}
                     onChange={(e) => handleSearchChange(e.target.value)}
@@ -1347,11 +1420,11 @@ const Employees = () => {
                 <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-2">
                   <TabsTrigger value="active" className="gap-2">
                     <Users className="h-4 w-4" />
-                    {t("employeesPage.table.tabActive")} ({activeCount})
+                    Karyawan Aktif ({activeCount})
                   </TabsTrigger>
                   <TabsTrigger value="archive" className="gap-2">
                     <Archive className="h-4 w-4" />
-                    {t("employeesPage.table.tabArchive")} ({archiveCount})
+                    Arsip ({archiveCount})
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
@@ -1362,15 +1435,15 @@ const Employees = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t("employeesPage.table.photo")}</TableHead>
-                    <TableHead>{t("employeesPage.table.nik")}</TableHead>
-                    <TableHead>{t("employeesPage.table.name")}</TableHead>
-                    <TableHead>{t("employeesPage.table.email")}</TableHead>
-                    <TableHead>{t("employeesPage.table.jabatan")}</TableHead>
-                    <TableHead>{t("employeesPage.table.departemen")}</TableHead>
-                    <TableHead>{t("employeesPage.table.joined")}</TableHead>
-                    <TableHead>{t("employeesPage.table.status")}</TableHead>
-                    <TableHead className="text-right">{t("employeesPage.table.action")}</TableHead>
+                    <TableHead>Foto</TableHead>
+                    <TableHead>NIK</TableHead>
+                    <TableHead>Nama</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Jabatan</TableHead>
+                    <TableHead>Departemen</TableHead>
+                    <TableHead>Bergabung</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1390,13 +1463,13 @@ const Employees = () => {
                             {employeeRoles[employee.id] === 'admin' && (
                               <Badge variant="outline" className="text-xs">
                                 <ShieldCheck className="h-3 w-3 mr-1" />
-                                {t("employeesPage.table.adminBadge")}
+                                Admin
                               </Badge>
                             )}
                             {employee.work_type === 'wfa' && (
                               <Badge variant="secondary" className="text-xs">
                                 <MapPin className="h-3 w-3 mr-1" />
-                                {t("employeesPage.table.hybridBadge")}
+                                Hybrid
                               </Badge>
                             )}
                           </div>
@@ -1404,7 +1477,7 @@ const Employees = () => {
                         <TableCell className="text-muted-foreground">{employee.email}</TableCell>
                         <TableCell>{employee.jabatan}</TableCell>
                         <TableCell>{employee.departemen}</TableCell>
-                        <TableCell>{new Date(employee.join_date).toLocaleDateString(localeCode)}</TableCell>
+                        <TableCell>{new Date(employee.join_date).toLocaleDateString('id-ID')}</TableCell>
                         <TableCell>
                           <Badge
                             variant={
@@ -1416,8 +1489,8 @@ const Employees = () => {
                             }
                           >
                             {employee.status === "Resigned" && employee.resign_date
-                              ? `${t("employeesPage.table.resignedWith")} (${new Date(employee.resign_date).toLocaleDateString(localeCode)})`
-                              : t(`employeesPage.statusBadge.${(employee.status || "Active").toLowerCase()}`, { defaultValue: employee.status || "Active" })}
+                              ? `Resigned (${new Date(employee.resign_date).toLocaleDateString('id-ID')})`
+                              : employee.status}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
@@ -1428,28 +1501,29 @@ const Employees = () => {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              {employee.resign_date && <DropdownMenuItem onClick={() => setSettlementEmployee(employee)}>Final Settlement</DropdownMenuItem>}
                               <DropdownMenuItem onClick={() => openDetailDialog(employee)}>
                                 <Eye className="h-4 w-4 mr-2" />
-                                {t("employeesPage.table.viewDetail")}
+                                Lihat Detail
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => openEditDialog(employee)}>
                                 <Pencil className="h-4 w-4 mr-2" />
-                                {t("employeesPage.table.edit")}
+                                Edit
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => openResetPasswordDialog(employee)}>
                                 <KeyRound className="h-4 w-4 mr-2" />
-                                {t("employeesPage.table.resetPassword")}
+                                Reset Password
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => openSetAdminDialog(employee)}>
                                 {employeeRoles[employee.id] === 'admin' ? (
                                   <>
                                     <Shield className="h-4 w-4 mr-2" />
-                                    {t("employeesPage.table.removeAdmin")}
+                                    Hapus Admin
                                   </>
                                 ) : (
                                   <>
                                     <ShieldCheck className="h-4 w-4 mr-2" />
-                                    {t("employeesPage.table.makeAdmin")}
+                                    Jadikan Admin
                                   </>
                                 )}
                               </DropdownMenuItem>
@@ -1457,7 +1531,7 @@ const Employees = () => {
                                 className="text-destructive"
                                 onClick={() => handleDelete(employee.id)}
                               >
-                                {t("employeesPage.table.delete")}
+                                Hapus
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -1468,10 +1542,10 @@ const Employees = () => {
                     <TableRow>
                       <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                         {searchQuery
-                          ? t("employeesPage.table.noMatch")
+                          ? 'Tidak ada karyawan yang sesuai dengan pencarian'
                           : viewMode === "active"
-                          ? t("employeesPage.table.noActive")
-                          : t("employeesPage.table.noArchive")}
+                          ? 'Belum ada karyawan aktif'
+                          : 'Belum ada karyawan di arsip (Inactive / Resigned)'}
                       </TableCell>
                     </TableRow>
                   )}
@@ -1501,29 +1575,29 @@ const Employees = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <KeyRound className="h-5 w-5" />
-                {t("employeesPage.resetPassword.title")}
+                Reset Password Karyawan
               </DialogTitle>
               <DialogDescription>
-                {t("employeesPage.resetPassword.description", { name: resetPasswordEmployee?.full_name })}
+                Reset password untuk {resetPasswordEmployee?.full_name}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="new-password">{t("employeesPage.resetPassword.newPassword")}</Label>
+                <Label htmlFor="new-password">Password Baru</Label>
                 <Input
                   id="new-password"
                   type="password"
-                  placeholder={t("employeesPage.resetPassword.placeholder")}
+                  placeholder="Minimal 6 karakter"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setIsResetPasswordDialogOpen(false)}>
-                  {t("employeesPage.resetPassword.cancel")}
+                  Batal
                 </Button>
                 <Button onClick={handleAdminResetPassword} disabled={isResettingPassword}>
-                  {isResettingPassword ? t("employeesPage.resetPassword.saving") : t("employeesPage.resetPassword.submit")}
+                  {isResettingPassword ? "Menyimpan..." : "Reset Password"}
                 </Button>
               </div>
             </div>
@@ -1542,32 +1616,32 @@ const Employees = () => {
               <DialogTitle className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5" />
                 {setAdminEmployee && employeeRoles[setAdminEmployee.id] === 'admin' 
-                  ? t("employeesPage.adminDialog.removeTitle") 
-                  : t("employeesPage.adminDialog.makeTitle")}
+                  ? 'Hapus Role Admin' 
+                  : 'Jadikan Admin'}
               </DialogTitle>
               <DialogDescription>
                 {setAdminEmployee && employeeRoles[setAdminEmployee.id] === 'admin'
-                  ? t("employeesPage.adminDialog.removeConfirm", { name: setAdminEmployee?.full_name })
-                  : t("employeesPage.adminDialog.makeConfirm", { name: setAdminEmployee?.full_name })}
+                  ? `Apakah Anda yakin ingin menghapus role admin dari ${setAdminEmployee?.full_name}?`
+                  : `Apakah Anda yakin ingin menjadikan ${setAdminEmployee?.full_name} sebagai Admin?`}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-muted/50">
                 <p className="text-sm text-muted-foreground">
                   {setAdminEmployee && employeeRoles[setAdminEmployee.id] === 'admin'
-                    ? t("employeesPage.adminDialog.removeInfo")
-                    : t("employeesPage.adminDialog.makeInfo")}
+                    ? 'Karyawan ini akan kehilangan akses ke dashboard admin dan hanya bisa mengakses tampilan karyawan.'
+                    : 'Karyawan ini akan mendapatkan akses penuh ke dashboard admin termasuk mengelola karyawan, pengaturan, dan laporan.'}
                 </p>
               </div>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setIsSetAdminDialogOpen(false)}>
-                  {t("employeesPage.adminDialog.cancel")}
+                  Batal
                 </Button>
                 <Button onClick={handleSetAdminRole} disabled={isSettingAdmin}>
-                  {isSettingAdmin ? t("employeesPage.adminDialog.saving") : (
+                  {isSettingAdmin ? "Menyimpan..." : (
                     setAdminEmployee && employeeRoles[setAdminEmployee.id] === 'admin' 
-                      ? t("employeesPage.adminDialog.removeAction") 
-                      : t("employeesPage.adminDialog.makeAction")
+                      ? "Hapus Admin" 
+                      : "Jadikan Admin"
                   )}
                 </Button>
               </div>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,6 +37,9 @@ const BusinessTravelRequest = () => {
   const { toast } = useToast();
   const { t } = useTranslation();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [caFile, setCaFile] = useState<File | null>(null);
+  const [caNumber, setCaNumber] = useState("");
+  const [caWarningAck, setCaWarningAck] = useState(false);
   const businessTravelSchema = useMemo(() => makeSchema(t), [t]);
 
   const form = useForm<BusinessTravelFormData>({
@@ -64,23 +68,85 @@ const BusinessTravelRequest = () => {
     return calculateDays(startDate, endDate);
   }, [startDate, endDate]);
 
+  const handleCaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowed = [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+    if (!allowed.includes(file.type)) {
+      toast({ title: "Format file tidak didukung", description: "Gunakan PDF, JPG, PNG, atau DOC/DOCX.", variant: "destructive" });
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast({ title: "Ukuran file terlalu besar", description: "Maksimal 10 MB.", variant: "destructive" });
+      e.target.value = "";
+      return;
+    }
+    setCaFile(file);
+  };
+
   const onSubmit = async (data: BusinessTravelFormData) => {
+    if (!caFile && !caWarningAck) {
+      setCaWarningAck(true);
+      toast({
+        title: "Dokumen CA belum dilampirkan",
+        description:
+          "Tanpa dokumen CA (Cash Advance), tunjangan perjalanan dinas tidak akan dibayarkan. Klik kirim sekali lagi bila tetap ingin melanjutkan.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      const { error } = await supabase.from("business_travel_requests").insert([
-        {
-          user_id: profile?.id,
-          destination: data.destination,
-          purpose: data.purpose,
-          start_date: data.startDate,
-          end_date: data.endDate,
-          total_days: totalDays,
-          notes: data.notes || null,
-        },
-      ]);
+      const { data: inserted, error } = await supabase
+        .from("business_travel_requests")
+        .insert([
+          {
+            user_id: profile?.id,
+            destination: data.destination,
+            purpose: data.purpose,
+            start_date: data.startDate,
+            end_date: data.endDate,
+            total_days: totalDays,
+            notes: data.notes || null,
+            ca_number: caNumber.trim() || null,
+          } as any,
+        ])
+        .select("id")
+        .single();
 
       if (error) throw error;
+
+      // Upload dokumen CA (bila ada)
+      if (caFile && inserted?.id) {
+        const ext = caFile.name.split(".").pop();
+        const path = `${profile?.id}/ca_${inserted.id}_${Date.now()}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from("business-travel-docs")
+          .upload(path, caFile);
+
+        if (upErr) {
+          toast({
+            title: "Pengajuan terkirim, tapi dokumen CA gagal diupload",
+            description: upErr.message,
+            variant: "destructive",
+          });
+        } else {
+          await supabase
+            .from("business_travel_requests")
+            .update({ ca_document_url: path, ca_uploaded_at: new Date().toISOString() } as any)
+            .eq("id", inserted.id);
+        }
+      }
+
 
       const notification = NotificationTemplates.businessTravelSubmitted(
         profile?.full_name || 'Karyawan',
@@ -211,6 +277,34 @@ const BusinessTravelRequest = () => {
                     </FormItem>
                   )}
                 />
+
+                <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="ca-number">Nomor CA (Cash Advance) — opsional</Label>
+                    <Input
+                      id="ca-number"
+                      placeholder="Contoh: CA/2026/09/001"
+                      value={caNumber}
+                      onChange={(e) => setCaNumber(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="ca-doc">Dokumen Cash Advance (CA)</Label>
+                    <Input
+                      id="ca-doc"
+                      type="file"
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                      onChange={handleCaFileChange}
+                    />
+                    {caFile && (
+                      <p className="text-xs text-muted-foreground">File dipilih: {caFile.name}</p>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Format PDF, JPG, PNG, DOC/DOCX. Maksimal 10 MB. Tunjangan perjalanan dinas hanya
+                    dibayarkan bila dokumen CA dilampirkan.
+                  </p>
+                </div>
 
                 <Button
                   type="submit"

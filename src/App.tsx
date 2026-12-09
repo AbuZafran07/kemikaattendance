@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { FCMNotifications } from "./components/FCMNotifications";
@@ -42,16 +42,24 @@ import BusinessTravelRequest from "./pages/BusinessTravelRequest";
 import BusinessTravelHistory from "./pages/BusinessTravelHistory";
 import BusinessTravel from "./pages/BusinessTravel";
 import AttendanceAllowanceSettings from "./pages/AttendanceAllowanceSettings";
+import AttendanceDisciplineSettings from "./pages/AttendanceDisciplineSettings";
+import SpecialLeaveTypesSettings from "./pages/SpecialLeaveTypesSettings";
 import AttendanceAllowanceReport from "./pages/AttendanceAllowanceReport";
+import BusinessTravelAllowanceSettings from "./pages/BusinessTravelAllowanceSettings";
 import AttendanceAuditLog from "./pages/AttendanceAuditLog";
+import AttendanceSecurityReview from "./pages/AttendanceSecurityReview";
+import LupaAbsenAuditLog from "./pages/LupaAbsenAuditLog";
 import ApprovalAuditLog from "./pages/ApprovalAuditLog";
+import EmployeeCoaching from "./pages/EmployeeCoaching";
 import Payroll from "./pages/Payroll";
 import LoanManagement from "./pages/LoanManagement";
 import EmployeePayrollHistory from "./pages/EmployeePayrollHistory";
 import EmployeeLoanHistory from "./pages/EmployeeLoanHistory";
 import TERManagement from "./pages/TERManagement";
 import BuktiPotong1721A1 from "./pages/BuktiPotong1721A1";
+import ResignTaxReconciliation from "./pages/ResignTaxReconciliation";
 import PPh21Report from "./pages/PPh21Report";
+import BPJSReport from "./pages/BPJSReport";
 import PayrollAnalytics from "./pages/PayrollAnalytics";
 import PayrollAuditLog from "./pages/PayrollAuditLog";
 import AnnouncementManagement from "./pages/AnnouncementManagement";
@@ -63,6 +71,17 @@ import PPh21BracketsSettings from "./pages/PPh21BracketsSettings";
 import BackupRestore from "./pages/BackupRestore";
 import DepartmentJabatanSettings from "./pages/DepartmentJabatanSettings";
 import HolidayEventSettings from "./pages/HolidayEventSettings";
+import ContractNotifications from "./pages/ContractNotifications";
+import OrgChart from "./pages/OrgChart";
+import Training from "./pages/Training";
+import EmployeeTrainingPage from "./pages/EmployeeTraining";
+import AssetManagement from "./pages/AssetManagement";
+import ExitManagement from "./pages/ExitManagement";
+import VehicleBooking from "./pages/VehicleBooking";
+import MyVehicleBookings from "./pages/MyVehicleBookings";
+import VehicleBookingDetail from "./pages/VehicleBookingDetail";
+import VehicleManagement from "./pages/VehicleManagement";
+import OAuthConsent from "./pages/OAuthConsent";
 
 const queryClient = new QueryClient();
 const App = () => <QueryClientProvider client={queryClient}>
@@ -73,6 +92,7 @@ const App = () => <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <FCMNotifications />
           <Routes>
+            <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<Login />} />
             <Route path="/reset-password" element={<ResetPassword />} />
@@ -91,18 +111,36 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/dashboard/settings/leave" element={<ProtectedRoute requireAdmin><LeaveSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/overtime" element={<ProtectedRoute requireAdmin><OvertimeSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/attendance-allowance" element={<ProtectedRoute requireAdmin><AttendanceAllowanceSettings /></ProtectedRoute>} />
+            <Route path="/dashboard/settings/business-travel-allowance" element={<ProtectedRoute requireAdmin><BusinessTravelAllowanceSettings /></ProtectedRoute>} />
+            <Route path="/dashboard/settings/attendance-discipline" element={<ProtectedRoute requireAdmin><AttendanceDisciplineSettings /></ProtectedRoute>} />
+            <Route path="/dashboard/settings/special-leave-types" element={<ProtectedRoute requireAdmin><SpecialLeaveTypesSettings /></ProtectedRoute>} />
             <Route path="/dashboard/reports/attendance-allowance" element={<ProtectedRoute requireAdmin><AttendanceAllowanceReport /></ProtectedRoute>} />
             <Route path="/dashboard/attendance/audit-log" element={<ProtectedRoute requireAdmin><AttendanceAuditLog /></ProtectedRoute>} />
+            <Route path="/dashboard/attendance/security-review" element={<ProtectedRoute requireAdmin><AttendanceSecurityReview /></ProtectedRoute>} />
+            <Route path="/dashboard/attendance/lupa-absen-log" element={<ProtectedRoute requireAdmin><LupaAbsenAuditLog /></ProtectedRoute>} />
+            {/* Alasan Telat & Disiplin Absensi sekarang jadi tab di halaman Absensi; rute lama diarahkan ke tab yang sesuai supaya bookmark lama tidak rusak. */}
+            <Route path="/dashboard/attendance/late-reasons" element={<Navigate to="/dashboard/attendance?tab=late-reasons" replace />} />
+            <Route path="/dashboard/coaching" element={<ProtectedRoute requireAdmin><EmployeeCoaching /></ProtectedRoute>} />
+            <Route path="/dashboard/attendance-discipline" element={<Navigate to="/dashboard/attendance?tab=discipline" replace />} />
             <Route path="/dashboard/approval-audit-log" element={<ProtectedRoute requireAdmin><ApprovalAuditLog /></ProtectedRoute>} />
             <Route path="/dashboard/payroll" element={<ProtectedRoute requireAdmin><Payroll /></ProtectedRoute>} />
             <Route path="/dashboard/loans" element={<ProtectedRoute requireAdmin><LoanManagement /></ProtectedRoute>} />
             <Route path="/dashboard/ter-management" element={<ProtectedRoute requireAdmin><TERManagement /></ProtectedRoute>} />
             <Route path="/dashboard/bukti-potong" element={<ProtectedRoute requireAdmin><BuktiPotong1721A1 /></ProtectedRoute>} />
+            <Route path="/dashboard/rekonsiliasi-resign" element={<ProtectedRoute requireAdmin><ResignTaxReconciliation /></ProtectedRoute>} />
             <Route path="/dashboard/reports/pph21" element={<ProtectedRoute requireAdmin><PPh21Report /></ProtectedRoute>} />
+            <Route path="/dashboard/reports/bpjs" element={<ProtectedRoute requireAdmin><BPJSReport /></ProtectedRoute>} />
             <Route path="/dashboard/payroll-analytics" element={<ProtectedRoute requireAdmin><PayrollAnalytics /></ProtectedRoute>} />
             <Route path="/dashboard/payroll-audit-log" element={<ProtectedRoute requireAdmin><PayrollAuditLog /></ProtectedRoute>} />
             <Route path="/dashboard/announcements" element={<ProtectedRoute requireAdmin><AnnouncementManagement /></ProtectedRoute>} />
             <Route path="/dashboard/notifications" element={<ProtectedRoute requireAdmin><Notifications /></ProtectedRoute>} />
+            <Route path="/dashboard/contract-notifications" element={<ProtectedRoute requireAdmin><ContractNotifications /></ProtectedRoute>} />
+            <Route path="/dashboard/org-chart" element={<ProtectedRoute requireAdmin><OrgChart /></ProtectedRoute>} />
+            <Route path="/dashboard/training" element={<ProtectedRoute requireAdmin><Training /></ProtectedRoute>} />
+            <Route path="/dashboard/assets" element={<ProtectedRoute requireAdmin><AssetManagement /></ProtectedRoute>} />
+            <Route path="/dashboard/exit-management" element={<ProtectedRoute requireAdmin><ExitManagement /></ProtectedRoute>} />
+            <Route path="/dashboard/vehicles" element={<ProtectedRoute><VehicleManagement /></ProtectedRoute>} />
+            <Route path="/employee/training" element={<ProtectedRoute><EmployeeTrainingPage /></ProtectedRoute>} />
             <Route path="/employee" element={<ProtectedRoute><EmployeeView /></ProtectedRoute>} />
             <Route path="/employee/face-enrollment" element={<ProtectedRoute><FaceEnrollment /></ProtectedRoute>} />
             <Route path="/employee/leave-request" element={<ProtectedRoute><LeaveRequest /></ProtectedRoute>} />
@@ -116,6 +154,9 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/employee/request-history" element={<ProtectedRoute><RequestHistory /></ProtectedRoute>} />
             <Route path="/employee/profile" element={<ProtectedRoute><EmployeeProfile /></ProtectedRoute>} />
             <Route path="/employee/payroll-history" element={<ProtectedRoute><EmployeePayrollHistory /></ProtectedRoute>} />
+            <Route path="/employee/vehicles" element={<ProtectedRoute><VehicleBooking /></ProtectedRoute>} />
+            <Route path="/employee/vehicles/my" element={<ProtectedRoute><MyVehicleBookings /></ProtectedRoute>} />
+            <Route path="/employee/vehicles/:id" element={<ProtectedRoute><VehicleBookingDetail /></ProtectedRoute>} />
             <Route path="/employee/loans" element={<ProtectedRoute><EmployeeLoanHistory /></ProtectedRoute>} />
             <Route path="/dashboard/settings/notifications" element={<ProtectedRoute requireAdmin><NotificationSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/company-bank" element={<ProtectedRoute requireAdmin><CompanyBankSettings /></ProtectedRoute>} />

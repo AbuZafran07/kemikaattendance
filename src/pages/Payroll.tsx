@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import DecemberReconciliationDialog from "@/components/DecemberReconciliationDialog";
+import { getFullMonthlyWage, getThrWage, preservePaidComponents, type WageBase } from "@/lib/payrollPolicy";
 import PayrollOverrideHistory from "@/components/PayrollOverrideHistory";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +15,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Calculator, FileText, Loader2, DollarSign, Users, TrendingUp, Lock, Download, Building2, FileSpreadsheet, Printer, Landmark, AlertTriangle, Gift, Info, Search, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { Calculator, FileText, Loader2, DollarSign, Users, TrendingUp, Lock, Download, Building2, FileSpreadsheet, Printer, Landmark, AlertTriangle, Gift, Info, Search, ChevronLeft, ChevronRight, ChevronDown, Receipt } from "lucide-react";
 import { exportToExcelFile } from "@/lib/excelExport";
+import BusinessTravelVoucherExportDialog from "@/components/BusinessTravelVoucherExportDialog";
 import {
   calculatePayroll,
+  getTaxableBruto, getEmployerBpjs, getPphLabel, isResignTaxPeriod, splitBpjsKtEmployee,
   calculateOvertimePay,
   calculateOvertimePayPP35,
   formatRupiah,
@@ -39,6 +43,7 @@ import { logPayrollAction, snapshotPayrollRow } from "@/lib/payrollAuditLog";
 import { useAuth } from "@/contexts/AuthContext";
 import { Unlock } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { getFixedAllowanceComponents, DEFAULT_FIXED_ALLOWANCE_COMPONENTS, type FixedAllowanceComponents } from "@/lib/bpjsFixedComponents";
 
 /** Parse "YYYY-MM-DD" as local date (avoids UTC-shift timezone bug) */
 const parseLocalDate = (s: string): Date => {
@@ -54,8 +59,10 @@ interface PayrollData {
   overtime_total: number;
   overtime_hours: number;
   bruto_income: number;
+  bruto_basis?: string;
   bpjs_kesehatan: number;
   bpjs_ketenagakerjaan: number;
+  bpjs_employee_split?: ReturnType<typeof splitBpjsKtEmployee>;
   bpjs_kes_employer: number;
   bpjs_jht_employer: number;
   bpjs_jp_employer: number;
@@ -88,6 +95,7 @@ interface PayrollData {
   bonus_lainnya?: number;
   pengembalian_employee?: number;
   insentif_penjualan?: number;
+  tunjangan_perjalanan_dinas?: number;
 }
 
 interface PayrollPeriod {
@@ -107,6 +115,7 @@ interface DeductionOverride {
 // Income additions per employee before generating
 interface IncomeAddition {
   tunjangan_kehadiran: number;
+  tunjangan_komunikasi: number;
   tunjangan_kesehatan: number;
   bonus_tahunan: number;
   thr: number;
@@ -115,6 +124,7 @@ interface IncomeAddition {
   pengembalian_employee: number;
   insentif_penjualan: number;
   overtime_override: number;
+  tunjangan_perjalanan_dinas: number;
 }
 
 const MONTHS = [
@@ -135,6 +145,7 @@ const Payroll = () => {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [period, setPeriod] = useState<PayrollPeriod | null>(null);
+  const [showTravelVoucherDialog, setShowTravelVoucherDialog] = useState(false);
   const [payrollData, setPayrollData] = useState<PayrollData[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -143,7 +154,7 @@ const Payroll = () => {
   const [showIncomeDialog, setShowIncomeDialog] = useState(false);
   const [deductionOverrides, setDeductionOverrides] = useState<Map<string, DeductionOverride>>(new Map());
   const [incomeAdditions, setIncomeAdditions] = useState<Map<string, IncomeAddition>>(new Map());
-  const [employees, setEmployees] = useState<{ id: string; full_name: string }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; full_name: string; tunjangan_komunikasi?: number; tunjangan_jabatan?: number; tunjangan_operasional?: number }[]>([]);
   const [deductionSearch, setDeductionSearch] = useState("");
   const [incomeSearch, setIncomeSearch] = useState("");
   const [selectedDeductionEmp, setSelectedDeductionEmp] = useState<string | null>(null);
@@ -153,7 +164,8 @@ const Payroll = () => {
     idulFitriDate: string;
     idulFitriName: string;
     cutoffDay: number;
-    profiles: { id: string; full_name: string; join_date: string; basic_salary: number }[];
+    base: WageBase;
+    profiles: { id: string; full_name: string; join_date: string; basic_salary: number; monthly_wage: number }[];
   } | null>(null);
   const [idulFitriAvailability, setIdulFitriAvailability] = useState({ month: selectedMonth, year: selectedYear, found: false });
   const hasIdulFitriInPeriod =
@@ -165,8 +177,12 @@ const Payroll = () => {
   const payrollPerPage = 10;
   const [showUnlockDialog, setShowUnlockDialog] = useState(false);
   const [preGenerateSnapshot, setPreGenerateSnapshot] = useState<Map<string, any> | null>(null);
+  const [facFlags, setFacFlags] = useState<FixedAllowanceComponents>(DEFAULT_FIXED_ALLOWANCE_COMPONENTS);
+
+  useEffect(() => { getFixedAllowanceComponents().then(setFacFlags).catch(() => {}); }, []);
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, userRole } = useAuth();
+  const [showDecemberSimulation, setShowDecemberSimulation] = useState(false);
 
   const years = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
 
@@ -206,6 +222,7 @@ const Payroll = () => {
       for (const row of data || []) {
         newIncome.set(row.user_id, {
           tunjangan_kehadiran: Number(row.tunjangan_kehadiran) || 0,
+          tunjangan_komunikasi: Number((row as any).tunjangan_komunikasi) || 0,
           tunjangan_kesehatan: Number(row.tunjangan_kesehatan) || 0,
           bonus_tahunan: Number(row.bonus_tahunan) || 0,
           thr: Number(row.thr) || 0,
@@ -214,6 +231,7 @@ const Payroll = () => {
           pengembalian_employee: Number(row.pengembalian_employee) || 0,
           insentif_penjualan: Number(row.insentif_penjualan) || 0,
           overtime_override: Number((row as any).overtime_override) || 0,
+          tunjangan_perjalanan_dinas: Number((row as any).tunjangan_perjalanan_dinas) || 0,
         });
         newDeductions.set(row.user_id, {
           loan_deduction: Number(row.loan_deduction) || 0,
@@ -241,7 +259,7 @@ const Payroll = () => {
       }
 
       const records = Array.from(allUserIds).map(userId => {
-        const inc = incomeAdditions.get(userId) || { tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0 };
+        const inc = incomeAdditions.get(userId) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 };
         const ded = deductionOverrides.get(userId) || { loan_deduction: 0, other_deduction: 0, deduction_notes: "" };
         // Only save if there's any non-zero value
         const hasData = Object.values(inc).some(v => Number(v) > 0) || ded.loan_deduction > 0 || ded.other_deduction > 0 || ded.deduction_notes.trim().length > 0;
@@ -281,21 +299,24 @@ const Payroll = () => {
         if (existingPeriod?.id) {
           for (const userId of allUserIds) {
             const inc = incomeAdditions.get(userId) || {
-              tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
+              tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
               thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-              pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0,
+              pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
+            };
+            const updatePayload: Record<string, number> = {
+              tunjangan_komunikasi: Number(inc.tunjangan_komunikasi) || 0,
+              tunjangan_kesehatan: Number(inc.tunjangan_kesehatan) || 0,
+              bonus_tahunan: Number(inc.bonus_tahunan) || 0,
+              thr: Number(inc.thr) || 0,
+              insentif_kinerja: Number(inc.insentif_kinerja) || 0,
+              bonus_lainnya: Number(inc.bonus_lainnya) || 0,
+              pengembalian_employee: Number(inc.pengembalian_employee) || 0,
+              insentif_penjualan: Number(inc.insentif_penjualan) || 0,
+              tunjangan_perjalanan_dinas: Number((inc as any).tunjangan_perjalanan_dinas) || 0,
             };
             await supabase
               .from("payroll")
-              .update({
-                tunjangan_kesehatan: Number(inc.tunjangan_kesehatan) || 0,
-                bonus_tahunan: Number(inc.bonus_tahunan) || 0,
-                thr: Number(inc.thr) || 0,
-                insentif_kinerja: Number(inc.insentif_kinerja) || 0,
-                bonus_lainnya: Number(inc.bonus_lainnya) || 0,
-                pengembalian_employee: Number(inc.pengembalian_employee) || 0,
-                insentif_penjualan: Number(inc.insentif_penjualan) || 0,
-              })
+              .update(updatePayload)
               .eq("user_id", userId)
               .eq("period_id", existingPeriod.id);
           }
@@ -317,6 +338,8 @@ const Payroll = () => {
   const fetchPayrollData = async () => {
     setLoading(true);
     try {
+      const { data: displayBpjsConfig, error: displayBpjsError } = await supabase.rpc("get_bpjs_config");
+      const splitConfig = displayBpjsError ? undefined : displayBpjsConfig as unknown as BPJSRatesConfig;
       const { data: periodData } = await supabase
         .from("payroll_periods").select("*")
         .eq("month", selectedMonth).eq("year", selectedYear).maybeSingle();
@@ -349,13 +372,18 @@ const Payroll = () => {
 
       const enriched: PayrollData[] = filteredPayrolls.map((p) => ({
         ...p,
+        // Allocate from the raw saved payroll row BEFORE presentation/profile enrichment.
+        bpjs_employee_split: splitBpjsKtEmployee(p, splitConfig, periodData.month, periodData.year),
         employee_name: profileMap.get(p.user_id)?.name || "Unknown",
         departemen: profileMap.get(p.user_id)?.dept || "-",
         jabatan: profileMap.get(p.user_id)?.jabatan || "-",
         nik: profileMap.get(p.user_id)?.nik || "-",
-        tunjangan_komunikasi: profileMap.get(p.user_id)?.tunjangan_komunikasi || 0,
+        // Tunj. Komunikasi: pakai nilai manual yang TERSIMPAN di payroll (bukan plafon profil),
+        // sehingga Detail Slip & Tunj. Kehadiran (hasil pengurangan) konsisten dengan input manual.
+        tunjangan_komunikasi: Number((p as any).tunjangan_komunikasi) || 0,
         tunjangan_jabatan: profileMap.get(p.user_id)?.tunjangan_jabatan || 0,
         tunjangan_operasional: profileMap.get(p.user_id)?.tunjangan_operasional || 0,
+        tunjangan_perjalanan_dinas: Number((p as any).tunjangan_perjalanan_dinas) || 0,
       }));
 
       enriched.sort((a, b) => (a.employee_name || "").localeCompare(b.employee_name || ""));
@@ -556,17 +584,23 @@ const Payroll = () => {
 
   const openIncomeDialog = async () => {
     const [{ data: empsRaw }, { data: adminRoles }] = await Promise.all([
-      supabase.from("profiles").select("id, full_name").eq("status", "Active").order("full_name"),
+      supabase.from("profiles").select("id, full_name, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional").eq("status", "Active").order("full_name"),
       supabase.from("user_roles").select("user_id").eq("role", "admin"),
     ]);
     const adminIds = new Set((adminRoles || []).map(r => r.user_id));
-    const emps = (empsRaw || []).filter(e => !adminIds.has(e.id));
+    const emps = (empsRaw || []).filter((e: any) => !adminIds.has(e.id)).map((e: any) => ({
+      id: e.id,
+      full_name: e.full_name,
+      tunjangan_komunikasi: Number(e.tunjangan_komunikasi) || 0,
+      tunjangan_jabatan: Number(e.tunjangan_jabatan) || 0,
+      tunjangan_operasional: Number(e.tunjangan_operasional) || 0,
+    }));
     setEmployees(emps);
 
     const additions = new Map<string, IncomeAddition>(incomeAdditions);
     for (const emp of emps || []) {
       if (!additions.has(emp.id)) {
-        additions.set(emp.id, { tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0 });
+        additions.set(emp.id, { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 });
       }
     }
     setIncomeAdditions(additions);
@@ -576,13 +610,17 @@ const Payroll = () => {
   const updateIncome = (userId: string, field: keyof IncomeAddition, value: string) => {
     setIncomeAdditions(prev => {
       const next = new Map(prev);
-      const current = next.get(userId) || { tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0 };
+      const current = next.get(userId) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 };
       next.set(userId, { ...current, [field]: Number(value) || 0 });
       return next;
     });
   };
 
   const handleAutoCalculateTHR = async () => {
+    if (selectedYear < 2027) {
+      toast({ title: "THR 2026 tidak dihitung ulang", description: "Dasar upah baru berlaku mulai THR 2027; nilai yang sudah dibayar tetap dipertahankan." });
+      return;
+    }
     setCalculatingThr(true);
     try {
       // 1. Find Idul Fitri date from holidays in overtime_policy
@@ -597,7 +635,7 @@ const Payroll = () => {
 
       const idulFitriKeywords = ["idul fitri", "lebaran", "eid al-fitr", "idulfitri"];
       const idulFitriHolidays = holidays.filter((h) =>
-        idulFitriKeywords.some((kw) => h.name.toLowerCase().includes(kw))
+        h.date.startsWith(`${selectedYear}-`) && idulFitriKeywords.some((kw) => h.name.toLowerCase().includes(kw))
       );
 
       if (idulFitriHolidays.length === 0) {
@@ -616,10 +654,13 @@ const Payroll = () => {
 
       // 2. Fetch employee profiles and cutoff setting
       const empIds = employees.map((e) => e.id);
-      const [profilesResult, cutoffResult] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, join_date, basic_salary").in("id", empIds),
+      const [profilesResult, cutoffResult, wageResult, thrBpjsResult] = await Promise.all([
+        supabase.from("profiles").select("id, full_name, join_date, basic_salary, tunjangan_jabatan, tunjangan_operasional").in("id", empIds),
         supabase.from("system_settings").select("value").eq("key", "attendance_allowance").maybeSingle(),
+        supabase.rpc("get_payroll_wage_bases"), supabase.rpc("get_bpjs_config"),
       ]);
+      if (wageResult.error || thrBpjsResult.error) throw new Error("Tidak dapat memuat dasar upah THR");
+      const thrBase: WageBase = (wageResult.data as any)?.thr_base === "basic_only" ? "basic_only" : "basic_plus_fixed";
       const profiles = profilesResult.data;
       const cutoffDay = (cutoffResult.data?.value as any)?.cutoff_day || 21;
 
@@ -641,9 +682,10 @@ const Payroll = () => {
             full_name: p.full_name,
             join_date: p.join_date,
             basic_salary: Number(p.basic_salary) || 0,
+            monthly_wage: getThrWage(p, selectedYear, thrBase, thrBpjsResult.data as unknown as BPJSRatesConfig),
           };
         })
-        .filter(Boolean) as { id: string; full_name: string; join_date: string; basic_salary: number }[];
+        .filter(Boolean) as { id: string; full_name: string; join_date: string; basic_salary: number; monthly_wage: number }[];
 
       if (eligibleProfiles.length === 0) {
         toast({ title: t("payrollPage.toast.noEligibleTitle"), description: t("payrollPage.toast.noEligibleDesc"), variant: "destructive" });
@@ -655,6 +697,7 @@ const Payroll = () => {
         idulFitriName,
         cutoffDay,
         profiles: eligibleProfiles,
+        base: thrBase,
       });
     } catch (error: any) {
       console.error("Error fetching THR data:", error);
@@ -674,7 +717,7 @@ const Payroll = () => {
       const next = new Map(prev);
       for (const profile of thrConfirmData.profiles) {
         const joinDate = parseLocalDate(profile.join_date);
-        const basicSalary = profile.basic_salary;
+        const basicSalary = profile.monthly_wage;
 
         if (refDate.getTime() < joinDate.getTime()) continue;
 
@@ -689,9 +732,9 @@ const Payroll = () => {
 
         if (thrAmount > 0) {
           const current = next.get(profile.id) || {
-            tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
+            tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
             thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-            pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0,
+            pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
           };
           next.set(profile.id, { ...current, thr: thrAmount });
           updatedCount++;
@@ -725,6 +768,7 @@ const Payroll = () => {
     setGenerating(true);
     try {
       let periodId: string;
+      const preserved2026 = new Map<string, { thr: number; overtime_total: number; overtime_hours: number }>();
       const { data: existingPeriod } = await supabase
         .from("payroll_periods").select("id, status")
         .eq("month", selectedMonth).eq("year", selectedYear).maybeSingle();
@@ -736,6 +780,11 @@ const Payroll = () => {
 
       if (existingPeriod) {
         periodId = existingPeriod.id;
+        if (selectedYear === 2026) {
+          const { data: paid, error: paidError } = await supabase.from("payroll").select("user_id, thr, overtime_total, overtime_hours").eq("period_id", periodId);
+          if (paidError) throw paidError;
+          for (const row of paid || []) preserved2026.set(row.user_id, row);
+        }
         await supabase.from("payroll").delete().eq("period_id", periodId);
 
         // Revert any previously scheduled/paid loan installments for this period back to pending,
@@ -800,11 +849,13 @@ const Payroll = () => {
       const periodStartStr = format(periodStartDate, "yyyy-MM-dd");
       const periodEndStr = format(periodEndDate, "yyyy-MM-dd");
 
-      // Active employees + Resigned employees whose resign_date falls within this cutoff period
+      // Active employees + Resigned employees whose resign_date >= period start
+      // (still worked at least part of this cutoff period — payroll wajib tetap muncul,
+      //  prorate dihitung di calculateProrateFactorWithResign)
       const { data: empsRaw } = await supabase
         .from("profiles")
         .select("id, full_name, basic_salary, ptkp_status, status, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional, bpjs_kesehatan_enabled, bpjs_ketenagakerjaan_enabled, join_date, resign_date")
-        .or(`status.eq.Active,and(status.eq.Resigned,resign_date.gte.${periodStartStr},resign_date.lte.${periodEndStr})`);
+        .or(`status.eq.Active,and(status.eq.Resigned,resign_date.gte.${periodStartStr})`);
 
       // Exclude admin users from payroll
       const { data: adminRoles } = await supabase
@@ -908,9 +959,9 @@ const Payroll = () => {
               const next = new Map(prev);
               for (const [uid, info] of medicalMap.entries()) {
                 const cur = next.get(uid) || {
-                  tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
+                  tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
                   thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-                  pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0,
+                  pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
                 };
                 // REPLACE: nilai sync = single source of truth untuk periode ini
                 cur.tunjangan_kesehatan = info.total;
@@ -923,9 +974,9 @@ const Payroll = () => {
             // segera melihat nilai terbaru tanpa menunggu re-render.
             for (const [uid, info] of medicalMap.entries()) {
               const cur = incomeAdditions.get(uid) || {
-                tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
+                tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
                 thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-                pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0,
+                pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
               };
               cur.tunjangan_kesehatan = info.total;
               incomeAdditions.set(uid, cur);
@@ -1012,25 +1063,35 @@ const Payroll = () => {
         });
       }
 
-      // For December reconciliation: fetch actual yearly data from Jan-Nov
+      const { data: wageBases, error: wageError } = await supabase.rpc("get_payroll_wage_bases");
+      if (wageError) throw wageError;
+      const overtimeBase: WageBase = (wageBases as any)?.overtime_base === "basic_only" ? "basic_only" : "basic_plus_fixed";
+      const previousMonthCounts = new Map<string, Set<number>>();
+      const { start: taxPeriodStart, end: taxPeriodEnd } = getCutoffPeriodBounds(selectedMonth, selectedYear, cutoffDayPre);
+      // Read prior actual payroll for December or an employee last tax period.
       let pphJanNovMap = new Map<string, number>();
       let brutoJanNovMap = new Map<string, number>();
       let bpjsKtJanNovMap = new Map<string, number>();
-      if (selectedMonth === 12) {
+      if (selectedMonth === 12 || emps.some((emp: any) => isResignTaxPeriod(emp.resign_date ? parseLocalDate(emp.resign_date) : null, taxPeriodStart, taxPeriodEnd))) {
         // Get all period IDs for Jan-Nov of this year
         const { data: prevPeriods } = await supabase
-          .from("payroll_periods").select("id")
-          .eq("year", selectedYear).lt("month", 12);
+          .from("payroll_periods").select("id, month")
+          .eq("year", selectedYear).lt("month", selectedMonth);
         
         if (prevPeriods && prevPeriods.length > 0) {
           const prevPeriodIds = prevPeriods.map(p => p.id);
           const { data: prevPayrolls } = await supabase
-            .from("payroll").select("user_id, pph21_monthly, bruto_income, bpjs_ketenagakerjaan")
+            .from("payroll").select("user_id, period_id, pph21_monthly, bruto_income, bruto_basis, bpjs_jht_employer, bpjs_jp_employer, bpjs_ketenagakerjaan")
             .in("period_id", prevPeriodIds);
           
+          const periodMonthMap = new Map(prevPeriods.map(p => [p.id, p.month]));
           for (const pp of prevPayrolls || []) {
+            const months = previousMonthCounts.get(pp.user_id) || new Set<number>();
+            const priorMonth = periodMonthMap.get(pp.period_id);
+            if (priorMonth) months.add(priorMonth);
+            previousMonthCounts.set(pp.user_id, months);
             pphJanNovMap.set(pp.user_id, (pphJanNovMap.get(pp.user_id) || 0) + pp.pph21_monthly);
-            brutoJanNovMap.set(pp.user_id, (brutoJanNovMap.get(pp.user_id) || 0) + pp.bruto_income);
+            brutoJanNovMap.set(pp.user_id, (brutoJanNovMap.get(pp.user_id) || 0) + getTaxableBruto(pp));
             bpjsKtJanNovMap.set(pp.user_id, (bpjsKtJanNovMap.get(pp.user_id) || 0) + pp.bpjs_ketenagakerjaan);
           }
         }
@@ -1076,7 +1137,7 @@ const Payroll = () => {
 
         const fullBasicSalary = Number(emp.basic_salary) || 0;
         const basicSalary = Math.round(fullBasicSalary * prorateFactor);
-        const overtimeHours = overtimeHoursMap.get(emp.id) || 0;
+        let overtimeHours = overtimeHoursMap.get(emp.id) || 0;
         const ded = deductionOverrides.get(emp.id);
         const inc = incomeAdditions.get(emp.id);
         const loanDed = loanDeductionMap.get(emp.id);
@@ -1087,7 +1148,7 @@ const Payroll = () => {
         } else {
           const entries = overtimeEntriesMap.get(emp.id) || [];
           for (const entry of entries) {
-            overtimeTotal += calculateOvertimePayPP35(fullBasicSalary, entry.hours, entry.dayType, workDaysPerWeek).total;
+            overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek).total;
           }
         }
         const ptkpStatus = emp.ptkp_status || "TK/0";
@@ -1097,20 +1158,39 @@ const Payroll = () => {
         const attendanceAllowance = (inc?.tunjangan_kehadiran && inc.tunjangan_kehadiran > 0) ? inc.tunjangan_kehadiran : autoAttendanceAllowance;
 
         // Fixed allowances from profile (prorated)
-        const tunjanganKomunikasi = Math.round((Number(emp.tunjangan_komunikasi) || 0) * prorateFactor);
+        // Tunj. Komunikasi: murni dari input manual dialog Tambahan Penghasilan (tidak tetap).
+        // Dibatasi (cap) oleh nilai maks pada profil karyawan (profiles.tunjangan_komunikasi) bila > 0.
+        const komunikasiInput = Number(inc?.tunjangan_komunikasi) || 0;
+        const komunikasiMax = Number(emp.tunjangan_komunikasi) || 0;
+        const tunjanganKomunikasi = komunikasiMax > 0 ? Math.min(komunikasiInput, komunikasiMax) : komunikasiInput;
         const tunjanganJabatan = Math.round((Number(emp.tunjangan_jabatan) || 0) * prorateFactor);
         const tunjanganOperasional = Math.round((Number(emp.tunjangan_operasional) || 0) * prorateFactor);
         const fixedAllowances = tunjanganKomunikasi + tunjanganJabatan + tunjanganOperasional;
 
+        // Komponen tunjangan tetap untuk DPP BPJS (hormati flag fixed_allowance_components dari BPJS Settings).
+        // Default: Jabatan & Operasional = tetap; Komunikasi = tidak tetap (Tambahan Penghasilan).
+        const fac = (bpjsConfig as any)?.fixed_allowance_components || {};
+        const facJabatan = fac.jabatan === undefined ? true : !!fac.jabatan;
+        const facKomunikasi = fac.komunikasi === undefined ? false : !!fac.komunikasi;
+        const facOperasional = fac.operasional === undefined ? true : !!fac.operasional;
+        const bpjsFixedAllowance =
+          (facJabatan ? tunjanganJabatan : 0) +
+          (facKomunikasi ? tunjanganKomunikasi : 0) +
+          (facOperasional ? tunjanganOperasional : 0);
+
         // Incidental income from dialog (exclude tunjangan_kehadiran as it's handled separately)
         const tunjanganKesehatan = inc?.tunjangan_kesehatan || 0;
         const bonusTahunan = inc?.bonus_tahunan || 0;
-        const thr = inc?.thr || 0;
+        const preserved = preservePaidComponents(selectedYear, selectedMonth, preserved2026.get(emp.id), { thr: inc?.thr || 0, overtime_total: overtimeTotal, overtime_hours: overtimeHours });
+        const thr = preserved.thr;
+        overtimeTotal = preserved.overtime_total;
+        overtimeHours = preserved.overtime_hours;
         const insentifKinerja = inc?.insentif_kinerja || 0;
         const bonusLainnya = inc?.bonus_lainnya || 0;
         const pengembalianEmployee = inc?.pengembalian_employee || 0;
         const insentifPenjualan = inc?.insentif_penjualan || 0;
-        const incidentalIncome = tunjanganKesehatan + bonusTahunan + thr + insentifKinerja + bonusLainnya + pengembalianEmployee + insentifPenjualan;
+        const tunjanganPerjalananDinas = (inc as any)?.tunjangan_perjalanan_dinas || 0;
+        const incidentalIncome = tunjanganKesehatan + bonusTahunan + thr + insentifKinerja + bonusLainnya + pengembalianEmployee + insentifPenjualan + tunjanganPerjalananDinas;
 
         // Total allowance = attendance + fixed + incidental
         const totalAllowance = attendanceAllowance + fixedAllowances + incidentalIncome;
@@ -1137,10 +1217,13 @@ const Payroll = () => {
 
         const result = calculatePayroll({
           basicSalary, allowance: totalAllowance, overtimeTotal, ptkpStatus, overtimeHours,
+          fixedAllowance: bpjsFixedAllowance,
           loanDeduction: finalLoanDeduction,
           otherDeduction: finalOtherDeduction,
           deductionNotes: mergedNotes,
-          month: selectedMonth,
+          month: selectedMonth, year: selectedYear,
+          monthsWorked: (previousMonthCounts.get(emp.id)?.size || 0) + 1,
+          lastTaxPeriod: isResignTaxPeriod(resignDate, taxPeriodStart, taxPeriodEnd),
           terRates: terRatesForEmp,
           totalPphJanNov: pphJanNovMap.get(emp.id) || 0,
           bpjsKesehatanEnabled: emp.bpjs_kesehatan_enabled !== false,
@@ -1155,6 +1238,7 @@ const Payroll = () => {
 
         return {
           user_id: emp.id, period_id: periodId, ...result,
+          deduction_notes: [result.deduction_notes, isResignTaxPeriod(resignDate, taxPeriodStart, taxPeriodEnd) ? "Masa pajak terakhir (resign)" : ""].filter(Boolean).join(" | "),
           // Breakdown data (client-side only, not persisted to DB)
           tunjangan_komunikasi: tunjanganKomunikasi,
           tunjangan_jabatan: tunjanganJabatan,
@@ -1166,6 +1250,7 @@ const Payroll = () => {
           bonus_lainnya: bonusLainnya,
           pengembalian_employee: pengembalianEmployee,
           insentif_penjualan: insentifPenjualan,
+          tunjangan_perjalanan_dinas: tunjanganPerjalananDinas,
         };
       });
 
@@ -1471,12 +1556,15 @@ const Payroll = () => {
       bonus_tahunan: item.bonus_tahunan || 0,
       bonus_lainnya: item.bonus_lainnya || 0,
       pengembalian_employee: item.pengembalian_employee || 0,
+      tunjangan_perjalanan_dinas: item.tunjangan_perjalanan_dinas || 0,
       bpjs_ketenagakerjaan: item.bpjs_ketenagakerjaan,
+      bpjs_employee_split: item.bpjs_employee_split,
       bpjs_kesehatan: item.bpjs_kesehatan,
       loan_deduction: item.loan_deduction,
       other_deduction: item.other_deduction,
       pph21_monthly: item.pph21_monthly,
       bruto_income: item.bruto_income,
+      bruto_basis: item.bruto_basis,
       netto_income: item.netto_income,
       take_home_pay: item.take_home_pay,
       bpjs_jht_employer: item.bpjs_jht_employer,
@@ -1504,7 +1592,7 @@ const Payroll = () => {
   const safePage = Math.min(payrollPage, payrollTotalPages);
   const paginatedPayroll = filteredPayroll.slice((safePage - 1) * payrollPerPage, safePage * payrollPerPage);
 
-  const totalBruto = payrollData.reduce((s, p) => s + p.bruto_income, 0);
+  const totalBruto = payrollData.reduce((s, p) => s + getTaxableBruto(p), 0);
   const totalTHP = payrollData.reduce((s, p) => s + p.take_home_pay, 0);
   const totalPPh = payrollData.reduce((s, p) => s + p.pph21_monthly, 0);
   const totalEmployerBpjs = payrollData.reduce((s, p) => s + p.bpjs_kes_employer + p.bpjs_jht_employer + p.bpjs_jp_employer + p.bpjs_jkk_employer + p.bpjs_jkm_employer, 0);
@@ -1522,8 +1610,9 @@ const Payroll = () => {
       "Tunj. Komunikasi": item.tunjangan_komunikasi || 0,
       "Tunj. Jabatan": item.tunjangan_jabatan || 0,
       "Tunj. Operasional": item.tunjangan_operasional || 0,
-      "Tunj. Kehadiran": item.allowance - (item.tunjangan_komunikasi || 0) - (item.tunjangan_jabatan || 0) - (item.tunjangan_operasional || 0) - (item.tunjangan_kesehatan || 0) - (item.bonus_tahunan || 0) - (item.thr || 0) - (item.insentif_kinerja || 0) - (item.bonus_lainnya || 0) - (item.pengembalian_employee || 0) - (item.insentif_penjualan || 0),
+      "Tunj. Kehadiran": item.allowance - (item.tunjangan_komunikasi || 0) - (item.tunjangan_jabatan || 0) - (item.tunjangan_operasional || 0) - (item.tunjangan_kesehatan || 0) - (item.bonus_tahunan || 0) - (item.thr || 0) - (item.insentif_kinerja || 0) - (item.bonus_lainnya || 0) - (item.pengembalian_employee || 0) - (item.insentif_penjualan || 0) - (item.tunjangan_perjalanan_dinas || 0),
       "Tunj. Kesehatan": item.tunjangan_kesehatan || 0,
+      "Tunj. Perjalanan Dinas": item.tunjangan_perjalanan_dinas || 0,
       "Bonus Tahunan": item.bonus_tahunan || 0,
       "THR": item.thr || 0,
       "Insentif Kinerja": item.insentif_kinerja || 0,
@@ -1532,9 +1621,13 @@ const Payroll = () => {
       "Pengembalian": item.pengembalian_employee || 0,
       "Lembur (Jam)": item.overtime_hours,
       "Lembur (Rp)": item.overtime_total,
-      "Bruto": item.bruto_income,
+      "Bruto pajak": getTaxableBruto(item),
+      "Biaya perusahaan (BPJS)": getEmployerBpjs(item),
       "BPJS Kes (1%)": item.bpjs_kesehatan,
       "BPJS TK+JP (3%)": item.bpjs_ketenagakerjaan,
+      "JHT Karyawan": (item.bpjs_employee_split ?? splitBpjsKtEmployee(item, undefined, selectedMonth, selectedYear)).jht,
+      "JP Karyawan": (item.bpjs_employee_split ?? splitBpjsKtEmployee(item, undefined, selectedMonth, selectedYear)).jp,
+      "Keterangan JHT/JP": item.bpjs_employee_split?.estimated === false ? "" : "perkiraan",
       "Pot. Pinjaman": item.loan_deduction,
       "Pot. Lainnya": item.other_deduction,
       "Netto": item.netto_income,
@@ -1542,6 +1635,7 @@ const Payroll = () => {
       "PKP": item.pkp,
       "PPh 21 Mode": item.pph21_mode === 'TER' && item.pph21_ter_rate != null ? `TER (${item.pph21_ter_rate.toFixed(2)}%)` : item.pph21_mode,
       "PPh 21": item.pph21_monthly,
+      "Keterangan PPh": getPphLabel(item.pph21_monthly),
       "Take Home Pay": item.take_home_pay,
       "BPJS Kes Perusahaan (4%)": item.bpjs_kes_employer,
       "JHT Perusahaan (3.7%)": item.bpjs_jht_employer,
@@ -1582,7 +1676,7 @@ const Payroll = () => {
 
   // ── e-Payroll Bank Preview ──
   const [showBankPreview, setShowBankPreview] = useState(false);
-  const [bankPreviewData, setBankPreviewData] = useState<{ bankAccountNumber: string; fullName: string; amount: number; nik: string; email: string; bankName: string; seqNumber: number }[]>([]);
+  const [bankPreviewData, setBankPreviewData] = useState<{ bankAccountNumber: string; fullName: string; amount: number; baseAmount: number; nik: string; email: string; bankName: string; seqNumber: number; tunjanganDinas: number; includeTunjDinas: boolean; includesResignMonth?: { month: number; year: number; amount: number } | null }[]>([]);
   const [bankCompanyConfig, setBankCompanyConfig] = useState<{ account_number: string; bank_name: string } | null>(null);
   const [exportingBankPayroll, setExportingBankPayroll] = useState(false);
   const [loadingBankPreview, setLoadingBankPreview] = useState(false);
@@ -1620,16 +1714,101 @@ const Payroll = () => {
 
       const employees = payrollData.map((item, idx) => {
         const profile = profileMap.get(item.user_id);
+        const tunjDinas = Number(item.tunjangan_perjalanan_dinas || 0);
+        const baseAmt = item.take_home_pay - (item.thr || 0) - tunjDinas;
         return {
           bankAccountNumber: profile?.bank_account_number || "",
           fullName: profile?.full_name || item.employee_name || "-",
-          amount: item.take_home_pay - (item.thr || 0),
+          amount: baseAmt,
+          baseAmount: baseAmt,
           nik: profile?.nik || item.nik || "",
           email: profile?.email || "",
           bankName: profile?.bank_name || "",
           seqNumber: idx + 1,
+          tunjanganDinas: tunjDinas,
+          includeTunjDinas: false,
+          includesResignMonth: null as { month: number; year: number; amount: number } | null,
         };
       });
+
+      // ── Merge prorated THP of resign-month (next period) for employees with pending Final Settlement ──
+      // Use case: Karyawan resign awal bulan berikutnya → THP prorata bulan resign digabung ke transfer bulan ini.
+      const nextMonth = selectedMonth === 12 ? 1 : selectedMonth + 1;
+      const nextYear = selectedMonth === 12 ? selectedYear + 1 : selectedYear;
+      try {
+        const { data: pendingSettlements } = await (supabase as any)
+          .from("final_settlements")
+          .select("user_id, period_month, period_year")
+          .eq("status", "pending")
+          .eq("period_month", nextMonth)
+          .eq("period_year", nextYear);
+
+        if (pendingSettlements && pendingSettlements.length > 0) {
+          const resignUserIds = pendingSettlements.map((s: any) => s.user_id);
+          // payroll table uses period_id (FK → payroll_periods); resolve it first
+          const { data: nextPeriod } = await supabase
+            .from("payroll_periods")
+            .select("id")
+            .eq("month", nextMonth)
+            .eq("year", nextYear)
+            .maybeSingle();
+          const { data: nextPayrolls } = nextPeriod?.id
+            ? await (supabase as any)
+                .from("payroll")
+                .select("user_id, take_home_pay, thr, tunjangan_perjalanan_dinas")
+                .eq("period_id", nextPeriod.id)
+                .in("user_id", resignUserIds)
+            : { data: [] as any[] };
+
+          const missingPayroll: string[] = [];
+          for (const settle of pendingSettlements) {
+            const np = nextPayrolls?.find((p: any) => p.user_id === settle.user_id);
+            const profile = profileMap.get(settle.user_id);
+            const profileName = profile?.full_name || "-";
+            if (!np) {
+              missingPayroll.push(profileName);
+              continue;
+            }
+            const extraAmt = (Number(np.take_home_pay) || 0) - (Number(np.thr) || 0) - (Number(np.tunjangan_perjalanan_dinas) || 0);
+            if (extraAmt <= 0) continue;
+
+            const existingIdx = employees.findIndex(e => e.nik === (profile?.nik || ""));
+            if (existingIdx >= 0) {
+              employees[existingIdx].amount += extraAmt;
+              employees[existingIdx].includesResignMonth = { month: nextMonth, year: nextYear, amount: extraAmt };
+            } else {
+              // Karyawan tidak ada di payroll bulan ini (mis. resign tanpa kerja bulan ini) → tambahkan baris baru
+              if (!profile) continue;
+              employees.push({
+                bankAccountNumber: profile.bank_account_number || "",
+                fullName: profile.full_name || "-",
+                amount: extraAmt,
+                baseAmount: 0,
+                nik: profile.nik || "",
+                email: profile.email || "",
+                bankName: profile.bank_name || "",
+                seqNumber: employees.length + 1,
+                tunjanganDinas: 0,
+                includeTunjDinas: false,
+                includesResignMonth: { month: nextMonth, year: nextYear, amount: extraAmt },
+              });
+            }
+          }
+
+          if (missingPayroll.length > 0) {
+            toast({
+              title: "Payroll bulan resign belum dibuat",
+              description: `THP bulan ${monthLabel(nextMonth)} ${nextYear} belum di-generate untuk: ${missingPayroll.join(", ")}. Generate payroll periode tsb agar bisa digabung ke transfer ini.`,
+              variant: "destructive",
+            });
+          }
+        }
+      } catch (mergeErr) {
+        console.warn("Failed to merge resign-month THP:", mergeErr);
+      }
+
+      // Re-number sequence
+      employees.forEach((e, i) => { e.seqNumber = i + 1; });
 
       setBankPreviewData(employees);
       setShowBankPreview(true);
@@ -1660,6 +1839,95 @@ const Payroll = () => {
       toast({ title: t("payrollPage.toast.exportFailed"), description: error.message, variant: "destructive" });
     } finally {
       setExportingBankPayroll(false);
+    }
+  };
+
+  // ── e-Payroll Final Settlement (resigned employees, separate from monthly payroll) ──
+  const [showFinalSettlementBank, setShowFinalSettlementBank] = useState(false);
+  const [finalSettlementBankData, setFinalSettlementBankData] = useState<{ bankAccountNumber: string; fullName: string; amount: number; nik: string; email: string; bankName: string; seqNumber: number; settlementId: string }[]>([]);
+  const [finalSettlementCompanyConfig, setFinalSettlementCompanyConfig] = useState<{ account_number: string; bank_name: string } | null>(null);
+  const [loadingFinalSettlementBank, setLoadingFinalSettlementBank] = useState(false);
+  const [exportingFinalSettlementBank, setExportingFinalSettlementBank] = useState(false);
+
+  const handleOpenFinalSettlementBankPreview = async () => {
+    setLoadingFinalSettlementBank(true);
+    try {
+      const { data: settingsData } = await supabase
+        .from("system_settings").select("value").eq("key", "company_bank_config").single();
+      const companyConfig = settingsData?.value as any;
+      if (!companyConfig?.account_number) {
+        toast({ title: "Konfigurasi bank belum lengkap", description: "Atur rekening perusahaan di Settings → Company Bank.", variant: "destructive" });
+        return;
+      }
+      setFinalSettlementCompanyConfig(companyConfig);
+
+      const { data: settlements, error } = await (supabase as any)
+        .from("final_settlements")
+        .select("id, user_id, net_amount, status, pesangon_amount, loan_payoff")
+        .eq("status", "pending")
+        .gt("net_amount", 0);
+      if (error) throw error;
+      if (!settlements || settlements.length === 0) {
+        toast({ title: "Tidak ada Final Settlement", description: "Belum ada karyawan resign dengan settlement pending." });
+        return;
+      }
+
+      const userIds = settlements.map((s: any) => s.user_id);
+      const { data: profiles } = await supabase
+        .from("profiles").select("id, bank_account_number, bank_name, full_name, nik, email").in("id", userIds);
+      const profileMap = new Map(profiles?.map(p => [p.id, p]) || []);
+
+      const employees = settlements.map((s: any, idx: number) => {
+        const profile = profileMap.get(s.user_id);
+        return {
+          bankAccountNumber: profile?.bank_account_number || "",
+          fullName: profile?.full_name || "-",
+          amount: Number(s.net_amount) || 0,
+          nik: profile?.nik || "",
+          email: profile?.email || "",
+          bankName: profile?.bank_name || "",
+          seqNumber: idx + 1,
+          settlementId: s.id,
+        };
+      });
+
+      setFinalSettlementBankData(employees);
+      setShowFinalSettlementBank(true);
+    } catch (e: any) {
+      toast({ title: "Gagal memuat", description: e.message, variant: "destructive" });
+    } finally {
+      setLoadingFinalSettlementBank(false);
+    }
+  };
+
+  const finalSettlementIncomplete = finalSettlementBankData.filter(e => !e.bankAccountNumber || !e.bankName);
+
+  const handleConfirmFinalSettlementBankExport = async () => {
+    if (!finalSettlementCompanyConfig) return;
+    setExportingFinalSettlementBank(true);
+    try {
+      const { generateBankPayrollCSV, downloadBankPayrollFile } = await import("@/lib/bankPayrollExport");
+      const csvContent = generateBankPayrollCSV(
+        { companyAccountNumber: finalSettlementCompanyConfig.account_number, companyBankName: finalSettlementCompanyConfig.bank_name },
+        finalSettlementBankData,
+        selectedMonth,
+        selectedYear,
+        'FINAL SETTLEMENT'
+      );
+      downloadBankPayrollFile(csvContent, selectedMonth, selectedYear, 'e-payroll-FinalSettlement');
+
+      // Mark as paid
+      const ids = finalSettlementBankData.map(e => e.settlementId);
+      await (supabase as any).from("final_settlements")
+        .update({ status: "paid", paid_at: new Date().toISOString() })
+        .in("id", ids);
+
+      toast({ title: "Export berhasil", description: "Final Settlement telah ditandai sebagai paid." });
+      setShowFinalSettlementBank(false);
+    } catch (e: any) {
+      toast({ title: "Gagal export", description: e.message, variant: "destructive" });
+    } finally {
+      setExportingFinalSettlementBank(false);
     }
   };
 
@@ -1835,7 +2103,9 @@ const Payroll = () => {
           bonus_tahunan: item.bonus_tahunan || 0,
           bonus_lainnya: item.bonus_lainnya || 0,
           pengembalian_employee: item.pengembalian_employee || 0,
+          tunjangan_perjalanan_dinas: item.tunjangan_perjalanan_dinas || 0,
           bpjs_ketenagakerjaan: item.bpjs_ketenagakerjaan,
+          bpjs_employee_split: item.bpjs_employee_split,
           bpjs_kesehatan: item.bpjs_kesehatan,
           loan_deduction: item.loan_deduction,
           other_deduction: item.other_deduction,
@@ -1843,6 +2113,7 @@ const Payroll = () => {
           pph21_mode: item.pph21_mode,
           pph21_ter_rate: item.pph21_ter_rate,
           bruto_income: item.bruto_income,
+      bruto_basis: item.bruto_basis,
           netto_income: item.netto_income,
           take_home_pay: item.take_home_pay,
           bpjs_jht_employer: item.bpjs_jht_employer,
@@ -1865,6 +2136,7 @@ const Payroll = () => {
 
   return (
     <DashboardLayout>
+      {userRole === "admin" && <DecemberReconciliationDialog open={showDecemberSimulation} onOpenChange={setShowDecemberSimulation} year={selectedYear} />}
       <Tabs defaultValue="payroll" className="space-y-6">
         <div className="space-y-4">
           <div>
@@ -1880,6 +2152,8 @@ const Payroll = () => {
             </TabsList>
           </div>
 
+          {selectedYear === 2026 && selectedMonth === 11 && period?.status === "draft" && <p className="text-sm text-muted-foreground">Payroll November belum dihitung ulang. Gunakan Generate untuk menerapkan bruto pajak dan batas JP yang baru; payroll final Januari–Oktober tidak berubah.</p>}
+          {userRole === "admin" && <Button variant="outline" className="gap-2" onClick={() => setShowDecemberSimulation(true)}><Calculator className="h-4 w-4" />Simulasi Rekonsiliasi Desember</Button>}
           {/* All actions in one row */}
           <div className="flex items-center gap-2 flex-wrap">
             <Select value={String(selectedMonth)} onValueChange={(v) => setSelectedMonth(Number(v))}>
@@ -1937,6 +2211,13 @@ const Payroll = () => {
                   <DropdownMenuItem onClick={handleOpenBankPreview} disabled={loadingBankPreview} className="gap-2">
                     <Landmark className="h-4 w-4" /> {t("payrollPage.actions.ePayrollBank")}
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleOpenFinalSettlementBankPreview} disabled={loadingFinalSettlementBank} className="gap-2">
+                    <Landmark className="h-4 w-4" /> e-Payroll Final Settlement
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setShowTravelVoucherDialog(true)} className="gap-2">
+                    <Receipt className="h-4 w-4" /> Voucher Perjadin (Transfer)
+                  </DropdownMenuItem>
                   {hasIdulFitriInPeriod && (
                     <>
                       <DropdownMenuSeparator />
@@ -1967,7 +2248,7 @@ const Payroll = () => {
         {payrollData.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Users className="h-8 w-8 text-primary/60" /><div><p className="text-2xl font-bold">{payrollData.length}</p><p className="text-xs text-muted-foreground">{t("payrollPage.summary.totalEmployees")}</p></div></div></CardContent></Card>
-            <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><TrendingUp className="h-8 w-8 text-primary/40" /><div><p className="text-lg font-bold">{formatRupiah(totalBruto)}</p><p className="text-xs text-muted-foreground">{t("payrollPage.summary.totalBruto")}</p></div></div></CardContent></Card>
+            <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><TrendingUp className="h-8 w-8 text-primary/40" /><div><p className="text-lg font-bold">{formatRupiah(totalBruto)}</p><p className="text-xs text-muted-foreground">Bruto pajak</p></div></div></CardContent></Card>
             <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><FileText className="h-8 w-8 text-destructive/40" /><div><p className="text-lg font-bold">{formatRupiah(totalPPh)}</p><p className="text-xs text-muted-foreground">{t("payrollPage.summary.totalPph")}</p></div></div></CardContent></Card>
             <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><DollarSign className="h-8 w-8 text-primary/40" /><div><p className="text-lg font-bold">{formatRupiah(totalTHP)}</p><p className="text-xs text-muted-foreground">{t("payrollPage.summary.totalThp")}</p></div></div></CardContent></Card>
             <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Building2 className="h-8 w-8 text-muted-foreground/40" /><div><p className="text-lg font-bold">{formatRupiah(totalEmployerBpjs)}</p><p className="text-xs text-muted-foreground">{t("payrollPage.summary.employerBpjs")}</p></div></div></CardContent></Card>
@@ -2021,7 +2302,7 @@ const Payroll = () => {
                         <TableHead className="text-right">{t("payrollPage.table.basicSalary")}</TableHead>
                         <TableHead className="text-right">{t("payrollPage.table.allowance")}</TableHead>
                         <TableHead className="text-right">{t("payrollPage.table.overtime")}</TableHead>
-                        <TableHead className="text-right">{t("payrollPage.table.bruto")}</TableHead>
+                        <TableHead className="text-right">Bruto pajak</TableHead>
                         <TableHead className="text-right">{t("payrollPage.table.bpjs")}</TableHead>
                         <TableHead className="text-right">{t("payrollPage.table.deduction")}</TableHead>
                         <TableHead className="text-center">{t("payrollPage.table.pphMode")}</TableHead>
@@ -2039,7 +2320,7 @@ const Payroll = () => {
                           <TableCell className="text-right text-sm">{formatRupiah(item.basic_salary)}</TableCell>
                           <TableCell className="text-right text-sm">{item.allowance > 0 ? formatRupiah(item.allowance) : <span className="text-muted-foreground">-</span>}</TableCell>
                           <TableCell className="text-right text-sm">{item.overtime_hours > 0 ? <span title={t("payrollPage.table.hoursTooltip", { count: item.overtime_hours })}>{formatRupiah(item.overtime_total)}</span> : <span className="text-muted-foreground">-</span>}</TableCell>
-                          <TableCell className="text-right text-sm font-medium">{formatRupiah(item.bruto_income)}</TableCell>
+                          <TableCell className="text-right text-sm font-medium">{formatRupiah(getTaxableBruto(item))}</TableCell>
                           <TableCell className="text-right text-sm text-muted-foreground">{formatRupiah(item.bpjs_kesehatan + item.bpjs_ketenagakerjaan)}</TableCell>
                           <TableCell className="text-right text-sm text-muted-foreground">
                             {(item.loan_deduction + item.other_deduction) > 0 ? formatRupiah(item.loan_deduction + item.other_deduction) : <span>-</span>}
@@ -2053,7 +2334,7 @@ const Payroll = () => {
                               <span className="text-muted-foreground">{item.pph21_mode}</span>
                             )}
                           </TableCell>
-                          <TableCell className="text-right text-sm text-destructive">{formatRupiah(item.pph21_monthly)}</TableCell>
+                          <TableCell className="text-right text-sm text-destructive">{formatRupiah(item.pph21_monthly)}{item.pph21_monthly < 0 && <span className="block text-xs text-primary">{getPphLabel(item.pph21_monthly)}</span>}</TableCell>
                           <TableCell className="text-right text-sm font-bold text-primary">{formatRupiah(item.take_home_pay)}</TableCell>
                           <TableCell>
                             <div className="flex gap-1">
@@ -2070,7 +2351,7 @@ const Payroll = () => {
                         <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + p.basic_salary, 0))}</TableCell>
                         <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + p.allowance, 0))}</TableCell>
                         <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + p.overtime_total, 0))}</TableCell>
-                        <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + p.bruto_income, 0))}</TableCell>
+                        <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + getTaxableBruto(p), 0))}</TableCell>
                         <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + p.bpjs_kesehatan + p.bpjs_ketenagakerjaan, 0))}</TableCell>
                         <TableCell className="text-right">{formatRupiah(filteredPayroll.reduce((s, p) => s + p.loan_deduction + p.other_deduction, 0))}</TableCell>
                         <TableCell />
@@ -2131,28 +2412,46 @@ const Payroll = () => {
                   <span className="text-muted-foreground">{t("payrollPage.detail.basicSalary")}</span>
                   <span className="text-right font-medium">{formatRupiah(detailItem.basic_salary)}</span>
                   <span className="text-muted-foreground">{t("payrollPage.detail.attendanceAllowance")}</span>
-                  <span className="text-right">{formatRupiah(detailItem.allowance - (detailItem.tunjangan_komunikasi || 0) - (detailItem.tunjangan_jabatan || 0) - (detailItem.tunjangan_operasional || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.thr || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0) - (detailItem.insentif_penjualan || 0))}</span>
+                  <span className="text-right">{formatRupiah(detailItem.allowance - (detailItem.tunjangan_komunikasi || 0) - (detailItem.tunjangan_jabatan || 0) - (detailItem.tunjangan_operasional || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.thr || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0) - (detailItem.insentif_penjualan || 0) - (detailItem.tunjangan_perjalanan_dinas || 0))}</span>
                   <span className="text-muted-foreground">{t("payrollPage.detail.overtimeWithHours", { hours: detailItem.overtime_hours })}</span>
                   <span className="text-right">{formatRupiah(detailItem.overtime_total)}</span>
                 </div>
-                {((detailItem.tunjangan_komunikasi || 0) + (detailItem.tunjangan_jabatan || 0) + (detailItem.tunjangan_operasional || 0)) > 0 && (
-                  <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-muted/30 rounded p-2">
-                    <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("payrollPage.detail.fixedAllowances")}</span>
-                    {(detailItem.tunjangan_komunikasi || 0) > 0 && <>
-                      <span className="text-muted-foreground text-xs">{t("payrollPage.detail.tunjKomunikasi")}</span>
-                      <span className="text-right text-xs">{formatRupiah(detailItem.tunjangan_komunikasi!)}</span>
-                    </>}
-                    {(detailItem.tunjangan_jabatan || 0) > 0 && <>
-                      <span className="text-muted-foreground text-xs">{t("payrollPage.detail.tunjJabatan")}</span>
-                      <span className="text-right text-xs">{formatRupiah(detailItem.tunjangan_jabatan!)}</span>
-                    </>}
-                    {(detailItem.tunjangan_operasional || 0) > 0 && <>
-                      <span className="text-muted-foreground text-xs">{t("payrollPage.detail.tunjOperasional")}</span>
-                      <span className="text-right text-xs">{formatRupiah(detailItem.tunjangan_operasional!)}</span>
-                    </>}
-                  </div>
-                )}
-                {((detailItem.tunjangan_kesehatan || 0) + (detailItem.bonus_tahunan || 0) + (detailItem.thr || 0) + (detailItem.insentif_kinerja || 0) + (detailItem.bonus_lainnya || 0) + (detailItem.pengembalian_employee || 0) + (detailItem.insentif_penjualan || 0)) > 0 && (
+                {(() => {
+                  const tunjItems = [
+                    { key: "komunikasi" as const, labelKey: "payrollPage.detail.tunjKomunikasi", val: detailItem.tunjangan_komunikasi || 0 },
+                    { key: "jabatan" as const, labelKey: "payrollPage.detail.tunjJabatan", val: detailItem.tunjangan_jabatan || 0 },
+                    { key: "operasional" as const, labelKey: "payrollPage.detail.tunjOperasional", val: detailItem.tunjangan_operasional || 0 },
+                  ];
+                  const tetap = tunjItems.filter(i => facFlags[i.key] && i.val > 0);
+                  const tidakTetap = tunjItems.filter(i => !facFlags[i.key] && i.val > 0);
+                  return (
+                    <>
+                      {tetap.length > 0 && (
+                        <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-muted/30 rounded p-2">
+                          <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("payrollPage.detail.fixedAllowances")}</span>
+                          {tetap.map(i => (
+                            <div key={i.key} className="contents">
+                              <span className="text-muted-foreground text-xs">{t(i.labelKey)}</span>
+                              <span className="text-right text-xs">{formatRupiah(i.val)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {tidakTetap.length > 0 && (
+                        <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-accent/40 rounded p-2">
+                          <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">Tunjangan Tidak Tetap (Tambahan Penghasilan)</span>
+                          {tidakTetap.map(i => (
+                            <div key={i.key} className="contents">
+                              <span className="text-muted-foreground text-xs">{t(i.labelKey)}</span>
+                              <span className="text-right text-xs">{formatRupiah(i.val)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+                {((detailItem.tunjangan_kesehatan || 0) + (detailItem.bonus_tahunan || 0) + (detailItem.thr || 0) + (detailItem.insentif_kinerja || 0) + (detailItem.bonus_lainnya || 0) + (detailItem.pengembalian_employee || 0) + (detailItem.insentif_penjualan || 0) + (detailItem.tunjangan_perjalanan_dinas || 0)) > 0 && (
                   <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-primary/5 rounded p-2">
                     <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("payrollPage.detail.incidentalIncome")}</span>
                     {(detailItem.tunjangan_kesehatan || 0) > 0 && <>
@@ -2183,17 +2482,25 @@ const Payroll = () => {
                       <span className="text-muted-foreground text-xs">{t("payrollPage.detail.insentifPenjualan")}</span>
                       <span className="text-right text-xs">{formatRupiah(detailItem.insentif_penjualan!)}</span>
                     </>}
+                    {(detailItem.tunjangan_perjalanan_dinas || 0) > 0 && <>
+                      <span className="text-muted-foreground text-xs">Tunj. Perjalanan Dinas</span>
+                      <span className="text-right text-xs">{formatRupiah(detailItem.tunjangan_perjalanan_dinas!)}</span>
+                    </>}
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2 border-b border-border pb-3">
-                  <span className="font-semibold">{t("payrollPage.detail.bruto")}</span>
-                  <span className="text-right font-semibold">{formatRupiah(detailItem.bruto_income)}</span>
+                  <span className="font-semibold">Penghasilan bruto (dasar PPh 21)</span>
+                  <span className="text-right font-semibold">{formatRupiah(getTaxableBruto(detailItem))}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 border-b border-border pb-3">
                   <span className="text-muted-foreground">{t("payrollPage.detail.bpjsKes")}</span>
                   <span className="text-right text-destructive">-{formatRupiah(detailItem.bpjs_kesehatan)}</span>
                   <span className="text-muted-foreground">{t("payrollPage.detail.bpjsTk")}</span>
                   <span className="text-right text-destructive">-{formatRupiah(detailItem.bpjs_ketenagakerjaan)}</span>
+                  <span className="text-muted-foreground text-xs">JHT Karyawan {detailItem.bpjs_employee_split?.estimated !== false && <small>(perkiraan)</small>}</span>
+                  <span className="text-right text-xs">-{formatRupiah((detailItem.bpjs_employee_split ?? splitBpjsKtEmployee(detailItem, undefined, selectedMonth, selectedYear)).jht)}</span>
+                  <span className="text-muted-foreground text-xs">JP Karyawan {detailItem.bpjs_employee_split?.estimated !== false && <small>(perkiraan)</small>}</span>
+                  <span className="text-right text-xs">-{formatRupiah((detailItem.bpjs_employee_split ?? splitBpjsKtEmployee(detailItem, undefined, selectedMonth, selectedYear)).jp)}</span>
                   {detailItem.loan_deduction > 0 && <>
                     <span className="text-muted-foreground">{t("payrollPage.detail.loan")}</span>
                     <span className="text-right text-destructive">-{formatRupiah(detailItem.loan_deduction)}</span>
@@ -2216,15 +2523,15 @@ const Payroll = () => {
                   <span className="text-muted-foreground">{t("payrollPage.detail.pkpYearly")}</span>
                   <span className="text-right">{formatRupiah(detailItem.pkp)}</span>
                   <span className="text-muted-foreground">
-                    {t("payrollPage.detail.pphMonthly")}
+                    {getPphLabel(detailItem.pph21_monthly)}
                     {detailItem.pph21_mode === "TER" && <Badge variant="outline" className="ml-1 text-[9px]">TER {detailItem.pph21_ter_rate}%</Badge>}
                     {detailItem.pph21_mode === "REKONSILIASI" && <Badge variant="secondary" className="ml-1 text-[9px]">{t("payrollPage.detail.rekonsiliasi")}</Badge>}
                   </span>
-                  <span className="text-right text-destructive font-medium">-{formatRupiah(detailItem.pph21_monthly)}</span>
+                  <span className="text-right text-destructive font-medium">{detailItem.pph21_monthly < 0 ? "+" : "−"}{formatRupiah(Math.abs(detailItem.pph21_monthly))}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-muted/30 rounded p-2">
-                  <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("payrollPage.detail.companyContribution")}</span>
+                  <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">Biaya perusahaan (BPJS)</span>
                   <span className="text-muted-foreground text-xs">{t("payrollPage.detail.bpjsKes4")}</span>
                   <span className="text-right text-xs">{formatRupiah(detailItem.bpjs_kes_employer)}</span>
                   <span className="text-muted-foreground text-xs">{t("payrollPage.detail.jht")}</span>
@@ -2386,7 +2693,7 @@ const Payroll = () => {
               {employees
                 .filter(emp => emp.full_name.toLowerCase().includes(incomeSearch.toLowerCase()))
                 .map((emp) => {
-                  const inc = incomeAdditions.get(emp.id) || { tunjangan_kehadiran: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0 };
+                  const inc = incomeAdditions.get(emp.id) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 };
                   const totalInc = Object.values(inc).reduce((s, v) => s + (Number(v) || 0), 0);
                   const hasValue = totalInc > 0;
                   const isExpanded = selectedIncomeEmp === emp.id;
@@ -2416,6 +2723,38 @@ const Payroll = () => {
                               <Input type="number" value={inc.tunjangan_kehadiran || ""} placeholder="0 (otomatis)"
                                 onChange={(e) => updateIncome(emp.id, "tunjangan_kehadiran", e.target.value)} />
                               <span className="text-[10px] text-muted-foreground">Kosongkan untuk hitung otomatis</span>
+                            </div>
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <Label className="text-xs">Tunj. Komunikasi</Label>
+                                {(emp.tunjangan_komunikasi || 0) > 0 ? (
+                                  <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                                    Maks {formatRupiah(emp.tunjangan_komunikasi || 0)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-muted-foreground">Plafon belum diset</span>
+                                )}
+                              </div>
+                              <Input
+                                type="number"
+                                value={inc.tunjangan_komunikasi || ""}
+                                placeholder={(emp.tunjangan_komunikasi || 0) > 0 ? `Maks ${formatRupiah(emp.tunjangan_komunikasi || 0)}` : "0"}
+                                max={(emp.tunjangan_komunikasi || 0) > 0 ? emp.tunjangan_komunikasi : undefined}
+                                onChange={(e) => {
+                                  const raw = Number(e.target.value) || 0;
+                                  const cap = Number(emp.tunjangan_komunikasi) || 0;
+                                  if (cap > 0 && raw > cap) {
+                                    toast({
+                                      title: "Melebihi plafon",
+                                      description: `Tunj. Komunikasi ${emp.full_name} dibatasi ke ${formatRupiah(cap)} (plafon dari profil karyawan).`,
+                                      variant: "destructive",
+                                    });
+                                  }
+                                  const capped = cap > 0 ? Math.min(raw, cap) : raw;
+                                  updateIncome(emp.id, "tunjangan_komunikasi", String(capped));
+                                }}
+                              />
+                              <span className="text-[10px] text-muted-foreground">Otomatis dibatasi plafon profil karyawan</span>
                             </div>
                             <div>
                               <Label className="text-xs">Tunj. Kesehatan</Label>
@@ -2453,12 +2792,38 @@ const Payroll = () => {
                                 onChange={(e) => updateIncome(emp.id, "insentif_penjualan", e.target.value)} />
                             </div>
                             <div>
+                              <Label className="text-xs">Tunj. Perjalanan Dinas</Label>
+                              <Input type="number" value={(inc as any).tunjangan_perjalanan_dinas || ""} placeholder="0 (otomatis dari approval dinas)"
+                                onChange={(e) => updateIncome(emp.id, "tunjangan_perjalanan_dinas" as any, e.target.value)} />
+                              <span className="text-[10px] text-muted-foreground">Terisi otomatis saat approve perjalanan dinas</span>
+                            </div>
+                            <div>
                               <Label className="text-xs">Override Lembur</Label>
                               <Input type="number" value={inc.overtime_override || ""} placeholder="0 (otomatis)"
                                 onChange={(e) => updateIncome(emp.id, "overtime_override", e.target.value)} />
                               <span className="text-[10px] text-muted-foreground">Kosongkan untuk hitung otomatis PP 35</span>
                             </div>
                           </div>
+                          {(() => {
+                            const nonFixedItems = [
+                              { key: "jabatan" as const, label: "Tunj. Jabatan", value: emp.tunjangan_jabatan || 0 },
+                              { key: "operasional" as const, label: "Tunj. Operasional", value: emp.tunjangan_operasional || 0 },
+                            ].filter(i => !facFlags[i.key] && i.value > 0);
+                            if (nonFixedItems.length === 0) return null;
+                            return (
+                              <div className="mt-3 pt-3 border-t border-border">
+                                <p className="text-[11px] font-semibold text-muted-foreground mb-2">✨ Tambahan Penghasilan Otomatis (dari profil karyawan, di luar DPP BPJS)</p>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                  {nonFixedItems.map(i => (
+                                    <div key={i.key} className="text-xs p-2 rounded bg-muted/40">
+                                      <p className="text-muted-foreground">{i.label}</p>
+                                      <p className="font-semibold">{formatRupiah(i.value)}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
                     </div>
@@ -2493,7 +2858,7 @@ const Payroll = () => {
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Basis Perhitungan</span>
-                    <Badge variant="secondary">Gaji Pokok</Badge>
+                    <Badge variant="secondary">{thrConfirmData.base === "basic_only" ? "Gaji Pokok" : "Gaji Pokok + Tunjangan Tetap"}</Badge>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Jumlah Karyawan</span>
@@ -2514,10 +2879,10 @@ const Payroll = () => {
                         let label = "";
                         const tenureLabel = `${fullMonths} bln ${remainingDays} hr`;
                         if (totalMonthsFraction >= 12) {
-                          thrAmount = p.basic_salary;
+                          thrAmount = p.monthly_wage;
                           label = "1× gaji";
                         } else if (totalMonthsFraction >= 1) {
-                          thrAmount = Math.round((totalMonthsFraction / 12) * p.basic_salary);
+                          thrAmount = Math.round((totalMonthsFraction / 12) * p.monthly_wage);
                           label = `${totalMonthsFraction.toFixed(2)}/12`;
                         }
                         if (thrAmount <= 0) return null;
@@ -2596,6 +2961,55 @@ const Payroll = () => {
               </div>
             )}
 
+            {bankPreviewData.some(e => e.includesResignMonth) && (() => {
+              const merged = bankPreviewData.filter(e => e.includesResignMonth);
+              const totalBase = merged.reduce((s, e) => s + Math.round(e.baseAmount), 0);
+              const totalResign = merged.reduce((s, e) => s + Math.round(e.includesResignMonth!.amount), 0);
+              return (
+                <div className="text-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg p-3 space-y-2">
+                  <div className="flex items-start gap-2">
+                    <Info className="h-4 w-4 text-amber-700 dark:text-amber-400 mt-0.5 shrink-0" />
+                    <div className="flex-1">
+                      <p className="font-semibold text-amber-900 dark:text-amber-200">
+                        Rekonsiliasi THP Gabungan ({monthLabel(selectedMonth)} {selectedYear} + {monthLabel(merged[0].includesResignMonth!.month)} {merged[0].includesResignMonth!.year})
+                      </p>
+                      <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5">
+                        THP karyawan resign untuk bulan berikutnya digabung ke transfer bulan ini agar sekali kirim.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-amber-200 dark:border-amber-900 bg-background/60 overflow-hidden">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Karyawan</TableHead>
+                          <TableHead className="text-right">THP {monthLabel(selectedMonth)}</TableHead>
+                          <TableHead className="text-right">THP {monthLabel(merged[0].includesResignMonth!.month)} (prorata)</TableHead>
+                          <TableHead className="text-right">Total Transfer</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {merged.map((e) => (
+                          <TableRow key={`recon-${e.nik}`}>
+                            <TableCell className="font-medium">{e.fullName}</TableCell>
+                            <TableCell className="text-right">{formatRupiah(Math.round(e.baseAmount))}</TableCell>
+                            <TableCell className="text-right text-amber-700 dark:text-amber-300">+ {formatRupiah(Math.round(e.includesResignMonth!.amount))}</TableCell>
+                            <TableCell className="text-right font-semibold">{formatRupiah(Math.round(e.amount))}</TableCell>
+                          </TableRow>
+                        ))}
+                        <TableRow className="bg-amber-100/60 dark:bg-amber-950/50">
+                          <TableCell className="font-semibold">Subtotal</TableCell>
+                          <TableCell className="text-right font-semibold">{formatRupiah(totalBase)}</TableCell>
+                          <TableCell className="text-right font-semibold text-amber-700 dark:text-amber-300">+ {formatRupiah(totalResign)}</TableCell>
+                          <TableCell className="text-right font-bold">{formatRupiah(totalBase + totalResign)}</TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="flex-1 overflow-auto min-h-0">
               <Table>
                 <TableHeader>
@@ -2605,6 +3019,36 @@ const Payroll = () => {
                     <TableHead>{t("payrollPage.bankPreview.colAccount")}</TableHead>
                     <TableHead>{t("payrollPage.bankPreview.colBank")}</TableHead>
                     <TableHead>{t("payrollPage.bankPreview.colNik")}</TableHead>
+                    <TableHead className="text-center w-44">
+                      Tunj. Dinas
+                      <br />
+                      <span className="text-[10px] font-normal text-muted-foreground">belum via voucher?</span>
+                      {(() => {
+                        const eligible = bankPreviewData.filter((r) => r.tunjanganDinas > 0);
+                        if (eligible.length === 0) return null;
+                        const allChecked = eligible.every((r) => r.includeTunjDinas);
+                        const someChecked = eligible.some((r) => r.includeTunjDinas);
+                        return (
+                          <label className="mt-1 flex items-center justify-center gap-1.5 cursor-pointer font-normal">
+                            <input
+                              type="checkbox"
+                              checked={allChecked}
+                              ref={(el) => { if (el) el.indeterminate = !allChecked && someChecked; }}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setBankPreviewData((prev) => prev.map((r) => {
+                                  if (r.tunjanganDinas <= 0 || r.includeTunjDinas === checked) return r;
+                                  const delta = checked ? r.tunjanganDinas : -r.tunjanganDinas;
+                                  return { ...r, includeTunjDinas: checked, amount: r.amount + delta };
+                                }));
+                              }}
+                              className="h-3 w-3"
+                            />
+                            <span className="text-[10px] text-primary">Terapkan semua</span>
+                          </label>
+                        );
+                      })()}
+                    </TableHead>
                     <TableHead className="text-right">{t("payrollPage.bankPreview.colThp")}</TableHead>
                     <TableHead className="w-16 text-center">{t("payrollPage.bankPreview.colType")}</TableHead>
                   </TableRow>
@@ -2615,7 +3059,12 @@ const Payroll = () => {
                     return (
                       <TableRow key={idx} className={isIncomplete ? "bg-destructive/5" : ""}>
                         <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
-                        <TableCell className="font-medium">{emp.fullName}</TableCell>
+                        <TableCell className="font-medium">
+                          {emp.fullName}
+                          {emp.includesResignMonth && (
+                            <Badge variant="secondary" className="ml-2 text-[10px]">+ THP {monthLabel(emp.includesResignMonth.month)} {emp.includesResignMonth.year}</Badge>
+                          )}
+                        </TableCell>
                         <TableCell className={!emp.bankAccountNumber ? "text-destructive font-medium" : ""}>
                           {emp.bankAccountNumber || t("payrollPage.bankPreview.notFilled")}
                         </TableCell>
@@ -2623,11 +3072,42 @@ const Payroll = () => {
                           {emp.bankName || t("payrollPage.bankPreview.notFilled")}
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs">{emp.nik}</TableCell>
-                        <TableCell className="text-right font-medium">{formatRupiah(Math.round(emp.amount))}</TableCell>
+                        <TableCell className="text-center">
+                          {emp.tunjanganDinas > 0 ? (
+                            <label className="inline-flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={emp.includeTunjDinas}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setBankPreviewData((prev) => prev.map((r, i) => {
+                                    if (i !== idx) return r;
+                                    const delta = checked ? r.tunjanganDinas : -r.tunjanganDinas;
+                                    return { ...r, includeTunjDinas: checked, amount: r.amount + delta };
+                                  }));
+                                }}
+                                className="h-3.5 w-3.5"
+                              />
+                              <span className="text-xs">{formatRupiah(emp.tunjanganDinas)}</span>
+                            </label>
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatRupiah(Math.round(emp.amount))}
+                          {(emp.includesResignMonth || emp.includeTunjDinas) && (
+                            <div className="text-[10px] text-muted-foreground font-normal mt-0.5">
+                              {formatRupiah(Math.round(emp.baseAmount))}
+                              {emp.includeTunjDinas && <> + {formatRupiah(emp.tunjanganDinas)}<span className="text-primary"> (dinas)</span></>}
+                              {emp.includesResignMonth && <> + {formatRupiah(Math.round(emp.includesResignMonth.amount))}</>}
+                            </div>
+                          )}
+                        </TableCell>
                         <TableCell className="text-center">
                           {bankCompanyConfig && (
                             <Badge variant={emp.bankName?.toLowerCase().includes(bankCompanyConfig.bank_name.toLowerCase().split(' ')[0]) ? "secondary" : "outline"} className="text-[10px]">
-                              {emp.bankName?.toLowerCase().includes(bankCompanyConfig.bank_name.toLowerCase().split(' ')[0]) ? "OBU" : "IBU"}
+                              {emp.bankName?.toLowerCase().includes(bankCompanyConfig.bank_name.toLowerCase().split(' ')[0]) ? "IBU" : "OBU"}
                             </Badge>
                           )}
                         </TableCell>
@@ -2645,6 +3125,89 @@ const Payroll = () => {
                 <Button onClick={handleConfirmBankExport} disabled={exportingBankPayroll || bankIncompleteEmployees.length > 0} className="gap-2">
                   {exportingBankPayroll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                   {t("payrollPage.bankPreview.download")}
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Final Settlement Bank Preview Dialog */}
+        <Dialog open={showFinalSettlementBank} onOpenChange={setShowFinalSettlementBank}>
+          <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Landmark className="h-5 w-5" /> e-Payroll Final Settlement
+              </DialogTitle>
+              <DialogDescription>
+                Transfer pesangon/uang pisah & pelunasan pinjaman untuk karyawan resign. Slip & e-Payroll bulanan tidak terpengaruh.
+              </DialogDescription>
+            </DialogHeader>
+
+            {finalSettlementIncomplete.length > 0 && (
+              <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3 flex items-start gap-2">
+                <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-sm text-destructive">
+                    {finalSettlementIncomplete.length} karyawan belum memiliki rekening bank
+                  </p>
+                  <ul className="text-xs text-destructive/80 mt-1 list-disc list-inside">
+                    {finalSettlementIncomplete.map((e) => (
+                      <li key={e.settlementId}>{e.fullName}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {finalSettlementCompanyConfig && (
+              <div className="flex items-center gap-4 text-sm bg-muted/50 rounded-lg p-3">
+                <div><span className="text-muted-foreground">Rekening Pengirim:</span> <span className="font-medium">{finalSettlementCompanyConfig.account_number}</span></div>
+                <div><span className="text-muted-foreground">Bank:</span> <span className="font-medium">{finalSettlementCompanyConfig.bank_name}</span></div>
+                <div><span className="text-muted-foreground">Total:</span> <span className="font-bold">{formatRupiah(finalSettlementBankData.reduce((s, e) => s + Math.round(e.amount), 0))}</span></div>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-auto min-h-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10">No</TableHead>
+                    <TableHead>Nama</TableHead>
+                    <TableHead>Rekening</TableHead>
+                    <TableHead>Bank</TableHead>
+                    <TableHead>NIK</TableHead>
+                    <TableHead className="text-right">Net Settlement</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {finalSettlementBankData.map((emp, idx) => {
+                    const isIncomplete = !emp.bankAccountNumber || !emp.bankName;
+                    return (
+                      <TableRow key={emp.settlementId} className={isIncomplete ? "bg-destructive/5" : ""}>
+                        <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
+                        <TableCell className="font-medium">{emp.fullName}</TableCell>
+                        <TableCell className={!emp.bankAccountNumber ? "text-destructive font-medium" : ""}>
+                          {emp.bankAccountNumber || "—"}
+                        </TableCell>
+                        <TableCell className={!emp.bankName ? "text-destructive font-medium" : ""}>
+                          {emp.bankName || "—"}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{emp.nik}</TableCell>
+                        <TableCell className="text-right font-medium">{formatRupiah(Math.round(emp.amount))}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t">
+              <p className="text-xs text-muted-foreground">{finalSettlementBankData.length} karyawan · setelah export, status → paid</p>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => setShowFinalSettlementBank(false)}>Batal</Button>
+                <Button onClick={handleConfirmFinalSettlementBankExport} disabled={exportingFinalSettlementBank || finalSettlementIncomplete.length > 0} className="gap-2">
+                  {exportingFinalSettlementBank ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  Download CSV
                 </Button>
               </div>
             </div>
@@ -2719,7 +3282,7 @@ const Payroll = () => {
                         <TableCell className="text-center">
                           {thrBankCompanyConfig && (
                             <Badge variant={emp.bankName?.toLowerCase().includes(thrBankCompanyConfig.bank_name.toLowerCase().split(' ')[0]) ? "secondary" : "outline"} className="text-[10px]">
-                              {emp.bankName?.toLowerCase().includes(thrBankCompanyConfig.bank_name.toLowerCase().split(' ')[0]) ? "OBU" : "IBU"}
+                              {emp.bankName?.toLowerCase().includes(thrBankCompanyConfig.bank_name.toLowerCase().split(' ')[0]) ? "IBU" : "OBU"}
                             </Badge>
                           )}
                         </TableCell>
@@ -2754,6 +3317,12 @@ const Payroll = () => {
         onOpenChange={setShowUnlockDialog}
         onConfirm={handleUnlock}
         periodLabel={period ? `${MONTHS[selectedMonth - 1].label} ${selectedYear}` : ""}
+      />
+      <BusinessTravelVoucherExportDialog
+        open={showTravelVoucherDialog}
+        onOpenChange={setShowTravelVoucherDialog}
+        selectedMonth={selectedMonth}
+        selectedYear={selectedYear}
       />
     </DashboardLayout>
   );

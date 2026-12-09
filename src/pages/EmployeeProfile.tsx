@@ -8,30 +8,31 @@ import logo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
-import { id as idLocale, enUS } from "date-fns/locale";
+import { id } from "date-fns/locale";
 import { EmployeeAvatar } from "@/components/ui/employee-avatar";
 import { EditProfileDialog } from "@/components/EditProfileDialog";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
-import { useTranslation } from "react-i18next";
+import EmployeeDisciplineSummary from "@/components/EmployeeDisciplineSummary";
+import DisciplinaryLettersCard from "@/components/DisciplinaryLettersCard";
+
 
 const EmployeeProfile = () => {
   const navigate = useNavigate();
   const { signOut, profile, refreshProfile } = useAuth();
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.resolvedLanguage?.startsWith("en") ? enUS : idLocale;
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showPasswordDialog, setShowPasswordDialog] = useState(false);
 
   if (!profile) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-accent/10 flex items-center justify-center">
-        <p className="text-muted-foreground">{t("empProfile.loadingProfile")}</p>
+        <p className="text-muted-foreground">Memuat profil...</p>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-accent/10 pb-24">
+      {/* Header */}
       <header className="bg-card border-b border-border sticky top-0 z-50">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -47,6 +48,7 @@ const EmployeeProfile = () => {
       </header>
 
       <div className="container mx-auto px-4 py-6 max-w-lg space-y-6">
+        {/* Profile Header */}
         <Card className="overflow-hidden">
           <div className="bg-gradient-to-r from-primary to-primary/80 h-24" />
           <CardContent className="pt-0 pb-6">
@@ -63,55 +65,69 @@ const EmployeeProfile = () => {
               <p className="text-muted-foreground">{profile.jabatan}</p>
               <Badge variant="secondary" className="mt-2">{profile.departemen}</Badge>
               <div className="flex gap-2 mt-3">
-                <Button variant="outline" size="sm" className="gap-2" onClick={() => setShowEditDialog(true)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2"
+                  onClick={() => setShowEditDialog(true)}
+                >
                   <Pencil className="h-4 w-4" />
-                  {t("empProfile.editProfile")}
+                  Edit Profil
                 </Button>
-                <Button variant="outline" size="sm" className="gap-2" onClick={() => setShowPasswordDialog(true)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2"
+                  onClick={() => setShowPasswordDialog(true)}
+                >
                   <Key className="h-4 w-4" />
-                  {t("empProfile.changePassword")}
+                  Ganti Password
                 </Button>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {/* Employee Information */}
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <User className="h-5 w-5" />
-              {t("empProfile.personalInfo")}
+              Informasi Pribadi
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-3">
               <CreditCard className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("common.nik")}</p>
+                <p className="text-sm text-muted-foreground">NIK</p>
                 <p className="font-medium">{profile.nik}</p>
               </div>
             </div>
+
             <div className="flex items-center gap-3">
               <Mail className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("common.email")}</p>
+                <p className="text-sm text-muted-foreground">Email</p>
                 <p className="font-medium">{profile.email}</p>
               </div>
             </div>
+
             {profile.phone && (
               <div className="flex items-center gap-3">
                 <Phone className="h-5 w-5 text-muted-foreground" />
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("empProfile.phone")}</p>
+                  <p className="text-sm text-muted-foreground">Telepon</p>
                   <p className="font-medium">{profile.phone}</p>
                 </div>
               </div>
             )}
+
             {profile.address && (
               <div className="flex items-center gap-3">
                 <MapPin className="h-5 w-5 text-muted-foreground" />
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("empProfile.address")}</p>
+                  <p className="text-sm text-muted-foreground">Alamat</p>
                   <p className="font-medium">{profile.address}</p>
                 </div>
               </div>
@@ -119,94 +135,107 @@ const EmployeeProfile = () => {
           </CardContent>
         </Card>
 
+        {/* Bank & Tax Information */}
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Landmark className="h-5 w-5" />
-              {t("empProfile.bankTaxInfo")}
+              Informasi Bank & Pajak
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-3">
               <CreditCard className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("empProfile.npwp")}</p>
+                <p className="text-sm text-muted-foreground">NPWP</p>
                 <p className="font-medium">{profile.npwp || "-"}</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <Landmark className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("empProfile.bankName")}</p>
+                <p className="text-sm text-muted-foreground">Nama Bank</p>
                 <p className="font-medium">{profile.bank_name || "-"}</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <Wallet className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("empProfile.accountNumber")}</p>
+                <p className="text-sm text-muted-foreground">Nomor Rekening</p>
                 <p className="font-medium">{profile.bank_account_number || "-"}</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {/* Work Information */}
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Briefcase className="h-5 w-5" />
-              {t("empProfile.workInfo")}
+              Informasi Pekerjaan
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-3">
               <Briefcase className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("empProfile.position")}</p>
+                <p className="text-sm text-muted-foreground">Jabatan</p>
                 <p className="font-medium">{profile.jabatan}</p>
               </div>
             </div>
+
             <div className="flex items-center gap-3">
               <Building className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("empProfile.department")}</p>
+                <p className="text-sm text-muted-foreground">Departemen</p>
                 <p className="font-medium">{profile.departemen}</p>
               </div>
             </div>
+
             <div className="flex items-center gap-3">
               <Calendar className="h-5 w-5 text-muted-foreground" />
               <div>
-                <p className="text-sm text-muted-foreground">{t("empProfile.joinDate")}</p>
+                <p className="text-sm text-muted-foreground">Tanggal Bergabung</p>
                 <p className="font-medium">
-                  {format(new Date(profile.join_date), "d MMMM yyyy", { locale: dateLocale })}
+                  {format(new Date(profile.join_date), "d MMMM yyyy", { locale: id })}
                 </p>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {/* Attendance Discipline */}
+        <EmployeeDisciplineSummary userId={profile.id} accountStatus={profile.account_status || "active"} />
+
+        {/* Warning Letters */}
+        <DisciplinaryLettersCard userId={profile.id} employeeName={profile.full_name} />
+
+
+        {/* Leave Balance */}
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Calendar className="h-5 w-5" />
-              {t("empProfile.leaveBalance")}
+              Saldo Cuti
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-4">
               <div className="text-center p-4 bg-primary/5 rounded-lg">
                 <p className="text-3xl font-bold text-primary">{profile.remaining_leave ?? 0}</p>
-                <p className="text-sm text-muted-foreground">{t("empProfile.remainingLeave")}</p>
+                <p className="text-sm text-muted-foreground">Sisa Cuti</p>
               </div>
               <div className="text-center p-4 bg-muted rounded-lg">
                 <p className="text-3xl font-bold">{profile.annual_leave_quota ?? 12}</p>
-                <p className="text-sm text-muted-foreground">{t("empProfile.annualQuota")}</p>
+                <p className="text-sm text-muted-foreground">Kuota Tahunan</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
+      {/* Edit Profile Dialog */}
       {showEditDialog && (
         <EditProfileDialog
           open={showEditDialog}
@@ -216,6 +245,7 @@ const EmployeeProfile = () => {
         />
       )}
 
+      {/* Change Password Dialog */}
       {showPasswordDialog && (
         <ChangePasswordDialog
           open={showPasswordDialog}

@@ -15,13 +15,7 @@ import {
   XCircle,
   Loader2,
   Clock,
-  MessageCircleMore,
-  ArrowLeft,
-  ArrowUp,
-  Trash2,
 } from "lucide-react";
-import { useHRAssistant } from "@/hooks/useHRAssistant";
-import HRReferenceChips from "@/components/HRReferenceChips";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
@@ -33,14 +27,40 @@ import { useNavigate } from "react-router-dom";
 import { uploadAttendancePhoto } from "@/lib/attendancePhotoUpload";
 import LateReasonDialog from "@/components/LateReasonDialog";
 import CompanyCalendar from "@/components/dashboard/CompanyCalendar";
+import AccountLockedCard from "@/components/AccountLockedCard";
 import { format } from "date-fns";
 import MarqueeBanner from "@/components/MarqueeBanner";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import MyDelegatedTasks from "@/components/MyDelegatedTasks";
-import LanguageSwitcher from "@/components/LanguageSwitcher";
-import { useTranslation } from "react-i18next";
+import TodayVehicleCard from "@/components/TodayVehicleCard";
+import VehicleAttendanceBanner from "@/components/VehicleAttendanceBanner";
+import { vehicleErrorMessage } from "@/lib/vehicleBooking";
 
 // Office coordinates and work hours will be fetched from system settings
+
+// Translates server-side rejections into Indonesian toasts. Never surfaces internal
+// flag/rule details to employees — only this one generic, friendly message.
+const describeAttendanceError = (error: unknown): string => {
+  const message = vehicleErrorMessage(error);
+  if (message.includes("KENDARAAN_BELUM_DIKEMBALIKAN")) return "Absen diblokir. Selesaikan pengembalian mobil terlebih dahulu, lalu coba lagi.";
+  if (message.includes("LOKASI_DI_LUAR_AREA_KANTOR")) {
+    return "Lokasi absensi di luar area kantor. Pastikan GPS aktif dan Anda berada di lokasi kantor.";
+  }
+  if (message.includes("ALASAN_WAJIB_TERLAMBAT") || message.includes("ALASAN_WAJIB_PULANG_CEPAT")) {
+    return "Alasan wajib diisi minimal 20 karakter.";
+  }
+  return message;
+};
+
+const MIN_LATE_REASON_LENGTH = 20;
+
+interface AttendanceStatusPreview {
+  status: "hadir" | "terlambat" | "pulang_cepat";
+  late_minutes: number;
+  requires_reason: boolean;
+  min_reason_length: number;
+  server_now: string;
+}
 
 interface WorkHoursConfig {
   check_in_start: string;
@@ -56,8 +76,7 @@ interface StatsData {
   attendanceCount: number;
 }
 const EmployeeView = () => {
-  const [isHROpen, setIsHROpen] = useState(false);
-  const { hrMessages, hrInput, setHrInput, hrLoading, hrMessagesEndRef, sendHRMessage, clearMessages } = useHRAssistant();
+  const [calendarTab, setCalendarTab] = useState("calendar");
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [checkInTime, setCheckInTime] = useState<string | null>(null);
   const [todayAttendance, setTodayAttendance] = useState<any>(null);
@@ -95,12 +114,10 @@ const EmployeeView = () => {
     type: "terlambat" | "pulang_cepat";
     durationText: string;
   }>({ open: false, type: "terlambat", durationText: "" });
-  const pendingAttendanceRef = useRef<any>(null);
+  const lateReasonResolverRef = useRef<((reason: string | null) => void) | null>(null);
   const { signOut, profile, user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { t, i18n } = useTranslation();
-  const dateLocaleStr = i18n.resolvedLanguage?.startsWith("en") ? "en-US" : "id-ID";
   useEffect(() => {
     checkAdminStatus();
     fetchOfficeLocation();
@@ -205,16 +222,13 @@ const EmployeeView = () => {
   const fetchTodayAttendance = async () => {
     if (!profile?.id) return;
     
-    // Use local date boundaries (not UTC) so "today" matches the user's timezone
-    const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const today = new Date().toISOString().split("T")[0];
     const { data, error } = await supabase
       .from("attendance")
       .select("*")
       .eq("user_id", profile.id)
-      .gte("check_in_time", startOfDay.toISOString())
-      .lte("check_in_time", endOfDay.toISOString())
+      .gte("check_in_time", `${today}T00:00:00`)
+      .lte("check_in_time", `${today}T23:59:59`)
       .order("check_in_time", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -228,7 +242,7 @@ const EmployeeView = () => {
       setTodayAttendance(data);
       setIsCheckedIn(true);
       setCheckInTime(
-        new Date(data.check_in_time).toLocaleTimeString(dateLocaleStr, {
+        new Date(data.check_in_time).toLocaleTimeString("id-ID", {
           hour: "2-digit",
           minute: "2-digit",
         }),
@@ -299,6 +313,8 @@ const EmployeeView = () => {
   const getCurrentLocation = (): Promise<{
     latitude: number;
     longitude: number;
+    accuracy: number | null;
+    timestamp: string | null;
   }> => {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -310,6 +326,8 @@ const EmployeeView = () => {
           resolve({
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
+            accuracy: typeof position.coords.accuracy === "number" ? position.coords.accuracy : null,
+            timestamp: position.timestamp ? new Date(position.timestamp).toISOString() : null,
           });
         },
         (error) => {
@@ -323,7 +341,39 @@ const EmployeeView = () => {
       );
     });
   };
+
+  // Opens the mandatory-reason dialog and waits for the employee to either submit a
+  // valid reason (resolves with the trimmed text) or cancel (resolves with null).
+  // Nothing is saved while this promise is pending.
+  const requestMandatoryReason = (type: "terlambat" | "pulang_cepat", durationText: string): Promise<string | null> => {
+    return new Promise((resolve) => {
+      lateReasonResolverRef.current = resolve;
+      setLateReasonDialog({ open: true, type, durationText });
+    });
+  };
+
+  const handleLateReasonConfirm = (reason: string) => {
+    setLateReasonDialog((prev) => ({ ...prev, open: false }));
+    lateReasonResolverRef.current?.(reason);
+    lateReasonResolverRef.current = null;
+  };
+
+  const handleLateReasonCancel = () => {
+    setLateReasonDialog((prev) => ({ ...prev, open: false }));
+    lateReasonResolverRef.current?.(null);
+    lateReasonResolverRef.current = null;
+  };
+
   const handleCheckIn = async (photoUrl: string) => {
+    if (profile?.account_status === "locked") {
+      toast({
+        title: "Account Locked",
+        description: "Akun absensi Anda sementara dikunci. Silakan hubungi HR untuk proses pembinaan.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!profile?.id) return;
     setIsProcessing(true);
     try {
       // Step 1: Convert blob URL to blob for storage upload
@@ -396,101 +446,78 @@ const EmployeeView = () => {
         }
       }
 
-      // Step 4: Upload photo to storage
-      const photoPath = await uploadAttendancePhoto(blob, profile?.id!, 'checkin');
-
-      // Step 5: Record check-in with status based on work hours settings
-      const now = new Date();
-      let status: "hadir" | "terlambat" = "hadir";
-      const checkInHour = now.getHours();
-      const checkInMinute = now.getMinutes();
-      const checkInTotalMinutes = checkInHour * 60 + checkInMinute;
-      if (workHours && workHours.check_in_end) {
-        // Parse check_in_end time (e.g., "09:00")
-        const [endHour, endMinute] = workHours.check_in_end.split(":").map(Number);
-        const lateThreshold = endHour * 60 + endMinute + (workHours.late_tolerance_minutes || 0);
-        logger.debug("Work hours check:", { isLate: checkInTotalMinutes > lateThreshold });
-        if (checkInTotalMinutes > lateThreshold) {
-          status = "terlambat";
-        }
-      } else {
-        // Default: jam 09:00 + 15 menit toleransi = 09:15 (555 menit)
-        const defaultLateThreshold = 9 * 60 + 15; // 555 menit
-        logger.debug("Default check:", { isLate: checkInTotalMinutes > defaultLateThreshold });
-        if (checkInTotalMinutes > defaultLateThreshold) {
-          status = "terlambat";
-        }
-      }
-      
-      let locationNote = isHybridWorker 
-        ? `Check-in Hybrid di ${nearestOffice?.name || 'lokasi'} (${nearestOffice ? Math.round(nearestOffice.distance) : 0}m)`
+      const locationNote = isHybridWorker
+        ? `Check-in Hybrid di ${nearestOffice?.name || 'lokasi'} (${Math.round(nearestOffice?.distance || 0)}m)`
         : `Check-in di ${nearestOffice?.name} (${Math.round(nearestOffice?.distance || 0)}m)`;
-      
-      // Add lateness detail to notes
-      let lateText = "";
-      if (status === "terlambat") {
-        let lateMinutes = 0;
-        if (workHours && workHours.check_in_end) {
-          const [endHour, endMinute] = workHours.check_in_end.split(":").map(Number);
-          const lateThreshold = endHour * 60 + endMinute + (workHours.late_tolerance_minutes || 0);
-          lateMinutes = checkInTotalMinutes - lateThreshold;
-        } else {
-          const defaultLateThreshold = 9 * 60 + 15;
-          lateMinutes = checkInTotalMinutes - defaultLateThreshold;
-        }
-        if (lateMinutes > 0) {
-          const lateHours = Math.floor(lateMinutes / 60);
-          const lateRemMins = lateMinutes % 60;
-          lateText = lateHours > 0 
-            ? `Terlambat ${lateHours} jam ${lateRemMins > 0 ? `${lateRemMins} menit` : ''}`
-            : `Terlambat ${lateRemMins} menit`;
-          locationNote += ` | ${lateText.trim()}`;
-        }
-      }
 
-      // If late, show reason dialog before saving
-      if (status === "terlambat") {
-        pendingAttendanceRef.current = {
-          type: "checkin",
-          insertData: {
-            user_id: profile?.id!,
-            check_in_time: now.toISOString(),
+      // Step 4: Ask the server whether this check-in will be late BEFORE saving anything.
+      // If it will, the reason dialog must be answered (or cancelled) before any photo
+      // upload or INSERT happens.
+      let photoPath: string | null = null;
+      const maxAttempts = 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const { data: preview, error: previewError } = (await supabase.rpc("preview_attendance_status", {
+          p_action: "checkin",
+        })) as { data: AttendanceStatusPreview | null; error: any };
+        if (previewError) {
+          toast({
+            title: "Gagal Memeriksa Status Absen",
+            description: "Silakan coba lagi.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        let reason: string | null = null;
+        if (preview?.requires_reason) {
+          reason = await requestMandatoryReason("terlambat", `Perkiraan terlambat ${preview.late_minutes || 0} menit`);
+          if (reason === null) {
+            toast({
+              title: "Absen Dibatalkan",
+              description: "Absen dibatalkan dan belum tercatat. Silakan absen ulang dan isi alasan.",
+            });
+            return;
+          }
+        }
+
+        // Step 5: Upload photo only once the reason step (if any) is settled.
+        if (photoPath === null) {
+          photoPath = await uploadAttendancePhoto(blob, profile.id, 'checkin');
+        }
+
+        // The database supplies the timestamp, lateness and status, never the phone clock.
+        try {
+          await completeCheckIn({
+            user_id: profile.id,
             check_in_latitude: location.latitude,
             check_in_longitude: location.longitude,
+            check_in_gps_accuracy: location.accuracy,
+            check_in_gps_timestamp: location.timestamp,
             check_in_photo_url: photoPath,
-            gps_validated: !isHybridWorker ? true : false,
+            check_in_reason: reason,
+            gps_validated: !isHybridWorker,
             face_recognition_validated: false,
-            status: status,
+            status: "hadir",
             notes: locationNote,
-          },
-          nearestOffice,
-          isHybridWorker,
-        };
-        setLateReasonDialog({
-          open: true,
-          type: "terlambat",
-          durationText: lateText.trim(),
-        });
-        setIsProcessing(false);
-        return;
+          }, nearestOffice, isHybridWorker);
+          return;
+        } catch (saveError: any) {
+          const saveMessage = saveError?.message || "";
+          if (saveMessage.includes("ALASAN_WAJIB_TERLAMBAT") && attempt < maxAttempts) {
+            continue; // server timing shifted between preview and save; ask again
+          }
+          toast({
+            title: "Check-In Gagal",
+            description: describeAttendanceError(saveError),
+            variant: "destructive",
+          });
+          return;
+        }
       }
-
-      // Not late - proceed directly
-      await completeCheckIn({
-        user_id: profile?.id!,
-        check_in_time: now.toISOString(),
-        check_in_latitude: location.latitude,
-        check_in_longitude: location.longitude,
-        check_in_photo_url: photoPath,
-        gps_validated: !isHybridWorker ? true : false,
-        face_recognition_validated: false,
-        status: status,
-        notes: locationNote,
-      }, nearestOffice, isHybridWorker);
     } catch (error: any) {
       toast({
         title: "Check-In Gagal",
-        description: error.message,
+        description: describeAttendanceError(error),
         variant: "destructive",
       });
     } finally {
@@ -498,6 +525,7 @@ const EmployeeView = () => {
     }
   };
   const handleCheckOut = async (photoUrl: string) => {
+    if (!profile?.id) return;
     setIsProcessing(true);
     try {
       // Step 1: Convert blob URL to blob for storage upload
@@ -565,200 +593,129 @@ const EmployeeView = () => {
         }
       }
 
-      // Step 3: Upload photo to storage
-      const photoPath = await uploadAttendancePhoto(blob, profile?.id!, 'checkout');
+      const checkoutLocationNote = isHybridWorker
+        ? `${todayAttendance.notes || ''}, Check-out Hybrid di ${nearestOffice?.name || 'lokasi'} (${Math.round(nearestOffice?.distance || 0)}m)`
+        : `${todayAttendance.notes || ''}, Check-out di ${nearestOffice?.name || 'lokasi'} (${Math.round(nearestOffice?.distance || 0)}m)`;
 
-      const now = new Date();
-      const checkInTime = new Date(todayAttendance.check_in_time);
-      const durationMinutes = Math.floor((now.getTime() - checkInTime.getTime()) / 60000);
-
-      // Determine checkout status based on time
-      let finalStatus = todayAttendance.status;
-      const checkOutHour = now.getHours();
-      const checkOutMinute = now.getMinutes();
-      const checkOutTotalMinutes = checkOutHour * 60 + checkOutMinute;
-      if (workHours && workHours.check_out_start) {
-        const [startHour, startMinute] = workHours.check_out_start.split(":").map(Number);
-        const earlyLeaveThreshold = startHour * 60 + startMinute - (workHours.early_leave_tolerance_minutes || 0);
-        logger.debug("Checkout check:", { isEarly: checkOutTotalMinutes < earlyLeaveThreshold });
-        if (checkOutTotalMinutes < earlyLeaveThreshold) {
-          finalStatus = "pulang_cepat";
+      // Step 3: Ask the server whether this check-out will be early BEFORE saving
+      // anything. If it will, the reason dialog must be answered (or cancelled) before
+      // any photo upload or UPDATE happens.
+      let photoPath: string | null = null;
+      const maxAttempts = 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const { data: preview, error: previewError } = (await supabase.rpc("preview_attendance_status", {
+          p_action: "checkout",
+        })) as { data: AttendanceStatusPreview | null; error: any };
+        if (previewError) {
+          toast({
+            title: "Gagal Memeriksa Status Absen",
+            description: "Silakan coba lagi.",
+            variant: "destructive",
+          });
+          return;
         }
-      } else {
-        // Default: sebelum 16:45 (17:00 - 15 menit toleransi) = pulang cepat
-        const defaultEarlyLeaveThreshold = 17 * 60 - 15; // 1005 menit (16:45)
-        logger.debug("Default checkout:", { isEarly: checkOutTotalMinutes < defaultEarlyLeaveThreshold });
-        if (checkOutTotalMinutes < defaultEarlyLeaveThreshold) {
-          finalStatus = "pulang_cepat";
-        }
-      }
 
-      let checkoutLocationNote = isHybridWorker
-        ? `${todayAttendance.notes}, Check-out Hybrid di ${nearestOffice?.name || 'lokasi'} (${nearestOffice ? Math.round(nearestOffice.distance) : 0}m)`
-        : nearestOffice
-          ? `${todayAttendance.notes}, Check-out di ${nearestOffice.name} (${Math.round(nearestOffice.distance)}m)`
-          : todayAttendance.notes;
-
-      // Add early departure detail to notes
-      let earlyText = "";
-      if (finalStatus === "pulang_cepat") {
-        let earlyMinutes = 0;
-        if (workHours && workHours.check_out_start) {
-          const [startHour, startMinute] = workHours.check_out_start.split(":").map(Number);
-          const earlyLeaveThreshold = startHour * 60 + startMinute - (workHours.early_leave_tolerance_minutes || 0);
-          earlyMinutes = earlyLeaveThreshold - checkOutTotalMinutes;
-        } else {
-          const defaultEarlyLeaveThreshold = 17 * 60 - 15;
-          earlyMinutes = defaultEarlyLeaveThreshold - checkOutTotalMinutes;
+        let reason: string | null = null;
+        if (preview?.requires_reason) {
+          reason = await requestMandatoryReason("pulang_cepat", "Pulang lebih awal dari jadwal");
+          if (reason === null) {
+            toast({
+              title: "Absen Dibatalkan",
+              description: "Absen dibatalkan dan belum tercatat. Silakan absen ulang dan isi alasan.",
+            });
+            return;
+          }
         }
-        if (earlyMinutes > 0) {
-          const earlyHours = Math.floor(earlyMinutes / 60);
-          const earlyRemMins = earlyMinutes % 60;
-          earlyText = earlyHours > 0 
-            ? `Pulang cepat ${earlyHours} jam ${earlyRemMins > 0 ? `${earlyRemMins} menit` : ''}`
-            : `Pulang cepat ${earlyRemMins} menit`;
-          checkoutLocationNote += ` | ${earlyText.trim()}`;
-        }
-      }
 
-      // If early departure, show reason dialog before saving
-      if (finalStatus === "pulang_cepat") {
-        pendingAttendanceRef.current = {
-          type: "checkout",
-          updateData: {
-            check_out_time: now.toISOString(),
+        // Step 4: Upload photo only once the reason step (if any) is settled.
+        if (photoPath === null) {
+          photoPath = await uploadAttendancePhoto(blob, profile.id, 'checkout');
+        }
+
+        try {
+          await completeCheckOut({
+            // A non-null value requests checkout; the database replaces it with server time.
+            check_out_time: new Date().toISOString(),
             check_out_latitude: location.latitude,
             check_out_longitude: location.longitude,
+            check_out_gps_accuracy: location.accuracy,
+            check_out_gps_timestamp: location.timestamp,
             check_out_photo_url: photoPath,
-            duration_minutes: durationMinutes,
-            status: finalStatus,
-            notes: checkoutLocationNote,
-          },
-          attendanceId: todayAttendance.id,
-        };
-        setLateReasonDialog({
-          open: true,
-          type: "pulang_cepat",
-          durationText: earlyText.trim(),
-        });
-        setIsProcessing(false);
-        return;
+            check_out_reason: reason,
+            notes: reason ? `${checkoutLocationNote} | Alasan: ${reason}` : checkoutLocationNote,
+          }, todayAttendance.id);
+          return;
+        } catch (saveError: any) {
+          const saveMessage = saveError?.message || "";
+          if (saveMessage.includes("ALASAN_WAJIB_PULANG_CEPAT") && attempt < maxAttempts) {
+            continue; // server timing shifted between preview and save; ask again
+          }
+          toast({
+            title: "Check-Out Gagal",
+            description: describeAttendanceError(saveError),
+            variant: "destructive",
+          });
+          return;
+        }
       }
-
-      // Not early - proceed directly
-      await completeCheckOut({
-        check_out_time: now.toISOString(),
-        check_out_latitude: location.latitude,
-        check_out_longitude: location.longitude,
-        check_out_photo_url: photoPath,
-        duration_minutes: durationMinutes,
-        status: finalStatus,
-        notes: checkoutLocationNote,
-      }, todayAttendance.id);
     } catch (error: any) {
       toast({
         title: "Check-Out Gagal",
-        description: error.message,
+        description: describeAttendanceError(error),
         variant: "destructive",
       });
     } finally {
       setIsProcessing(false);
     }
   };
+  // Errors propagate to the caller (handleCheckIn/handleCheckOut), which decides
+  // whether to retry (server-side reason rejection) or show a final toast.
   const completeCheckIn = async (insertData: any, nearestOffice: any, isHybridWorker: boolean) => {
-    try {
-      const { data, error } = await supabase
-        .from("attendance")
-        .insert([insertData])
-        .select()
-        .single();
-      
-      if (error) throw error;
-      
-      setIsCheckedIn(true);
-      setTodayAttendance(data);
-      setCheckInTime(
-        new Date(insertData.check_in_time).toLocaleTimeString(dateLocaleStr, {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      );
-      toast({
-        title: "Check-In Berhasil",
-        description: isHybridWorker 
-          ? `Check-in Hybrid berhasil! Lokasi: ${nearestOffice?.name || 'Lokasi saat ini'}`
-          : `Terima kasih! Check-in di ${nearestOffice?.name} (${Math.round(nearestOffice?.distance || 0)}m)`,
-      });
-      fetchRecentAttendance();
-    } catch (error: any) {
-      toast({
-        title: "Check-In Gagal",
-        description: error.message,
-        variant: "destructive",
-      });
-    }
+    const { data, error } = await supabase
+      .from("attendance")
+      .insert([insertData])
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    setIsCheckedIn(true);
+    setTodayAttendance(data);
+    setCheckInTime(
+      new Date(data.check_in_time).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+      }),
+    );
+    toast({
+      title: "Check-In Berhasil",
+      description: isHybridWorker
+        ? `Check-in Hybrid berhasil! Lokasi: ${nearestOffice?.name || 'Lokasi saat ini'}`
+        : `Terima kasih! Check-in di ${nearestOffice?.name} (${Math.round(nearestOffice?.distance || 0)}m)`,
+    });
+    fetchRecentAttendance();
+    return data;
   };
 
   const completeCheckOut = async (updateData: any, attendanceId: string) => {
-    try {
-      const { data: updatedData, error } = await supabase
-        .from("attendance")
-        .update(updateData)
-        .eq("id", attendanceId)
-        .select()
-        .single();
-      
-      if (error) throw error;
+    const { data: updatedData, error } = await supabase
+      .from("attendance")
+      .update(updateData)
+      .eq("id", attendanceId)
+      .select()
+      .single();
 
-      setTodayAttendance(updatedData);
-      toast({
-        title: "Check-Out Berhasil",
-        description:
-          updateData.status === "pulang_cepat" ? "Anda pulang lebih awal dari jadwal" : "Sampai jumpa besok!",
-      });
-      fetchRecentAttendance();
-    } catch (error: any) {
-      toast({
-        title: "Check-Out Gagal",
-        description: error.message,
-        variant: "destructive",
-      });
-    }
-  };
+    if (error) throw error;
 
-  const handleLateReasonConfirm = async (reason: string) => {
-    const pending = pendingAttendanceRef.current;
-    if (!pending) return;
-
-    setLateReasonDialog({ ...lateReasonDialog, open: false });
-    setIsProcessing(true);
-
-    if (pending.type === "checkin") {
-      const insertData = {
-        ...pending.insertData,
-        notes: `${pending.insertData.notes} | Alasan: ${reason}`,
-      };
-      await completeCheckIn(insertData, pending.nearestOffice, pending.isHybridWorker);
-    } else {
-      const updateData = {
-        ...pending.updateData,
-        notes: `${pending.updateData.notes} | Alasan: ${reason}`,
-      };
-      await completeCheckOut(updateData, pending.attendanceId);
-    }
-
-    pendingAttendanceRef.current = null;
-    setIsProcessing(false);
-  };
-
-  const handleLateReasonCancel = () => {
-    setLateReasonDialog({ ...lateReasonDialog, open: false });
-    pendingAttendanceRef.current = null;
+    setTodayAttendance(updatedData);
     toast({
-      title: "Dibatalkan",
-      description: "Absensi dibatalkan karena alasan tidak diisi.",
-      variant: "destructive",
+      title: "Check-Out Berhasil",
+      description:
+        updatedData.status === "pulang_cepat" ? "Anda pulang lebih awal dari jadwal" : "Sampai jumpa besok!",
     });
+    fetchRecentAttendance();
+    return updatedData;
   };
 
   const formatStatus = (status: string) => {
@@ -778,35 +735,9 @@ const EmployeeView = () => {
         <header className="bg-card border-b border-border">
           <div className="container mx-auto px-4 py-3 flex items-center justify-between">
             <img src={logo} alt="Kemika" className="h-10 object-contain" />
-            <div className="flex items-center gap-1">
-              {/* HR Assistant icon */}
-              <div style={{ position: "relative" }}>
-                <button
-                  onClick={() => setIsHROpen(true)}
-                  style={{
-                    width: 34, height: 34, borderRadius: 9,
-                    background: "#0F6E56",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    border: "none", cursor: "pointer", flexShrink: 0,
-                  }}
-                >
-                  <MessageCircleMore style={{ width: 18, height: 18, color: "white" }} />
-                </button>
-                <span
-                  style={{
-                    position: "absolute", top: -3, right: -3,
-                    width: 9, height: 9, borderRadius: "50%",
-                    background: "#5DCAA5", border: "2px solid white",
-                    animation: "hrDotPulse 2s infinite",
-                  }}
-                />
-                <style>{`@keyframes hrDotPulse { 0%,100%{opacity:1} 50%{opacity:0.4} }`}</style>
-              </div>
-              <LanguageSwitcher variant="ghost" />
-              <Button variant="ghost" size="icon" onClick={signOut}>
-                <LogOut className="h-5 w-5" />
-              </Button>
-            </div>
+            <Button variant="ghost" size="icon" onClick={signOut}>
+              <LogOut className="h-5 w-5" />
+            </Button>
           </div>
         </header>
       </div>
@@ -829,11 +760,11 @@ const EmployeeView = () => {
               </Avatar>
               <div className="flex-1">
                 <CardTitle className="text-xl">
-                  {t("employeeHome.greeting")}
+                  Assalamualaikum,
                   <br />
                   {profile?.full_name || "User"}!
                 </CardTitle>
-                <p className="text-sm text-muted-foreground mt-1">{profile?.jabatan || t("employeeHome.defaultRole")}</p>
+                <p className="text-sm text-muted-foreground mt-1">{profile?.jabatan || "Karyawan"}</p>
               </div>
             </div>
           </CardHeader>
@@ -851,7 +782,7 @@ const EmployeeView = () => {
                   {currentTime.getMinutes().toString().padStart(2, "0")}
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {currentTime.toLocaleDateString(dateLocaleStr, {
+                  {currentTime.toLocaleDateString("id-ID", {
                     weekday: "long",
                     day: "numeric",
                     month: "long",
@@ -864,15 +795,17 @@ const EmployeeView = () => {
                 <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-lg">
                   <CheckCircle2 className="h-5 w-5 text-primary" />
                   <span className="text-sm font-medium text-primary">
-                    {t("employeeHome.adminNoAttendance")}
+                    Admin tidak perlu melakukan absensi
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {t("employeeHome.adminExcluded")}
+                  Akun admin dikecualikan dari sistem absensi harian
                 </p>
               </div>
             </CardContent>
           </Card>
+        ) : profile?.account_status === "locked" && !(todayAttendance && !todayAttendance.check_out_time) ? (
+          <AccountLockedCard userId={profile.id} />
         ) : (
           <Card>
             <CardContent className="pt-6 space-y-4">
@@ -884,7 +817,7 @@ const EmployeeView = () => {
                   {currentTime.getMinutes().toString().padStart(2, "0")}
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {currentTime.toLocaleDateString(dateLocaleStr, {
+                  {currentTime.toLocaleDateString("id-ID", {
                     weekday: "long",
                     day: "numeric",
                     month: "long",
@@ -898,7 +831,7 @@ const EmployeeView = () => {
                 {gpsStatus === "loading" && (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                    <span className="text-muted-foreground">{t("employeeHome.gpsDetecting")}</span>
+                    <span className="text-muted-foreground">Mendeteksi lokasi...</span>
                   </>
                 )}
                 {gpsStatus === "success" && nearestOffice && (
@@ -915,13 +848,13 @@ const EmployeeView = () => {
                 {gpsStatus === "error" && (
                   <>
                     <XCircle className="h-4 w-4 text-destructive" />
-                    <span className="text-destructive">{t("employeeHome.gpsFailed")}</span>
+                    <span className="text-destructive">Gagal mendeteksi lokasi</span>
                   </>
                 )}
                 {gpsStatus === "idle" && (
                   <>
                     <MapPin className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-muted-foreground">{t("employeeHome.gpsWillValidate")}</span>
+                    <span className="text-muted-foreground">GPS akan divalidasi</span>
                   </>
                 )}
               </div>
@@ -931,12 +864,12 @@ const EmployeeView = () => {
                 <div className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-accent/50 border border-border">
                   <Clock className="h-4 w-4 text-primary shrink-0" />
                   <span className="text-xs text-muted-foreground">
-                    {t("employeeHome.workHoursToday")}{" "}
+                    Jam kerja hari ini:{" "}
                     <span className="font-semibold text-foreground">
                       {workHours.check_in_start || "08:00"} - {workHours.check_out_end || "17:00"}
                     </span>
                     <span className="ml-1 text-muted-foreground">
-                      {t("employeeHome.lateTolerance", { minutes: workHours.late_tolerance_minutes || 0 })}
+                      (toleransi terlambat {workHours.late_tolerance_minutes || 0} menit)
                     </span>
                   </span>
                 </div>
@@ -949,7 +882,7 @@ const EmployeeView = () => {
                     Check-in:{" "}
                     {todayAttendance?.check_in_time ? (
                       <span className="text-primary font-semibold">
-                        {new Date(todayAttendance.check_in_time).toLocaleTimeString(dateLocaleStr, {
+                        {new Date(todayAttendance.check_in_time).toLocaleTimeString("id-ID", {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
@@ -964,7 +897,7 @@ const EmployeeView = () => {
                     Check-out:{" "}
                     {todayAttendance?.check_out_time ? (
                       <span className="text-primary font-semibold">
-                        {new Date(todayAttendance.check_out_time).toLocaleTimeString(dateLocaleStr, {
+                        {new Date(todayAttendance.check_out_time).toLocaleTimeString("id-ID", {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
@@ -978,7 +911,7 @@ const EmployeeView = () => {
 
               {/* Action Button */}
               {todayAttendance?.check_out_time ? (
-                <div className="text-center py-3 text-muted-foreground">{t("employeeHome.attendanceDone")}</div>
+                <div className="text-center py-3 text-muted-foreground">Absensi hari ini selesai</div>
               ) : todayAttendance ? (
                 <Button
                   onClick={() => {
@@ -989,7 +922,7 @@ const EmployeeView = () => {
                   className="w-full h-10 font-semibold text-lg bg-primary hover:bg-primary/90"
                 >
                   <Camera className="h-5 w-5 mr-2" />
-                  {isProcessing ? t("common.processing") : t("employeeHome.checkOutBtn")}
+                  {isProcessing ? "Memproses..." : "Check Out"}
                 </Button>
               ) : (
                 <Button
@@ -1001,7 +934,7 @@ const EmployeeView = () => {
                   className="w-full h-10 font-semibold bg-primary hover:bg-primary/90 text-base"
                 >
                   <Camera className="h-5 w-5 mr-2" />
-                  {isProcessing ? t("common.processing") : t("employeeHome.checkInBtn")}
+                  {isProcessing ? "Memproses..." : "Check In"}
                 </Button>
               )}
             </CardContent>
@@ -1079,11 +1012,15 @@ const EmployeeView = () => {
         </Card>
 
 
+        {/* Mobil hari ini - hanya tampil bila ada peminjaman aktif hari ini */}
+        <VehicleAttendanceBanner />
+        <TodayVehicleCard onOpenCalendar={() => { setCalendarTab("cars"); document.getElementById("home-calendar")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
+
         {/* My Delegated Tasks - Tugas yang didelegasikan ke saya */}
         <MyDelegatedTasks />
 
         {/* Company Calendar */}
-        <CompanyCalendar />
+        <div id="home-calendar" className="scroll-mt-28"><CompanyCalendar vehicleTab={calendarTab} onVehicleTabChange={setCalendarTab} /></div>
       </div>
 
       <EmployeeBottomNav />
@@ -1106,117 +1043,10 @@ const EmployeeView = () => {
         open={lateReasonDialog.open}
         type={lateReasonDialog.type}
         durationText={lateReasonDialog.durationText}
+        minLength={MIN_LATE_REASON_LENGTH}
         onConfirm={handleLateReasonConfirm}
         onCancel={handleLateReasonCancel}
       />
-
-      {/* HR Assistant Full-screen Modal */}
-      {isHROpen && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "#fff", display: "flex", flexDirection: "column", animation: "hrMobileSlideUp 300ms ease" }}>
-          <style>{`
-            @keyframes hrMobileSlideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-            @keyframes hrDotBounce2 { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
-          `}</style>
-
-          {/* Header */}
-          <div style={{ height: 56, background: "#0F6E56", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 16px", flexShrink: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <button onClick={() => setIsHROpen(false)} style={{ background: "none", border: "none", cursor: "pointer", padding: 4, display: "flex", marginRight: 4 }}>
-                <ArrowLeft style={{ width: 20, height: 20, color: "white" }} />
-              </button>
-              <MessageCircleMore style={{ width: 20, height: 20, color: "white" }} />
-              <div>
-                <p style={{ color: "white", fontWeight: 500, fontSize: 15, lineHeight: 1.2, margin: 0 }}>HR Assistant</p>
-                <p style={{ color: "white", fontSize: 11, opacity: 0.8, margin: 0 }}>Asisten virtual perusahaan Kemika</p>
-              </div>
-            </div>
-            <button onClick={clearMessages} title="Hapus riwayat chat" style={{ background: "none", border: "none", cursor: "pointer", padding: 6, display: "flex", opacity: 0.75 }}>
-              <Trash2 style={{ width: 16, height: 16, color: "white" }} />
-            </button>
-          </div>
-
-          {/* Quick Chips */}
-          <div style={{ flexShrink: 0, overflowX: "auto", display: "flex", gap: 8, padding: "10px 16px", borderBottom: "1px solid #e5e7eb", scrollbarWidth: "none" }}>
-            {["Prosedur cuti", "Aturan lembur", "SOP absensi", "Pengajuan reimburse", "KPI & penilaian"].map((chip) => (
-              <button key={chip} onClick={() => sendHRMessage(chip)}
-                style={{ flexShrink: 0, whiteSpace: "nowrap", padding: "5px 12px", borderRadius: 9999, border: "1px solid #d0e8e0", background: "white", color: "#0F6E56", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>
-                {chip}
-              </button>
-            ))}
-          </div>
-
-          {/* Messages */}
-          <div style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: 12 }}>
-            {hrMessages.length === 0 && (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", gap: 8 }}>
-                <MessageCircleMore style={{ width: 40, height: 40, color: "#0F6E56", opacity: 0.3 }} />
-                <p style={{ color: "#9ca3af", fontSize: 13, textAlign: "center", lineHeight: 1.6 }}>
-                  Halo! Saya HR Assistant Kemika.<br />Ada yang bisa saya bantu?
-                </p>
-              </div>
-            )}
-            {hrMessages.map((msg, i) => (
-              <div key={i}>
-                {msg.role === "user" ? (
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <div style={{ maxWidth: "78%", padding: "10px 14px", borderRadius: "12px 0 12px 12px", background: "#0F6E56", color: "white", fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
-                      {msg.content}
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                      <div style={{ width: 24, height: 24, borderRadius: "50%", background: "#E1F5EE", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 2 }}>
-                        <MessageCircleMore style={{ width: 13, height: 13, color: "#0F6E56" }} />
-                      </div>
-                      <div style={{ maxWidth: "78%", padding: "10px 14px", borderRadius: "0 12px 12px 12px", background: "#f3f4f6", color: "#111827", fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
-                        {msg.content}
-                      </div>
-                    </div>
-                    <HRReferenceChips references={msg.references} />
-                  </div>
-                )}
-              </div>
-            ))}
-            {hrLoading && (
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                <div style={{ width: 24, height: 24, borderRadius: "50%", background: "#E1F5EE", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 2 }}>
-                  <MessageCircleMore style={{ width: 13, height: 13, color: "#0F6E56" }} />
-                </div>
-                <div style={{ padding: "12px 14px", borderRadius: "0 12px 12px 12px", background: "#f3f4f6", display: "flex", gap: 4, alignItems: "center" }}>
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} style={{ width: 6, height: 6, borderRadius: "50%", background: "#0F6E56", display: "inline-block", animation: `hrDotBounce2 1.2s ease-in-out ${i * 0.2}s infinite` }} />
-                  ))}
-                </div>
-              </div>
-            )}
-            <div ref={hrMessagesEndRef} />
-          </div>
-
-          {/* Input */}
-          <div style={{ padding: "12px 16px", borderTop: "1px solid #e5e7eb", display: "flex", gap: 8, alignItems: "flex-end", background: "#fff", flexShrink: 0 }}>
-            <textarea
-              value={hrInput}
-              onChange={(e) => {
-                setHrInput(e.target.value);
-                e.target.style.height = "auto";
-                e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
-              }}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendHRMessage(); } }}
-              placeholder="Tanya tentang SOP, cuti, KPI..."
-              rows={1}
-              style={{ flex: 1, resize: "none", border: "1px solid #d1d5db", borderRadius: 12, padding: "9px 13px", fontSize: 13, outline: "none", fontFamily: "inherit", lineHeight: 1.5, overflowY: "hidden" }}
-            />
-            <button
-              onClick={() => sendHRMessage()}
-              disabled={!hrInput.trim() || hrLoading}
-              style={{ width: 32, height: 32, borderRadius: 8, border: "none", cursor: "pointer", background: !hrInput.trim() || hrLoading ? "#d1d5db" : "#0F6E56", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "background 150ms" }}
-            >
-              <ArrowUp style={{ width: 16, height: 16, color: "white" }} />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

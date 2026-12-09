@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { getTaxableBruto, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "./payrollCalculation";
 import autoTable from "jspdf-autotable";
 
 const MONTHS = [
@@ -73,14 +74,17 @@ export interface PayslipData {
   bonus_tahunan: number;
   bonus_lainnya: number;
   pengembalian_employee: number;
+  tunjangan_perjalanan_dinas?: number;
   // Deductions
   bpjs_ketenagakerjaan: number; // JHT + JP employee
+  bpjs_employee_split?: ReturnType<typeof splitBpjsKtEmployee>;
   bpjs_kesehatan: number;
   loan_deduction: number;
   other_deduction: number;
   pph21_monthly: number;
   // Totals
   bruto_income: number;
+  bruto_basis?: string;
   netto_income: number;
   take_home_pay: number;
   // Employer contributions
@@ -94,7 +98,7 @@ export interface PayslipData {
   year: number;
 }
 
-export async function generatePayslipPDF(data: PayslipData, logoSrc: string) {
+export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpjsConfig?: BPJSRatesConfig) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pw = doc.internal.pageSize.getWidth(); // ~210
   const mx = 10; // margin x
@@ -154,13 +158,11 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string) {
   // Calculate tunjangan kehadiran (attendance allowance)
   const fixedTotal = (data.tunjangan_komunikasi || 0) + (data.tunjangan_jabatan || 0) + (data.tunjangan_operasional || 0);
   const incidentalTotal = (data.tunjangan_kesehatan || 0) + (data.bonus_tahunan || 0) + (data.thr || 0)
-    + (data.insentif_kinerja || 0) + (data.bonus_lainnya || 0) + (data.pengembalian_employee || 0) + (data.insentif_penjualan || 0);
+    + (data.insentif_kinerja || 0) + (data.bonus_lainnya || 0) + (data.pengembalian_employee || 0) + (data.insentif_penjualan || 0) + (data.tunjangan_perjalanan_dinas || 0);
   const tunjanganKehadiran = Math.max(0, data.allowance - fixedTotal - incidentalTotal);
 
-  // JHT Employee = 2% of basic salary, JP Employee = 1% of basic salary
-  // bpjs_ketenagakerjaan = JHT + JP combined
-  const jhtEmployee = Math.round(data.bpjs_ketenagakerjaan * 2 / 3); // approx 2% portion
-  const jpEmployee = data.bpjs_ketenagakerjaan - jhtEmployee; // approx 1% portion
+  const employeeBpjs = data.bpjs_employee_split ?? splitBpjsKtEmployee(data, bpjsConfig, data.month, data.year);
+  const estimateLabel = employeeBpjs.estimated ? " (perkiraan)" : "";
 
   // Income items
   const incomeItems: [string, number][] = [
@@ -176,17 +178,18 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string) {
     ["Insentif Penjualan", data.insentif_penjualan || 0],
     ["Bonus Tahunan", data.bonus_tahunan || 0],
     ["Bonus Lainnya", data.bonus_lainnya || 0],
+    ["Tunjangan Perjalanan Dinas", data.tunjangan_perjalanan_dinas || 0],
     ["Pengembalian Employee", data.pengembalian_employee || 0],
   ];
 
   // Deduction items
   const deductionItems: [string, number][] = [
-    ["JHT Employee", jhtEmployee],
-    ["JP Employee", jpEmployee],
+    [`JHT Employee${estimateLabel}`, employeeBpjs.jht],
+    [`JP Employee${estimateLabel}`, employeeBpjs.jp],
     ["BPJS Kesehatan Employee", data.bpjs_kesehatan],
     ["Pinjaman Karyawan", data.loan_deduction || 0],
     ["Pengembalian Company", data.other_deduction || 0],
-    ["PPH21", data.pph21_monthly],
+    [getPphLabel(data.pph21_monthly), data.pph21_monthly],
   ];
 
   // Section headers with green background
@@ -233,7 +236,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string) {
     if (i < deductionItems.length) {
       const [label, val] = deductionItems[i];
       doc.setFont("helvetica", "normal");
-      doc.text(label, colMid + 1, ry + 3);
+      doc.text(label, colMid + 1, ry + 3, { maxWidth: 60 });
       doc.text("Rp", colMid + 62, ry + 3);
       doc.text(fmtNum(val), rightAmtX, ry + 3, { align: "right" });
     }
@@ -250,7 +253,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string) {
     + (data.tunjangan_jabatan || 0) + (data.tunjangan_komunikasi || 0) + (data.tunjangan_kesehatan || 0)
     + (data.thr || 0) + (data.overtime_total || 0) + (data.insentif_kinerja || 0)
     + (data.insentif_penjualan || 0) + (data.bonus_tahunan || 0) + (data.bonus_lainnya || 0)
-    + (data.pengembalian_employee || 0);
+    + (data.pengembalian_employee || 0) + (data.tunjangan_perjalanan_dinas || 0);
 
   const totalDeduction = data.bpjs_ketenagakerjaan + data.bpjs_kesehatan
     + (data.loan_deduction || 0) + (data.other_deduction || 0) + data.pph21_monthly;
@@ -277,6 +280,13 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string) {
   doc.setTextColor(0);
   y += 10;
 
+  doc.setFontSize(8);
+  doc.text("Penghasilan bruto (dasar PPh 21)", colLeft + 1, y);
+  doc.text(fmtNum(getTaxableBruto(data)), rightAmtX, y, { align: "right" });
+  y += 4;
+  doc.setFontSize(7);
+  doc.text("JHT dan JP perusahaan tidak termasuk penghasilan kena pajak.", colLeft + 1, y);
+  y += 7;
   // ===== NEUTRAL section =====
   doc.setDrawColor(...GREEN); doc.setLineWidth(0.3);
   doc.line(colLeft, y, rightEnd, y);

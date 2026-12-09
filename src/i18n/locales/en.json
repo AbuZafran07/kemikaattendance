@@ -308,6 +308,8 @@
       "leaveDesc": "Submit annual leave, permit, or sick leave",
       "travelTitle": "Request Business Travel",
       "travelDesc": "Submit a business travel request",
+      "vehicleTitle": "Vehicle Booking",
+      "vehicleDesc": "Request an office car for business purposes",
       "overtimeTitle": "Request Overtime",
       "overtimeDesc": "Submit overtime hours",
       "historyTitle": "Request History",
@@ -353,6 +355,10 @@
       "allowance": {
         "title": "Attendance Allowance",
         "desc": "Configure attendance allowance calculation"
+      },
+      "travelAllowance": {
+        "title": "Business Travel Allowance",
+        "desc": "Per-day allowance value for business travel"
       },
       "bank": {
         "title": "Company Bank",

@@ -28,6 +28,7 @@ import { notifyEmployee, NotificationTemplates, formatDateForNotification } from
 import logger from "@/lib/logger";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
 import AdminCreateBusinessTravelDialog from "@/components/AdminCreateBusinessTravelDialog";
+import { applyBusinessTravelAllowance } from "@/lib/businessTravelAllowance";
 
 interface BusinessTravelRequest {
   id: string;
@@ -40,6 +41,9 @@ interface BusinessTravelRequest {
   notes: string | null;
   status: string;
   document_url: string | null;
+  ca_document_url?: string | null;
+  ca_number?: string | null;
+  ca_uploaded_at?: string | null;
   rejection_reason: string | null;
   created_at: string;
   profiles?: {
@@ -69,6 +73,30 @@ const BusinessTravel = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [caFile, setCaFile] = useState<File | null>(null);
+
+  const handleCaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast({ title: "Ukuran file terlalu besar", description: "Maksimal 10 MB.", variant: "destructive" });
+      e.target.value = "";
+      return;
+    }
+    setCaFile(file);
+  };
+
+  const openDocument = async (path: string) => {
+    const { data, error } = await supabase.storage
+      .from("business-travel-docs")
+      .createSignedUrl(path, 60);
+    if (error || !data?.signedUrl) {
+      toast({ title: "Gagal membuka dokumen", description: error?.message, variant: "destructive" });
+      return;
+    }
+    window.open(data.signedUrl, "_blank");
+  };
+
 
   // Pagination
   const totalPages = Math.ceil(requests.length / itemsPerPage);
@@ -157,6 +185,7 @@ const BusinessTravel = () => {
   const handleApproveClick = (request: BusinessTravelRequest) => {
     setSelectedRequest(request);
     setUploadingFile(null);
+    setCaFile(null);
     setUploadDialogOpen(true);
   };
 
@@ -214,6 +243,20 @@ const BusinessTravel = () => {
         documentUrl = fileName;
       }
 
+      // Upload dokumen CA (Cash Advance) bila admin melengkapi
+      if (caFile) {
+        const caExt = caFile.name.split('.').pop();
+        const caPath = `${selectedRequest.user_id}/ca_${selectedRequest.id}_${Date.now()}.${caExt}`;
+        const { error: caErr } = await supabase.storage
+          .from("business-travel-docs")
+          .upload(caPath, caFile);
+        if (caErr) throw caErr;
+        await supabase
+          .from("business_travel_requests")
+          .update({ ca_document_url: caPath, ca_uploaded_at: new Date().toISOString() } as any)
+          .eq("id", selectedRequest.id);
+      }
+
       // Use secure RPC function instead of direct update
       const { error } = await supabase.rpc('approve_business_travel_request', {
         request_id: selectedRequest.id,
@@ -222,11 +265,33 @@ const BusinessTravel = () => {
 
       if (error) throw error;
 
+
+      // Auto-calc & inject business travel allowance into payroll_overrides
+      let travelAllowanceNote = "";
+      try {
+        const { applyBusinessTravelAllowance } = await import("@/lib/businessTravelAllowance");
+        const res = await applyBusinessTravelAllowance({
+          userId: selectedRequest.user_id,
+          startDate: selectedRequest.start_date,
+          endDate: selectedRequest.end_date,
+          requestId: selectedRequest.id,
+        });
+        if (!res.ok && res.reason) {
+          toast({ title: "Tunjangan dinas tidak diproses", description: res.reason, variant: "destructive" });
+        } else if (res.ok && res.amount > 0) {
+          const monthName = new Date(res.period_year, res.period_month - 1, 1).toLocaleString("id-ID", { month: "long" });
+          const fmt = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(res.amount);
+          travelAllowanceNote = ` • Tunj. dinas ${fmt} ditambahkan ke payroll ${monthName} ${res.period_year}.`;
+        }
+      } catch (err) {
+        console.error("applyBusinessTravelAllowance failed:", err);
+      }
+
       toast({
         title: t("travelAdmin.toastOk"),
-        description: documentUrl 
+        description: (documentUrl 
           ? t("travelAdmin.toastApproveOkDoc")
-          : t("travelAdmin.toastApproveOk"),
+          : t("travelAdmin.toastApproveOk")) + travelAllowanceNote,
       });
 
       const currentUser = (await supabase.auth.getUser()).data.user;
@@ -476,6 +541,7 @@ const BusinessTravel = () => {
                     <TableHead>{t("travelAdmin.colDuration")}</TableHead>
                     <TableHead>{t("travelAdmin.colStatus")}</TableHead>
                     <TableHead>{t("travelAdmin.colDocument")}</TableHead>
+                    <TableHead>CA</TableHead>
                     {isAdmin && <TableHead>{t("travelAdmin.colAction")}</TableHead>}
                   </TableRow>
                 </TableHeader>
@@ -504,6 +570,21 @@ const BusinessTravel = () => {
                             <Badge variant="secondary">{t("travelAdmin.docNone")}</Badge>
                           )}
                         </TableCell>
+                        <TableCell>
+                          {request.ca_document_url ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 gap-1 text-xs"
+                              onClick={() => openDocument(request.ca_document_url!)}
+                            >
+                              <Download className="h-3 w-3" />
+                              CA ✓
+                            </Button>
+                          ) : (
+                            <Badge variant="secondary">Tanpa CA</Badge>
+                          )}
+                        </TableCell>
                         {isAdmin && (
                           <TableCell>
                             <div className="flex gap-2">
@@ -521,7 +602,7 @@ const BusinessTravel = () => {
                                 </>
                               )}
                               {request.status === "approved" && (
-                                <Button size="sm" variant="outline" onClick={() => handleUploadDocument(request)}>
+                                <Button size="sm" variant="outline" onClick={() => handleUploadDocument(request)} title="Upload Surat Tugas">
                                   <Upload className="h-4 w-4" />
                                 </Button>
                               )}
@@ -537,7 +618,7 @@ const BusinessTravel = () => {
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={isAdmin ? 10 : 9} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={isAdmin ? 11 : 10} className="text-center py-8 text-muted-foreground">
                         {t("travelAdmin.emptyTable")}
                       </TableCell>
                     </TableRow>
@@ -597,6 +678,36 @@ const BusinessTravel = () => {
                   {t("travelAdmin.fileFormatHint")}
                 </p>
               </div>
+
+              {selectedRequest.status !== "approved" && (
+                <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
+                  {selectedRequest.ca_document_url ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">
+                        Dokumen CA sudah dilampirkan{selectedRequest.ca_number ? ` (No. ${selectedRequest.ca_number})` : ""} — tunjangan dinas akan diproses.
+                      </p>
+                      <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => openDocument(selectedRequest.ca_document_url!)}>
+                        <Download className="h-3 w-3" /> Lihat CA
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-xs text-destructive">
+                        Belum ada dokumen CA (Cash Advance). Bila tetap disetujui tanpa CA, tunjangan
+                        perjalanan dinas <strong>tidak akan diproses</strong>.
+                      </p>
+                      <Label htmlFor="ca-doc-admin">Lampirkan Dokumen CA (opsional)</Label>
+                      <Input
+                        id="ca-doc-admin"
+                        type="file"
+                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                        onChange={handleCaFileChange}
+                      />
+                      {caFile && <p className="text-xs text-muted-foreground">File CA: {caFile.name}</p>}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -704,6 +815,22 @@ const BusinessTravel = () => {
                   <p className="text-sm text-muted-foreground">{t("travelAdmin.fDocument")}</p>
                   <p className="font-medium">{detailRequest.document_url ? t("travelAdmin.docExists") : t("travelAdmin.docNone")}</p>
                 </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Dokumen CA (Cash Advance)</p>
+                  {detailRequest.ca_document_url ? (
+                    <Button size="sm" variant="outline" className="mt-1 h-7 gap-1 text-xs" onClick={() => openDocument(detailRequest.ca_document_url!)}>
+                      <Download className="h-3 w-3" /> Lihat CA
+                    </Button>
+                  ) : (
+                    <p className="font-medium text-muted-foreground">Tanpa CA — tunjangan dinas tidak diproses</p>
+                  )}
+                </div>
+                {detailRequest.ca_number && (
+                  <div>
+                    <p className="text-sm text-muted-foreground">Nomor CA</p>
+                    <p className="font-medium">{detailRequest.ca_number}</p>
+                  </div>
+                )}
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">{t("travelAdmin.fPurpose")}</p>

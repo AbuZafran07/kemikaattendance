@@ -2,13 +2,13 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, CheckCircle2, XCircle, Clock, Eye, Plus, Trash2 } from "lucide-react";
+import { Calendar, CheckCircle2, XCircle, Clock, Eye, Plus, Trash2, Info } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useState, useEffect } from "react";
-import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
@@ -18,9 +18,22 @@ import AdminCreateLeaveDialog from "@/components/AdminCreateLeaveDialog";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
 import logger from "@/lib/logger";
 
+// Menerjemahkan pesan server dari deduct_leave_balance/block_leave_request_expired_year
+// (migration 0019) menjadi teks ramah untuk HR, tanpa menampilkan error mentah.
+const describeLeaveApprovalError = (error: { message?: string } | null | undefined): string => {
+  const message = error?.message || "";
+  const insufficientMatch = message.match(/SALDO_CUTI_TIDAK_CUKUP_(\d+)_SISA_(-?\d+)/);
+  if (insufficientMatch) {
+    return `Saldo cuti tahun ${insufficientMatch[1]} tidak cukup (tersisa ${insufficientMatch[2]} hari).`;
+  }
+  const expiredMatch = message.match(/SALDO_CUTI_TAHUN_SUDAH_TUTUP_(\d+)/);
+  if (expiredMatch) {
+    return `Saldo cuti tahun ${expiredMatch[1]} sudah ditutup (hangus) dan tidak bisa dipotong lagi.`;
+  }
+  return message || "Terjadi kesalahan.";
+};
+
 const Leave = () => {
-  const { t, i18n } = useTranslation();
-  const dateLocaleStr = i18n.resolvedLanguage?.startsWith("en") ? "en-US" : "id-ID";
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -36,6 +49,10 @@ const Leave = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [approvalBreakdown, setApprovalBreakdown] = useState<
+    { year: number; days: number; available: number; expired: boolean }[] | null
+  >(null);
+  const [approvalBreakdownLoading, setApprovalBreakdownLoading] = useState(false);
 
   // Pagination
   const totalPages = Math.ceil(leaveRequests.length / itemsPerPage);
@@ -59,8 +76,8 @@ const Leave = () => {
           
           if (payload.eventType === "INSERT") {
             toast({
-              title: t("leavePage.toast.new"),
-              description: t("leavePage.toast.newDesc"),
+              title: "Pengajuan Cuti Baru",
+              description: "Ada permintaan cuti baru masuk",
             });
           }
         }
@@ -84,7 +101,7 @@ const Leave = () => {
     if (leaveError) {
       logger.error("Error fetching leave requests:", leaveError);
       toast({
-        title: t("common.loadFailed"),
+        title: "Gagal Memuat Data",
         description: leaveError.message,
         variant: "destructive",
       });
@@ -119,16 +136,78 @@ const Leave = () => {
       (profilesData || []).map(p => [p.id, p])
     );
 
+    // Fetch special leave type names (for leave_type = 'izin_khusus')
+    const { data: specialTypesData } = await supabase
+      .from("special_leave_types")
+      .select("id, name");
+    const specialTypesMap = new Map(
+      (specialTypesData || []).map((t) => [t.id, t.name])
+    );
+
     // Combine leave requests with profiles + delegate info
     const combinedData = leaveData.map((request: any) => ({
       ...request,
       profiles: profilesMap.get(request.user_id) || null,
       delegate_profile: request.delegated_to ? profilesMap.get(request.delegated_to) || null : null,
+      special_leave_type_name: request.special_leave_type_id
+        ? specialTypesMap.get(request.special_leave_type_id) || null
+        : null,
     }));
 
     logger.debug("Leave requests fetched:", combinedData);
     setLeaveRequests(combinedData);
   };
+
+  // Rincian saldo per tahun yang akan terpotong, ditampilkan sebelum HR klik Setujui
+  // (hanya untuk cuti_tahunan; lihat migration 0019_annual_leave_balance_per_year.sql).
+  useEffect(() => {
+    if (!dialogOpen || dialogAction !== "approve" || !selectedRequestId) {
+      setApprovalBreakdown(null);
+      return;
+    }
+    const request = leaveRequests.find((r) => r.id === selectedRequestId);
+    if (!request || request.leave_type !== "cuti_tahunan") {
+      setApprovalBreakdown(null);
+      return;
+    }
+    let cancelled = false;
+    setApprovalBreakdownLoading(true);
+    (async () => {
+      const { data: splitRows, error: splitError } = await supabase.rpc("split_leave_days_by_year", {
+        p_start: request.start_date,
+        p_end: request.end_date,
+      });
+      if (cancelled) return;
+      if (splitError || !splitRows) {
+        setApprovalBreakdown(null);
+        setApprovalBreakdownLoading(false);
+        return;
+      }
+      const years = splitRows.map((r) => r.year);
+      const { data: balances } = await supabase
+        .from("leave_balances")
+        .select("year, quota, used, adjustment, expired")
+        .eq("user_id", request.user_id)
+        .in("year", years.length ? years : [0]);
+      if (cancelled) return;
+      const balanceMap = new Map((balances || []).map((b) => [b.year, b]));
+      setApprovalBreakdown(
+        splitRows.map((r) => {
+          const bal = balanceMap.get(r.year);
+          return {
+            year: r.year,
+            days: r.days,
+            available: bal ? bal.quota + bal.adjustment - bal.used : 0,
+            expired: bal?.expired || false,
+          };
+        })
+      );
+      setApprovalBreakdownLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dialogOpen, dialogAction, selectedRequestId, leaveRequests]);
 
   const openApprovalDialog = (requestId: string, action: "approve" | "reject") => {
     setSelectedRequestId(requestId);
@@ -149,15 +228,15 @@ const Leave = () => {
 
     if (error) {
       toast({
-        title: t("leavePage.toast.approveFail"),
-        description: error.message,
+        title: "Gagal Menyetujui",
+        description: describeLeaveApprovalError(error),
         variant: "destructive",
       });
       throw error;
     } else {
       toast({
-        title: t("common.success"),
-        description: t("leavePage.toast.approveOk"),
+        title: "Berhasil",
+        description: "Permintaan cuti telah disetujui",
       });
       
       const currentUser = (await supabase.auth.getUser()).data.user;
@@ -218,15 +297,15 @@ const Leave = () => {
 
     if (error) {
       toast({
-        title: t("leavePage.toast.rejectFail"),
+        title: "Gagal Menolak",
         description: error.message,
         variant: "destructive",
       });
       throw error;
     } else {
       toast({
-        title: t("common.success"),
-        description: t("leavePage.toast.rejectOk"),
+        title: "Berhasil",
+        description: "Permintaan cuti telah ditolak",
       });
       
       const currentUser = (await supabase.auth.getUser()).data.user;
@@ -269,11 +348,11 @@ const Leave = () => {
       const { error } = await supabase.from("leave_requests").delete().eq("id", deleteTargetId);
       if (error) throw error;
 
-      toast({ title: t("common.success"), description: t("leavePage.toast.deleteOk") });
+      toast({ title: "Berhasil", description: "Permintaan cuti berhasil dihapus" });
       fetchLeaveRequests();
     } catch (err) {
       logger.error("Failed to delete leave request:", err);
-      toast({ title: t("common.error"), description: t("leavePage.toast.deleteFail"), variant: "destructive" });
+      toast({ title: "Gagal", description: "Gagal menghapus permintaan cuti", variant: "destructive" });
     } finally {
       setDeleteConfirmOpen(false);
       setDeleteTargetId(null);
@@ -283,20 +362,36 @@ const Leave = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "approved":
-        return <Badge className="bg-primary">{t("common.approved")}</Badge>;
+        return <Badge className="bg-primary">Disetujui</Badge>;
       case "rejected":
-        return <Badge variant="destructive">{t("common.rejected")}</Badge>;
+        return <Badge variant="destructive">Ditolak</Badge>;
       case "pending":
-        return <Badge variant="secondary">{t("common.pending")}</Badge>;
+        return <Badge variant="secondary">Pending</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
   };
 
-  const formatLeaveType = (type: string) => {
-    const key = `leavePage.leaveType.${type}`;
-    const v = t(key);
-    return v === key ? type : v;
+  const formatLeaveType = (type: string, specialName?: string | null) => {
+    if (type === "izin_khusus") return specialName || "Izin Khusus";
+    const typeMap: Record<string, string> = {
+      cuti_tahunan: "Cuti Tahunan",
+      izin: "Izin",
+      sakit: "Sakit",
+      lupa_absen: "Lupa Absen",
+    };
+    return typeMap[type] || type;
+  };
+
+  const viewAttachment = async (path: string) => {
+    const { data, error } = await supabase.storage
+      .from("leave-attachments")
+      .createSignedUrl(path, 60);
+    if (error || !data?.signedUrl) {
+      toast({ title: "Gagal Membuka Lampiran", description: error?.message || "URL tidak tersedia", variant: "destructive" });
+      return;
+    }
+    window.open(data.signedUrl, "_blank");
   };
 
   return (
@@ -304,13 +399,13 @@ const Leave = () => {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">{t("leavePage.title")}</h1>
-            <p className="text-muted-foreground mt-1">{t("leavePage.subtitle")}</p>
+            <h1 className="text-3xl font-bold tracking-tight">Manajemen Cuti</h1>
+            <p className="text-muted-foreground mt-1">Kelola permintaan cuti dan izin karyawan</p>
           </div>
           {isAdmin && (
             <Button onClick={() => setCreateDialogOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
-              {t("leavePage.createBtn")}
+              Buat Cuti
             </Button>
           )}
         </div>
@@ -318,7 +413,7 @@ const Leave = () => {
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("leavePage.stats.total")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Total Permintaan</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -330,7 +425,7 @@ const Leave = () => {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("common.pending")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Pending</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -342,7 +437,7 @@ const Leave = () => {
 
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t("common.approved")}</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Disetujui</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
@@ -357,23 +452,23 @@ const Leave = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle>{t("leavePage.tableTitle")}</CardTitle>
-            <CardDescription>{t("leavePage.tableDesc")}</CardDescription>
+            <CardTitle>Daftar Permintaan Cuti</CardTitle>
+            <CardDescription>Semua permintaan cuti dan izin karyawan</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="overflow-auto max-h-[calc(100vh-400px)]">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t("leavePage.cols.name")}</TableHead>
-                    <TableHead>{t("leavePage.cols.nik")}</TableHead>
-                    <TableHead>{t("leavePage.cols.department")}</TableHead>
-                    <TableHead>{t("leavePage.cols.type")}</TableHead>
-                    <TableHead>{t("leavePage.cols.date")}</TableHead>
-                    <TableHead>{t("leavePage.cols.duration")}</TableHead>
-                    <TableHead>{t("leavePage.cols.reason")}</TableHead>
-                    <TableHead>{t("leavePage.cols.status")}</TableHead>
-                    {isAdmin && <TableHead>{t("leavePage.cols.actions")}</TableHead>}
+                    <TableHead>Nama</TableHead>
+                    <TableHead>NIK</TableHead>
+                    <TableHead>Departemen</TableHead>
+                    <TableHead>Jenis</TableHead>
+                    <TableHead>Tanggal</TableHead>
+                    <TableHead>Durasi</TableHead>
+                    <TableHead>Alasan</TableHead>
+                    <TableHead>Status</TableHead>
+                    {isAdmin && <TableHead>Aksi</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -383,12 +478,12 @@ const Leave = () => {
                         <TableCell className="font-medium">{request.profiles?.full_name}</TableCell>
                         <TableCell>{request.profiles?.nik}</TableCell>
                         <TableCell>{request.profiles?.departemen}</TableCell>
-                        <TableCell>{formatLeaveType(request.leave_type)}</TableCell>
+                        <TableCell>{formatLeaveType(request.leave_type, request.special_leave_type_name)}</TableCell>
                         <TableCell>
-                          {new Date(request.start_date).toLocaleDateString(dateLocaleStr)} -
-                          {new Date(request.end_date).toLocaleDateString(dateLocaleStr)}
+                          {new Date(request.start_date).toLocaleDateString("id-ID")} -
+                          {new Date(request.end_date).toLocaleDateString("id-ID")}
                         </TableCell>
-                        <TableCell>{request.total_days} {t("common.days")}</TableCell>
+                        <TableCell>{request.total_days} hari</TableCell>
                         <TableCell className="max-w-xs truncate">{request.reason}</TableCell>
                         <TableCell>{getStatusBadge(request.status)}</TableCell>
                         {isAdmin && (
@@ -420,7 +515,7 @@ const Leave = () => {
                   ) : (
                     <TableRow>
                       <TableCell colSpan={isAdmin ? 9 : 8} className="text-center py-8 text-muted-foreground">
-                        {t("leavePage.empty")}
+                        Belum ada permintaan cuti
                       </TableCell>
                     </TableRow>
                   )}
@@ -444,8 +539,30 @@ const Leave = () => {
         onOpenChange={setDialogOpen}
         action={dialogAction}
         onConfirm={dialogAction === "approve" ? handleApprove : handleReject}
-        title={t("leavePage.approvalTitle")}
-      />
+        title="Permintaan Cuti"
+      >
+        {approvalBreakdownLoading && (
+          <p className="text-xs text-muted-foreground">Memeriksa saldo cuti...</p>
+        )}
+        {approvalBreakdown && approvalBreakdown.length > 0 && (
+          <Alert variant={approvalBreakdown.some((b) => b.expired || b.available < b.days) ? "destructive" : "default"}>
+            <Info className="h-4 w-4" />
+            <AlertDescription>
+              <div className="space-y-1">
+                <p className="text-xs font-medium">Saldo yang akan terpotong:</p>
+                {approvalBreakdown.map((b) => (
+                  <div key={b.year} className="flex items-center justify-between text-xs">
+                    <span>Tahun {b.year}: {b.days} hari</span>
+                    <span className={b.expired || b.available < b.days ? "text-destructive font-medium" : "text-muted-foreground"}>
+                      {b.expired ? "sudah hangus" : `sisa saldo ${b.available} hari`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+      </ApprovalReasonDialog>
 
       <AdminCreateLeaveDialog
         open={createDialogOpen}
@@ -457,54 +574,63 @@ const Leave = () => {
       <Dialog open={!!detailRequest} onOpenChange={(open) => !open && setDetailRequest(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t("leavePage.detail.title")}</DialogTitle>
-            <DialogDescription>{t("leavePage.detail.desc")}</DialogDescription>
+            <DialogTitle>Detail Permintaan Cuti</DialogTitle>
+            <DialogDescription>Informasi lengkap permohonan cuti/izin karyawan</DialogDescription>
           </DialogHeader>
           {detailRequest && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.name")}</p>
+                  <p className="text-sm text-muted-foreground">Nama</p>
                   <p className="font-medium">{detailRequest.profiles?.full_name || "-"}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.nik")}</p>
+                  <p className="text-sm text-muted-foreground">NIK</p>
                   <p className="font-medium">{detailRequest.profiles?.nik || "-"}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.department")}</p>
+                  <p className="text-sm text-muted-foreground">Departemen</p>
                   <p className="font-medium">{detailRequest.profiles?.departemen || "-"}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("leavePage.detail.leaveType")}</p>
-                  <p className="font-medium">{formatLeaveType(detailRequest.leave_type)}</p>
+                  <p className="text-sm text-muted-foreground">Jenis Cuti</p>
+                  <p className="font-medium">{formatLeaveType(detailRequest.leave_type, detailRequest.special_leave_type_name)}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("leavePage.detail.startDate")}</p>
-                  <p className="font-medium">{new Date(detailRequest.start_date).toLocaleDateString(dateLocaleStr, { day: "numeric", month: "long", year: "numeric" })}</p>
+                  <p className="text-sm text-muted-foreground">Tanggal Mulai</p>
+                  <p className="font-medium">{new Date(detailRequest.start_date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("leavePage.detail.endDate")}</p>
-                  <p className="font-medium">{new Date(detailRequest.end_date).toLocaleDateString(dateLocaleStr, { day: "numeric", month: "long", year: "numeric" })}</p>
+                  <p className="text-sm text-muted-foreground">Tanggal Selesai</p>
+                  <p className="font-medium">{new Date(detailRequest.end_date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.duration")}</p>
-                  <p className="font-medium">{detailRequest.total_days} {t("common.days")}</p>
+                  <p className="text-sm text-muted-foreground">Durasi</p>
+                  <p className="font-medium">{detailRequest.total_days} hari</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.status")}</p>
+                  <p className="text-sm text-muted-foreground">Status</p>
                   {getStatusBadge(detailRequest.status)}
                 </div>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">{t("common.reason")}</p>
+                <p className="text-sm text-muted-foreground">Alasan</p>
                 <p className="font-medium whitespace-pre-wrap">{detailRequest.reason}</p>
               </div>
+              {detailRequest.attachment_url && (
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">Lampiran Dokumen</p>
+                  <Button size="sm" variant="outline" onClick={() => viewAttachment(detailRequest.attachment_url)}>
+                    <Eye className="h-4 w-4 mr-1" />
+                    Lihat Lampiran
+                  </Button>
+                </div>
+              )}
               {(detailRequest.delegated_to || detailRequest.delegation_notes) && (
                 <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
-                  <p className="text-sm font-semibold">{t("leavePage.detail.delegationTitle")}</p>
+                  <p className="text-sm font-semibold">Pendelegasian Tugas</p>
                   <div>
-                    <p className="text-xs text-muted-foreground">{t("leavePage.detail.substitute")}</p>
+                    <p className="text-xs text-muted-foreground">Karyawan Pengganti</p>
                     <p className="text-sm font-medium">
                       {detailRequest.delegate_profile?.full_name || "-"}
                       {detailRequest.delegate_profile?.jabatan ? ` - ${detailRequest.delegate_profile.jabatan}` : ""}
@@ -512,7 +638,7 @@ const Leave = () => {
                   </div>
                   {detailRequest.delegation_notes && (
                     <div>
-                      <p className="text-xs text-muted-foreground">{t("leavePage.detail.taskDetail")}</p>
+                      <p className="text-xs text-muted-foreground">Detail Tugas</p>
                       <p className="text-sm whitespace-pre-wrap">{detailRequest.delegation_notes}</p>
                     </div>
                   )}
@@ -520,19 +646,19 @@ const Leave = () => {
               )}
               {detailRequest.approval_notes && (
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.approvalNotes")}</p>
+                  <p className="text-sm text-muted-foreground">Catatan Persetujuan</p>
                   <p className="font-medium whitespace-pre-wrap">{detailRequest.approval_notes}</p>
                 </div>
               )}
               {detailRequest.rejection_reason && (
                 <div>
-                  <p className="text-sm text-muted-foreground">{t("common.rejectionReason")}</p>
+                  <p className="text-sm text-muted-foreground">Alasan Penolakan</p>
                   <p className="font-medium whitespace-pre-wrap text-destructive">{detailRequest.rejection_reason}</p>
                 </div>
               )}
               <div>
-                <p className="text-sm text-muted-foreground">{t("common.createdAt")}</p>
-                <p className="font-medium">{new Date(detailRequest.created_at).toLocaleDateString(dateLocaleStr, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+                <p className="text-sm text-muted-foreground">Tanggal Pengajuan</p>
+                <p className="font-medium">{new Date(detailRequest.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
               </div>
             </div>
           )}
@@ -542,14 +668,14 @@ const Leave = () => {
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("leavePage.deleteDialog.title")}</AlertDialogTitle>
+            <AlertDialogTitle>Hapus Permintaan Cuti</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("leavePage.deleteDialog.desc")}
+              Apakah Anda yakin ingin menghapus permintaan cuti ini? Jika cuti tahunan yang sudah disetujui, kuota cuti karyawan akan dikembalikan. Tindakan ini tidak dapat dibatalkan.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{t("common.delete")}</AlertDialogAction>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Hapus</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

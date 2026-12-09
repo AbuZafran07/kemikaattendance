@@ -29,6 +29,13 @@
       "when": 1796788926099,
       "tag": "0003_vehicle_overdue_attendance_block",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796790377660,
+      "tag": "0004_restrict_vehicle_block_activation_read",
+      "breakpoints": true
     }
   ]
 }

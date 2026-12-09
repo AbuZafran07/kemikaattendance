@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 const fixtures = new URL('./fixtures/vehicle-block/', import.meta.url);
 const proposal = new URL('../../drizzle/migrations/0003_vehicle_overdue_attendance_block.sql', import.meta.url);
+const activationAccess = new URL('../../drizzle/migrations/0004_restrict_vehicle_block_activation_read.sql', import.meta.url);
 let db;
 const employee='00000000-0000-4000-8000-000000000001';
 const manager='00000000-0000-4000-8000-000000000002';
@@ -34,14 +35,30 @@ beforeAll(async () => {
  CREATE TRIGGER leave_recheck AFTER UPDATE OF status ON public.leave_requests FOR EACH ROW EXECUTE FUNCTION public.recheck_rejected_attendance_request();
  CREATE TRIGGER travel_recheck AFTER UPDATE OF status ON public.business_travel_requests FOR EACH ROW EXECUTE FUNCTION public.recheck_rejected_attendance_request();`);
  await db.exec(readFileSync(proposal,'utf8'));
+ await db.exec(readFileSync(activationAccess,'utf8'));
 },60000);
 afterAll(async()=>{ await db?.close(); });
 
 test('proposal is idempotent and preserves activation date',async()=>{
  const before=(await db.query('SELECT enabled_from FROM public.vehicle_attendance_block_activation')).rows[0];
  await db.exec(readFileSync(proposal,'utf8'));
+ await db.exec(readFileSync(activationAccess,'utf8'));
  expect((await db.query('SELECT enabled_from FROM public.vehicle_attendance_block_activation')).rows[0]).toEqual(before);
 });
+test('ordinary employee cannot read activation settings directly but exemption still works',async()=>isolated(async()=>{
+ await db.exec('SET LOCAL ROLE authenticated');
+ expect((await db.query('SELECT count(*)::int AS n FROM public.vehicle_attendance_block_activation')).rows[0].n).toBe(0);
+ expect(await exempt()).toBe(true);
+}));
+test('verified GA can read the activation settings',async()=>isolated(async()=>{
+ await actor(manager); await db.exec('SET LOCAL ROLE authenticated');
+ expect((await db.query('SELECT count(*)::int AS n FROM public.vehicle_attendance_block_activation')).rows[0].n).toBe(1);
+}));
+test('anonymous callers have no activation settings read access',async()=>isolated(async()=>{
+ await actor(other,'anon'); await db.exec('SET LOCAL ROLE anon; SAVEPOINT denied');
+ await expect(db.query('SELECT * FROM public.vehicle_attendance_block_activation')).rejects.toThrow('permission denied');
+ await db.exec('ROLLBACK TO SAVEPOINT denied');
+}));
 test('H+0 and H+1 are not exempt; H+2 is',async()=>isolated(async()=>{
  expect(await exempt(-2)).toBe(false); expect(await exempt(-1)).toBe(false); expect(await exempt()).toBe(true);
 }));

@@ -23,3 +23,4 @@
 - Initialize the messaging worker independently of open tabs, let Firebase display notification payloads, and intercept clicks before its handler with same-origin navigation; this prevents duplicate displays and preserves dated destinations.
 - Share vehicle availability and booking submission between employee Home and the booking page; mount vehicle data only on the active car tab to avoid duplicate logic and unnecessary Home queries.
 - Overdue-vehicle attendance rules live in the managed migration journal and their SQL tests stay local-only under `.lovable/reviews`; persist immutable blocked-day history on booking transitions and existing reminder runs, and exempt absence violations through the central RPC so returns cannot erase historical protection.
+- Restrict direct reads of vehicle-block activation settings to verified vehicle managers; employee exemption checks use existing secured definer functions so internal configuration is not broadly exposed.

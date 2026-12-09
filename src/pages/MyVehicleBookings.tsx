@@ -71,7 +71,7 @@ const MyVehicleBookings = () => {
 
       <div className="container mx-auto px-4 py-6 max-w-lg space-y-4">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Car className="h-6 w-6" /> Peminjaman Mobil Saya
+          <Car className="h-6 w-6" /> Peminjaman Kendaraan Saya
         </h1>
 
         {loading ? (
@@ -79,7 +79,7 @@ const MyVehicleBookings = () => {
         ) : bookings.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-muted-foreground">
-              Belum ada pengajuan peminjaman mobil.
+              Belum ada pengajuan peminjaman kendaraan.
             </CardContent>
           </Card>
         ) : (

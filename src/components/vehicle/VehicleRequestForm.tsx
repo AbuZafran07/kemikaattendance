@@ -64,7 +64,7 @@ export const VehicleRequestForm = ({
 
   const handleSubmit = async () => {
     if (!vehicleId) {
-      toast({ title: "Pilih mobil terlebih dahulu", variant: "destructive" });
+      toast({ title: "Pilih kendaraan terlebih dahulu", variant: "destructive" });
       return;
     }
     if (purpose.trim().length < 5) {
@@ -104,11 +104,11 @@ export const VehicleRequestForm = ({
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <Label>Mobil</Label>
+        <Label>Kendaraan</Label>
         {onVehicleIdChange ? (
           <Select value={vehicleId} onValueChange={onVehicleIdChange}>
             <SelectTrigger>
-              <SelectValue placeholder="Pilih mobil" />
+              <SelectValue placeholder="Pilih kendaraan" />
             </SelectTrigger>
             <SelectContent>
               {vehicles.map((v) => (

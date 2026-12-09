@@ -281,10 +281,10 @@ const VehicleManagement = () => {
       : supabase.from("vehicles" as any).insert([payload]);
     const { error } = await query;
     if (error) {
-      toast({ title: "Gagal menyimpan mobil", description: error.message, variant: "destructive" });
+      toast({ title: "Gagal menyimpan kendaraan", description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: "Data mobil disimpan" });
+    toast({ title: "Data kendaraan disimpan" });
     setVehicleDialog(false);
     fetchFleet();
   };
@@ -292,7 +292,7 @@ const VehicleManagement = () => {
   const toggleActive = async (v: VehicleRow) => {
     const { error } = await supabase.from("vehicles" as any).update({ is_active: !v.is_active }).eq("id", v.id);
     if (error) {
-      toast({ title: "Gagal mengubah status mobil", description: error.message, variant: "destructive" });
+      toast({ title: "Gagal mengubah status kendaraan", description: error.message, variant: "destructive" });
       return;
     }
     fetchFleet();
@@ -340,7 +340,7 @@ const VehicleManagement = () => {
 
   const exportRekap = async () => {
     const rows = rekapRows.map((r) => ({
-      Mobil: `${r.vehicles?.name} - ${r.vehicles?.plate_number}`,
+      Kendaraan: `${r.vehicles?.name} - ${r.vehicles?.plate_number}`,
       Peminjam: r.profiles?.full_name || "-",
       Departemen: r.profiles?.departemen || "-",
       "Tanggal Mulai": r.start_date,
@@ -353,7 +353,7 @@ const VehicleManagement = () => {
       "BBM Akhir": r.fuel_end ?? "-",
       Catatan: r.flags?.join(", ") || "-",
     }));
-    await exportToExcelFile(rows, "Rekap Peminjaman Mobil", `Rekap-Kendaraan-${rekapFrom}_${rekapTo}.xlsx`);
+    await exportToExcelFile(rows, "Rekap Peminjaman Kendaraan", `Rekap-Kendaraan-${rekapFrom}_${rekapTo}.xlsx`);
   };
 
   if (isManager === null) {
@@ -460,7 +460,7 @@ const VehicleManagement = () => {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-destructive" /> Mobil Belum Dikembalikan ≥2 Hari ({overdue.length})
+                  <ShieldAlert className="h-4 w-4 text-destructive" /> Kendaraan Belum Dikembalikan ≥2 Hari ({overdue.length})
                 </CardTitle>
                 <CardDescription>Absen peminjam diblokir otomatis sampai pengembalian diselesaikan, kecuali dibebaskan.</CardDescription>
               </CardHeader>
@@ -503,7 +503,7 @@ const VehicleManagement = () => {
 
           <TabsContent value="armada" className="space-y-4">
             <div className="flex justify-end">
-              <Button onClick={() => openEditVehicle(null)}><Plus className="h-4 w-4 mr-1" /> Tambah Mobil</Button>
+              <Button onClick={() => openEditVehicle(null)}><Plus className="h-4 w-4 mr-1" /> Tambah Kendaraan</Button>
             </div>
             {vehicles.map((v) => {
               const vDocs = docsFor(v.id);
@@ -579,7 +579,7 @@ const VehicleManagement = () => {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Mobil</TableHead>
+                      <TableHead>Kendaraan</TableHead>
                       <TableHead>Peminjam</TableHead>
                       <TableHead>Tanggal</TableHead>
                       <TableHead>Status</TableHead>
@@ -608,7 +608,7 @@ const VehicleManagement = () => {
       <Dialog open={vehicleDialog} onOpenChange={setVehicleDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editingVehicle ? "Edit Mobil" : "Tambah Mobil"}</DialogTitle>
+            <DialogTitle>{editingVehicle ? "Edit Kendaraan" : "Tambah Kendaraan"}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5"><Label>Nama</Label><Input value={vehicleForm.name} onChange={(e) => setVehicleForm({ ...vehicleForm, name: e.target.value })} /></div>
@@ -672,7 +672,7 @@ const VehicleManagement = () => {
       <Dialog open={!!blockDialog} onOpenChange={(open) => !open && setBlockDialog(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Blokir Mobil Untuk Servis — {blockDialog?.name}</DialogTitle>
+            <DialogTitle>Blokir Kendaraan Untuk Servis — {blockDialog?.name}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -718,7 +718,7 @@ const VehicleManagement = () => {
           <DialogHeader>
             <DialogTitle>Bebaskan Blokir Absen</DialogTitle>
             <DialogDescription>
-              {waiveTarget?.profiles?.full_name} — {waiveTarget?.vehicles?.name} ({waiveTarget?.vehicles?.plate_number}). Gunakan untuk keadaan darurat (mobil mogok, karyawan sakit/cuti, dll). Alasan wajib diisi, minimal 10 karakter.
+              {waiveTarget?.profiles?.full_name} — {waiveTarget?.vehicles?.name} ({waiveTarget?.vehicles?.plate_number}). Gunakan untuk keadaan darurat (kendaraan mogok, karyawan sakit/cuti, dll). Alasan wajib diisi, minimal 10 karakter.
             </DialogDescription>
           </DialogHeader>
           <Textarea placeholder="Alasan pembebasan blokir (wajib)" value={waiveReason} onChange={(e) => setWaiveReason(e.target.value)} rows={3} />

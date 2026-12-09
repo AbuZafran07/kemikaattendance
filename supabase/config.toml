@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.attendance-push-worker]
 verify_jwt = false
+
+[functions.fetch-medical-reimbursements]
+verify_jwt = false

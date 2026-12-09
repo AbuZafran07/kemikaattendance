@@ -68,9 +68,9 @@ const VehicleBooking = () => {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
-              <Car className="h-6 w-6" /> Peminjaman Mobil
+              <Car className="h-6 w-6" /> Peminjaman Kendaraan
             </h1>
-            <p className="text-muted-foreground text-sm">Ajukan peminjaman mobil kantor untuk keperluan dinas</p>
+            <p className="text-muted-foreground text-sm">Ajukan peminjaman kendaraan kantor untuk keperluan dinas</p>
           </div>
           <Button variant="outline" size="sm" onClick={() => navigate("/employee/vehicles/my")}>
             <History className="h-4 w-4 mr-1" /> Riwayat
@@ -85,7 +85,7 @@ const VehicleBooking = () => {
           <CardContent className="space-y-3">
             <Select value={selectedVehicle} onValueChange={setSelectedVehicle}>
               <SelectTrigger>
-                <SelectValue placeholder="Pilih mobil" />
+                <SelectValue placeholder="Pilih kendaraan" />
               </SelectTrigger>
               <SelectContent>
                 {vehicles.map((v) => (

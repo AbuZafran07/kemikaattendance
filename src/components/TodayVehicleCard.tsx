@@ -52,7 +52,7 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
           <Car className="h-5 w-5" />
         </div>
         <div className="flex-1">
-          <p className="text-sm font-semibold">Mobil hari ini</p>
+          <p className="text-sm font-semibold">Kendaraan hari ini</p>
           <p className="text-sm text-muted-foreground">
             {booking.vehicles?.name} — {booking.vehicles?.plate_number} · {booking.start_time?.slice(0, 5)}-{booking.end_time?.slice(0, 5)}
           </p>

@@ -49,7 +49,7 @@ const describeAttendanceError = (error: unknown): string => {
     return "Alasan wajib diisi minimal 20 karakter.";
   }
   if (message.includes("KENDARAAN_BELUM_DIKEMBALIKAN")) {
-    return "Absen diblokir. Selesaikan pengembalian mobil terlebih dahulu, lalu coba lagi.";
+    return "Absen diblokir. Selesaikan pengembalian kendaraan terlebih dahulu, lalu coba lagi.";
   }
   return message;
 };
@@ -806,8 +806,8 @@ const EmployeeView = () => {
               <div className="flex-1 space-y-1">
                 <p className="text-sm font-medium">
                   {vehicleBlockStatus.blocked
-                    ? "Absen Anda diblokir karena mobil belum dikembalikan."
-                    : "Mobil belum dikembalikan. Selesaikan hari ini agar absen Anda tidak diblokir."}
+                    ? "Absen Anda diblokir karena kendaraan belum dikembalikan."
+                    : "Kendaraan belum dikembalikan. Selesaikan hari ini agar absen Anda tidak diblokir."}
                 </p>
                 {vehicleBlockStatus.booking_id && (
                   <Button

@@ -172,7 +172,7 @@ export const describeVehicleRpcError = (message: string): string => {
     return `Jadwal bentrok dengan peminjaman ${message.split(":")[1]?.trim() || "karyawan lain"}.`;
   }
   if (message.startsWith("MOBIL_DIBLOKIR_SERVIS:")) {
-    return `Mobil sedang diblokir untuk servis: ${message.split(":")[1]?.trim() || "jadwal tidak tersedia"}.`;
+    return `Kendaraan sedang diblokir untuk servis: ${message.split(":")[1]?.trim() || "jadwal tidak tersedia"}.`;
   }
   if (message === "BENTROK_DENGAN_PEMINJAMAN_AKTIF") {
     return "Rentang tanggal ini masih dipakai untuk peminjaman aktif lain.";

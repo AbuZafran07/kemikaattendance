@@ -131,7 +131,7 @@ test('aggregateVehicleDayStatuses picks hijau if any vehicle is free, else kunin
 
 test('vehicle RPC errors are translated to friendly Indonesian messages', () => {
   expect(describeVehicleRpcError('BENTROK_JADWAL: Budi')).toBe('Jadwal bentrok dengan peminjaman Budi.');
-  expect(describeVehicleRpcError('MOBIL_DIBLOKIR_SERVIS: ganti oli')).toBe('Mobil sedang diblokir untuk servis: ganti oli.');
+  expect(describeVehicleRpcError('MOBIL_DIBLOKIR_SERVIS: ganti oli')).toBe('Kendaraan sedang diblokir untuk servis: ganti oli.');
   expect(describeVehicleRpcError('BENTROK_DENGAN_PEMINJAMAN_AKTIF')).toBe('Rentang tanggal ini masih dipakai untuk peminjaman aktif lain.');
   expect(describeVehicleRpcError('Some other db error')).toBe('Some other db error');
 });

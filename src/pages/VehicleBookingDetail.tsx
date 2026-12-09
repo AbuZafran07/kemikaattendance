@@ -158,7 +158,7 @@ const VehicleBookingDetail = () => {
           p_lng: coords?.lng ?? null,
         });
         if (error) throw error;
-        toast({ title: "Mobil berhasil dikembalikan", description: "Menunggu konfirmasi GA." });
+        toast({ title: "Kendaraan berhasil dikembalikan", description: "Menunggu konfirmasi GA." });
       }
       cancelAction();
       await fetchBooking();
@@ -249,7 +249,7 @@ const VehicleBookingDetail = () => {
             )}
             {booking.status === "dipakai" && (
               <Button className="w-full" onClick={() => startAction("return")}>
-                <CameraIcon className="h-4 w-4 mr-2" /> Kembalikan Mobil & Dokumentasikan
+                <CameraIcon className="h-4 w-4 mr-2" /> Kembalikan Kendaraan & Dokumentasikan
               </Button>
             )}
           </div>
@@ -259,7 +259,7 @@ const VehicleBookingDetail = () => {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                {actionMode === "pickup" ? "Pengambilan Mobil" : "Pengembalian Mobil"}
+                {actionMode === "pickup" ? "Pengambilan Kendaraan" : "Pengembalian Kendaraan"}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">

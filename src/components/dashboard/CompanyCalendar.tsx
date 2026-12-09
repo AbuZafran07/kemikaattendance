@@ -528,7 +528,7 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
           <TabsList className="w-full">
             <TabsTrigger value="kalender" className="flex-1">Kalender</TabsTrigger>
             <TabsTrigger value="mobil" className="flex-1">
-              <Car className="h-3.5 w-3.5 mr-1" /> Mobil
+              <Car className="h-3.5 w-3.5 mr-1" /> Kendaraan
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -714,16 +714,16 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
       {resolvedTab === "mobil" && (
         <>
           {vehicles.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">Belum ada mobil aktif.</p>
+            <p className="text-sm text-muted-foreground py-4 text-center">Belum ada kendaraan aktif.</p>
           ) : (
             <>
               <div className="mb-3">
                 <Select value={selectedVehicleId} onValueChange={setSelectedVehicleId}>
                   <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="Pilih mobil" />
+                    <SelectValue placeholder="Pilih kendaraan" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={ALL_VEHICLES_VALUE}>Semua mobil</SelectItem>
+                    <SelectItem value={ALL_VEHICLES_VALUE}>Semua kendaraan</SelectItem>
                     {vehicles.map((v) => (
                       <SelectItem key={v.id} value={v.id}>
                         {v.name} — {v.plate_number}
@@ -745,12 +745,12 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
 
                   {allVehiclesError && (
                     <p className="text-sm text-destructive bg-destructive/10 rounded-md p-2 mb-2">
-                      Gagal memuat kalender semua mobil: {allVehiclesError}
+                      Gagal memuat kalender semua kendaraan: {allVehiclesError}
                     </p>
                   )}
 
                   {loadingAllVehicles ? (
-                    <p className="text-sm text-muted-foreground text-center py-6">Memuat kalender semua mobil...</p>
+                    <p className="text-sm text-muted-foreground text-center py-6">Memuat kalender semua kendaraan...</p>
                   ) : (
                     <div className="grid grid-cols-7 gap-1">
                       {Array.from({ length: allVehiclesMondayOffset }).map((_, i) => (

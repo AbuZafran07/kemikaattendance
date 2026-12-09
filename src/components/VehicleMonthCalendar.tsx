@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
@@ -57,11 +57,18 @@ export const VehicleMonthCalendar = ({
   const mondayOffset = (monthStart.getDay() + 6) % 7;
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
+  const mountedRef = useRef(true);
   useEffect(() => {
-    if (!vehicleId) return;
-    let active = true;
-    const fetchCalendar = async () => {
-      setLoading(true);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const fetchCalendar = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!vehicleId) return;
+      if (!opts?.silent) setLoading(true);
       setError(null);
       const from = format(monthStart, "yyyy-MM-dd");
       const to = format(monthEnd, "yyyy-MM-dd");
@@ -70,7 +77,7 @@ export const VehicleMonthCalendar = ({
         p_from: from,
         p_to: to,
       });
-      if (!active) return;
+      if (!mountedRef.current) return;
       if (rpcError) {
         setError(rpcError.message);
         setRows([]);
@@ -78,13 +85,27 @@ export const VehicleMonthCalendar = ({
         setRows((data as VehicleCalendarRow[]) || []);
       }
       setLoading(false);
-    };
-    fetchCalendar();
-    return () => {
-      active = false;
-    };
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vehicleId, monthStart.getTime(), monthEnd.getTime(), refreshKey]);
+    [vehicleId, monthStart.getTime(), monthEnd.getTime()]
+  );
+
+  useEffect(() => {
+    fetchCalendar();
+  }, [fetchCalendar, refreshKey]);
+
+  // Muat ulang otomatis tiap 60 detik dan saat jendela difokuskan kembali, supaya admin/GA
+  // yang membuka tab ini lama tetap melihat data terbaru tanpa perlu refresh manual. Pakai
+  // mode silent (tanpa "Memuat kalender...") agar tidak mengganggu tampilan yang sudah ada.
+  useEffect(() => {
+    const interval = setInterval(() => fetchCalendar({ silent: true }), 60000);
+    const handleFocus = () => fetchCalendar({ silent: true });
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [fetchCalendar]);
 
   const rowsByDate = useMemo(() => {
     const map = new Map<string, VehicleCalendarRow[]>();

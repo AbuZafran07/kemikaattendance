@@ -47,6 +47,7 @@ const Dashboard = () => {
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const dateLocale = i18n.resolvedLanguage?.startsWith("en") ? enUS : id;
+  const [vehicleTab, setVehicleTab] = useState<"kalender" | "mobil">("kalender");
 
   const [stats, setStats] = useState({
     totalEmployees: 0,
@@ -467,7 +468,7 @@ const Dashboard = () => {
           <PendingRequests leaveRequests={pendingLeave} overtimeRequests={pendingOvertime} businessTravelRequests={pendingTravel} />
         </div>
 
-        <CompanyCalendar />
+        <CompanyCalendar activeTab={vehicleTab} onTabChange={setVehicleTab} />
       </div>
     </DashboardLayout>
   );

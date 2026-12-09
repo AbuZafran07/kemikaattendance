@@ -4,6 +4,7 @@ import {
   computeBbmKurang, computeTelatKembali, computeKmTidakWajar, isValidTransition,
   getKmRemainingToService, isServiceDue, getDaysToExpiry, getDocumentExpiryLevel,
   describeVehicleRpcError, getVehicleDayStatus, isVehicleDayBookable, expandBookingDays,
+  aggregateVehicleDayStatuses,
 } from './vehicleBooking';
 
 test('overlapping date ranges are detected', () => {
@@ -116,6 +117,16 @@ test('getVehicleDayStatus handles two rows landing on the same date (merah menan
   expect(getVehicleDayStatus('2026-12-11', today, statusesPerDate.get('2026-12-11'))).toBe('menunggu');
   expect(getVehicleDayStatus('2026-12-12', today, statusesPerDate.get('2026-12-12'))).toBe('terpakai');
   expect(getVehicleDayStatus('2026-12-16', today, statusesPerDate.get('2026-12-16'))).toBe('terpakai');
+});
+
+test('aggregateVehicleDayStatuses picks hijau if any vehicle is free, else kuning, else merah', () => {
+  expect(aggregateVehicleDayStatuses(['terpakai', 'kosong', 'menunggu'])).toBe('kosong');
+  expect(aggregateVehicleDayStatuses(['terpakai', 'menunggu', 'blokir'])).toBe('menunggu');
+  expect(aggregateVehicleDayStatuses(['terpakai', 'terpakai', 'blokir'])).toBe('terpakai');
+  expect(aggregateVehicleDayStatuses(['lampau', 'lampau'])).toBe('lampau');
+  expect(aggregateVehicleDayStatuses([])).toBe('lampau');
+  // Satu mobil lampau (mis. baru dinonaktifkan) tidak menutupi mobil lain yang masih aktif kosong.
+  expect(aggregateVehicleDayStatuses(['lampau', 'kosong'])).toBe('kosong');
 });
 
 test('vehicle RPC errors are translated to friendly Indonesian messages', () => {

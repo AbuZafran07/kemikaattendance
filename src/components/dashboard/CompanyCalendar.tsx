@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar, ChevronLeft, ChevronRight, Star, Palmtree, Clock, Briefcase, Plane, CalendarDays, Plus, Pencil, Trash2, Car, User2 } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, Star, Palmtree, Clock, Briefcase, Plane, CalendarDays, Plus, Pencil, Trash2, Car, User2, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -18,6 +19,10 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths,
 import { id } from "date-fns/locale";
 import { VehicleRequestForm, type VehicleRow } from "@/components/vehicle/VehicleRequestForm";
 import { VehicleMonthCalendar, type VehicleCalendarRow } from "@/components/VehicleMonthCalendar";
+import { expandBookingDays, getVehicleDayStatus, getVehicleDayColorClass, aggregateVehicleDayStatuses, type VehicleDayStatus } from "@/lib/vehicleBooking";
+
+/** Opsi "Semua mobil" pada pemilih mobil tab Mobil — agregat ketersediaan lintas seluruh armada aktif. */
+const ALL_VEHICLES_VALUE = "__all__";
 
 interface Holiday {
   id: string;
@@ -73,6 +78,7 @@ interface CompanyCalendarProps {
 
 const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
   const { user, userRole } = useAuth();
+  const navigate = useNavigate();
   const isAdmin = userRole === "admin";
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [internalTab, setInternalTab] = useState<CalendarTab>("kalender");
@@ -87,6 +93,11 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
   const [vehicleRefreshKey, setVehicleRefreshKey] = useState(0);
   const [bookingSheetDate, setBookingSheetDate] = useState<Date | null>(null);
   const [vehicleDetailRow, setVehicleDetailRow] = useState<VehicleCalendarRow | null>(null);
+  const [isVehicleManager, setIsVehicleManager] = useState(false);
+  const [allVehicleRows, setAllVehicleRows] = useState<Map<string, VehicleCalendarRow[]>>(new Map());
+  const [loadingAllVehicles, setLoadingAllVehicles] = useState(false);
+  const [allVehiclesError, setAllVehiclesError] = useState<string | null>(null);
+  const [allVehiclesSelectedDate, setAllVehiclesSelectedDate] = useState<string | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [specialPeriods, setSpecialPeriods] = useState<SpecialPeriod[]>([]);
   const [leaveDaysMap, setLeaveDaysMap] = useState<Map<string, LeaveDay[]>>(new Map());
@@ -231,6 +242,68 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
     fetchVehicles();
   }, [resolvedTab, vehicles.length]);
 
+  // Dipakai untuk menentukan apakah tautan "Buka di Kelola Kendaraan" ditampilkan pada
+  // detail pemakai di tab Mobil (hanya untuk admin/HR/petugas GA yang terdaftar).
+  useEffect(() => {
+    if (!user?.id) return;
+    const checkVehicleManager = async () => {
+      const { data, error } = await supabase.rpc("is_vehicle_manager" as any, { p_uid: user.id });
+      if (!error) setIsVehicleManager(data === true);
+    };
+    checkVehicleManager();
+  }, [user?.id]);
+
+  const fetchAllVehiclesCalendar = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (vehicles.length === 0) return;
+      if (!opts?.silent) setLoadingAllVehicles(true);
+      setAllVehiclesError(null);
+      const from = format(startOfMonth(currentMonth), "yyyy-MM-dd");
+      const to = format(endOfMonth(currentMonth), "yyyy-MM-dd");
+      const results = await Promise.all(
+        vehicles.map(async (v) => {
+          const { data, error } = await supabase.rpc("vehicle_calendar" as any, {
+            p_vehicle_id: v.id,
+            p_from: from,
+            p_to: to,
+          });
+          return { vehicleId: v.id, data: (data as VehicleCalendarRow[]) || [], error };
+        })
+      );
+      const firstError = results.find((r) => r.error);
+      setAllVehiclesError(firstError ? firstError.error!.message : null);
+      const map = new Map<string, VehicleCalendarRow[]>();
+      results.forEach((r) => map.set(r.vehicleId, r.data));
+      setAllVehicleRows(map);
+      setLoadingAllVehicles(false);
+    },
+    [vehicles, currentMonth]
+  );
+
+  useEffect(() => {
+    if (resolvedTab === "mobil" && selectedVehicleId === ALL_VEHICLES_VALUE) {
+      fetchAllVehiclesCalendar();
+    }
+  }, [resolvedTab, selectedVehicleId, fetchAllVehiclesCalendar, vehicleRefreshKey]);
+
+  // Sama seperti VehicleMonthCalendar: muat ulang otomatis tiap 60 detik + saat jendela
+  // difokuskan kembali, supaya admin yang membuka mode "Semua mobil" lama tetap melihat
+  // data terbaru.
+  useEffect(() => {
+    if (!(resolvedTab === "mobil" && selectedVehicleId === ALL_VEHICLES_VALUE)) return;
+    const interval = setInterval(() => fetchAllVehiclesCalendar({ silent: true }), 60000);
+    const handleFocus = () => fetchAllVehiclesCalendar({ silent: true });
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [resolvedTab, selectedVehicleId, fetchAllVehiclesCalendar]);
+
+  useEffect(() => {
+    setAllVehiclesSelectedDate(null);
+  }, [selectedVehicleId, currentMonth]);
+
   const fetchCompanyEvents = async () => {
     const mStart = format(startOfMonth(currentMonth), "yyyy-MM-dd");
     const mEnd = format(endOfMonth(currentMonth), "yyyy-MM-dd");
@@ -278,6 +351,28 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
     companyEventsMap.forEach((_, dateStr) => set.add(dateStr));
     return set;
   }, [holidayMap, companyEventsMap]);
+
+  const allVehiclesMondayOffset = (monthStart.getDay() + 6) % 7;
+
+  /** Per tanggal: status agregat ("Semua mobil") + rincian status tiap mobil aktif, dipakai
+   * untuk mewarnai grid dan untuk daftar status per mobil saat satu tanggal diklik. */
+  const allVehiclesDayInfo = useMemo(() => {
+    const map = new Map<
+      string,
+      { aggregate: VehicleDayStatus; perVehicle: Array<{ vehicle: VehicleRow; status: VehicleDayStatus; rows: VehicleCalendarRow[] }> }
+    >();
+    daysInMonth.forEach((date) => {
+      const dateStr = format(date, "yyyy-MM-dd");
+      const perVehicle = vehicles.map((v) => {
+        const rows = (allVehicleRows.get(v.id) || []).filter((r) => expandBookingDays(r.start_date, r.end_date).includes(dateStr));
+        const status = getVehicleDayStatus(dateStr, todayDateStr, rows.map((r) => r.status));
+        return { vehicle: v, status, rows };
+      });
+      const aggregate = aggregateVehicleDayStatuses(perVehicle.map((p) => p.status));
+      map.set(dateStr, { aggregate, perVehicle });
+    });
+    return map;
+  }, [vehicles, allVehicleRows, daysInMonth, todayDateStr]);
 
   const getSpecialPeriodForDate = (date: Date): SpecialPeriod | null => {
     const dateStr = format(date, "yyyy-MM-dd");
@@ -628,6 +723,7 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                     <SelectValue placeholder="Pilih mobil" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value={ALL_VEHICLES_VALUE}>Semua mobil</SelectItem>
                     {vehicles.map((v) => (
                       <SelectItem key={v.id} value={v.id}>
                         {v.name} — {v.plate_number}
@@ -637,15 +733,99 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                 </Select>
               </div>
 
-              <VehicleMonthCalendar
-                vehicleId={selectedVehicleId}
-                month={currentMonth}
-                onMonthChange={setCurrentMonth}
-                onSelectFree={(dateStr) => setBookingSheetDate(new Date(`${dateStr}T00:00:00`))}
-                onSelectBusy={setVehicleDetailRow}
-                refreshKey={vehicleRefreshKey}
-                markerDates={vehicleMarkerDates}
-              />
+              {selectedVehicleId === ALL_VEHICLES_VALUE ? (
+                <div>
+                  <div className="grid grid-cols-7 gap-1 mb-1">
+                    {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((d) => (
+                      <div key={`all-${d}`} className="text-center text-xs font-medium text-muted-foreground py-1">
+                        {d}
+                      </div>
+                    ))}
+                  </div>
+
+                  {allVehiclesError && (
+                    <p className="text-sm text-destructive bg-destructive/10 rounded-md p-2 mb-2">
+                      Gagal memuat kalender semua mobil: {allVehiclesError}
+                    </p>
+                  )}
+
+                  {loadingAllVehicles ? (
+                    <p className="text-sm text-muted-foreground text-center py-6">Memuat kalender semua mobil...</p>
+                  ) : (
+                    <div className="grid grid-cols-7 gap-1">
+                      {Array.from({ length: allVehiclesMondayOffset }).map((_, i) => (
+                        <div key={`all-pad-${i}`} />
+                      ))}
+                      {daysInMonth.map((date) => {
+                        const dateStr = format(date, "yyyy-MM-dd");
+                        const info = allVehiclesDayInfo.get(dateStr);
+                        const status = info?.aggregate ?? "lampau";
+                        const colorClass = getVehicleDayColorClass(status);
+                        const clickable = status !== "lampau";
+                        return (
+                          <div
+                            key={`all-${dateStr}`}
+                            onClick={() => clickable && setAllVehiclesSelectedDate(dateStr)}
+                            className={`min-h-11 rounded-md border flex flex-col items-center justify-center text-xs p-1 transition-colors ${colorClass} ${clickable ? "cursor-pointer" : "cursor-default"} ${dateStr === todayDateStr ? "ring-2 ring-primary" : ""} ${allVehiclesSelectedDate === dateStr ? "ring-2 ring-foreground" : ""}`}
+                          >
+                            <span className="font-medium">{format(date, "d")}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <div className="h-2 w-2 rounded-full bg-green-500" /> Ada yang kosong
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <div className="h-2 w-2 rounded-full bg-amber-500" /> Ada yang menunggu
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <div className="h-2 w-2 rounded-full bg-red-500" /> Semua terpakai
+                    </div>
+                  </div>
+
+                  {allVehiclesSelectedDate && (
+                    <div className="mt-4 pt-3 border-t space-y-2">
+                      <p className="text-sm font-medium">
+                        {format(new Date(`${allVehiclesSelectedDate}T00:00:00`), "EEEE, d MMMM yyyy", { locale: id })}
+                      </p>
+                      {(allVehiclesDayInfo.get(allVehiclesSelectedDate)?.perVehicle || []).map(({ vehicle, status, rows }) => (
+                        <div key={vehicle.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 text-sm">
+                          <div className="min-w-0">
+                            <p className="font-medium truncate">{vehicle.name} — {vehicle.plate_number}</p>
+                            {rows[0] && (
+                              <p className="text-xs text-muted-foreground truncate">
+                                {rows[0].status === "blokir_servis" ? `Blokir servis: ${rows[0].purpose}` : `${rows[0].borrower_name} — ${rows[0].purpose}`}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="outline" className="capitalize">{status === "kosong" ? "Kosong" : status === "menunggu" ? "Menunggu" : status === "blokir" ? "Blokir servis" : "Terpakai"}</Badge>
+                            {isVehicleManager && status !== "kosong" && status !== "lampau" && (
+                              <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => navigate("/dashboard/vehicles")}>
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <VehicleMonthCalendar
+                  vehicleId={selectedVehicleId}
+                  month={currentMonth}
+                  onMonthChange={setCurrentMonth}
+                  onSelectFree={(dateStr) => setBookingSheetDate(new Date(`${dateStr}T00:00:00`))}
+                  onSelectBusy={setVehicleDetailRow}
+                  refreshKey={vehicleRefreshKey}
+                  markerDates={vehicleMarkerDates}
+                />
+              )}
             </>
           )}
         </>
@@ -1003,6 +1183,20 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                 )}
               </div>
             </div>
+          )}
+          {vehicleDetailRow && isVehicleManager && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                setVehicleDetailRow(null);
+                navigate("/dashboard/vehicles");
+              }}
+            >
+              <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+              Buka di Kelola Kendaraan
+            </Button>
           )}
         </DialogContent>
       </Dialog>

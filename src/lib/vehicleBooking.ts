@@ -135,6 +135,20 @@ export const VEHICLE_DAY_STATUS_COLORS: Record<VehicleDayStatus, string> = {
 
 export const getVehicleDayColorClass = (status: VehicleDayStatus): string => VEHICLE_DAY_STATUS_COLORS[status];
 
+/**
+ * Agregasi status "Semua mobil" pada satu tanggal, dari status harian tiap mobil aktif.
+ * Hijau menang bila minimal satu mobil kosong (ada pilihan tersedia), lalu kuning bila ada
+ * yang menunggu persetujuan, sisanya dianggap merah (terpakai/diblokir servis). Tanggal lampau
+ * hanya dianggap lampau bila SEMUA mobil lampau pada tanggal itu (list kosong juga dianggap lampau
+ * agar grid tidak salah mewarnai hijau saat belum ada data mobil sama sekali).
+ */
+export const aggregateVehicleDayStatuses = (statuses: VehicleDayStatus[]): VehicleDayStatus => {
+  if (statuses.length === 0 || statuses.every((s) => s === "lampau")) return "lampau";
+  if (statuses.some((s) => s === "kosong")) return "kosong";
+  if (statuses.some((s) => s === "menunggu")) return "menunggu";
+  return "terpakai";
+};
+
 /** Sel berwarna hijau (kosong, bukan lampau) yang bisa diklik untuk membuka form pengajuan. */
 export const isVehicleDayBookable = (status: VehicleDayStatus): boolean => status === "kosong";
 

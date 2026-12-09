@@ -33,6 +33,16 @@ interface VehicleRequestFormProps {
   onError?: (message: string) => void;
   onCancel?: () => void;
   submitLabel?: string;
+  /** Mode ubah: isi form dengan data pengajuan yang masih "menunggu" dan kirim lewat RPC vehicle_update_request. */
+  editBooking?: {
+    id: string;
+    startDate: string;
+    endDate: string;
+    startTime: string;
+    endTime: string;
+    purpose: string;
+    passengers: number;
+  };
 }
 
 /**
@@ -49,15 +59,17 @@ export const VehicleRequestForm = ({
   onSuccess,
   onError,
   onCancel,
-  submitLabel = "Ajukan Peminjaman",
+  submitLabel,
+  editBooking,
 }: VehicleRequestFormProps) => {
   const { toast } = useToast();
-  const [startDate, setStartDate] = useState(defaultStartDate || todayStr());
-  const [endDate, setEndDate] = useState(defaultEndDate || defaultStartDate || todayStr());
-  const [startTime, setStartTime] = useState("08:00");
-  const [endTime, setEndTime] = useState("17:00");
-  const [purpose, setPurpose] = useState("");
-  const [passengers, setPassengers] = useState(1);
+  const [startDate, setStartDate] = useState(editBooking?.startDate || defaultStartDate || todayStr());
+  const [endDate, setEndDate] = useState(editBooking?.endDate || defaultEndDate || defaultStartDate || todayStr());
+  const [startTime, setStartTime] = useState(editBooking?.startTime?.slice(0, 5) || "08:00");
+  const [endTime, setEndTime] = useState(editBooking?.endTime?.slice(0, 5) || "17:00");
+  const [purpose, setPurpose] = useState(editBooking?.purpose || "");
+  const [passengers, setPassengers] = useState(editBooking?.passengers || 1);
+  const buttonLabel = submitLabel ?? (editBooking ? "Simpan Perubahan" : "Ajukan Peminjaman");
   const [submitting, setSubmitting] = useState(false);
 
   const selectedVehicleLabel = vehicles.find((v) => v.id === vehicleId);
@@ -78,23 +90,29 @@ export const VehicleRequestForm = ({
 
     setSubmitting(true);
     try {
-      const { error } = await supabase.rpc("vehicle_request_booking" as any, {
-        p_vehicle_id: vehicleId,
+      const payload = {
         p_start_date: startDate,
         p_end_date: endDate,
         p_start_time: startTime,
         p_end_time: endTime,
         p_purpose: purpose.trim(),
         p_passengers: passengers,
-      });
+      };
+      const { error } = editBooking
+        ? await supabase.rpc("vehicle_update_request" as any, { p_booking_id: editBooking.id, ...payload })
+        : await supabase.rpc("vehicle_request_booking" as any, { p_vehicle_id: vehicleId, ...payload });
       if (error) throw error;
-      toast({ title: "Pengajuan terkirim", description: "Menunggu persetujuan GA." });
-      setPurpose("");
-      setPassengers(1);
+      if (editBooking) {
+        toast({ title: "Pengajuan diperbarui", description: "Masih menunggu persetujuan GA." });
+      } else {
+        toast({ title: "Pengajuan terkirim", description: "Menunggu persetujuan GA." });
+        setPurpose("");
+        setPassengers(1);
+      }
       onSuccess();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      toast({ title: "Gagal mengajukan peminjaman", description: describeVehicleRpcError(message), variant: "destructive" });
+      toast({ title: editBooking ? "Gagal menyimpan perubahan" : "Gagal mengajukan peminjaman", description: describeVehicleRpcError(message), variant: "destructive" });
       onError?.(message);
     } finally {
       setSubmitting(false);
@@ -173,7 +191,7 @@ export const VehicleRequestForm = ({
           </Button>
         )}
         <Button className="flex-1" onClick={handleSubmit} disabled={submitting}>
-          {submitting ? "Mengirim..." : submitLabel}
+          {submitting ? "Mengirim..." : buttonLabel}
         </Button>
       </div>
     </div>

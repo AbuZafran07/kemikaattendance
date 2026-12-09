@@ -100,17 +100,29 @@ const MyVehicleBookings = () => {
                   </div>
                 </div>
                 {(b.status === "menunggu" || b.status === "disetujui") && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-3"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      cancelBooking(b.id);
-                    }}
-                  >
-                    Batalkan
-                  </Button>
+                  <div className="mt-3 flex gap-2">
+                    {b.status === "menunggu" && (
+                      <Button
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/employee/vehicles/${b.id}?ubah=1`);
+                        }}
+                      >
+                        Ubah
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        cancelBooking(b.id);
+                      }}
+                    >
+                      Batalkan
+                    </Button>
+                  </div>
                 )}
               </CardContent>
             </Card>

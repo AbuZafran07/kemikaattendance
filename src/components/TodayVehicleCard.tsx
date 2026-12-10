@@ -86,9 +86,10 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
             }
           >
             <CardContent className="p-4 space-y-3">
-              <button
+              <Button
+                variant="ghost"
                 type="button"
-                className="flex w-full items-start gap-3 text-left"
+                className="flex h-auto whitespace-normal w-full justify-start items-start gap-3 p-0 text-left"
                 onClick={() => navigate(`/employee/vehicles/${booking.id}`)}
               >
                 <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
@@ -107,7 +108,7 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
                   </p>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 mt-1" />
-              </button>
+              </Button>
 
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{getVehicleStatusLabel(booking.status)}</Badge>
@@ -125,7 +126,7 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
                 <Button
                   className="w-full"
                   variant={action.overdue ? "destructive" : "default"}
-                  onClick={() => navigate(handoverPath(booking.id, action.mode!))}
+                  onClick={() => navigate(handoverPath(booking.id, action.mode ?? "pickup"))}
                 >
                   {action.mode === "pickup" ? <KeyRound className="h-4 w-4 mr-2" /> : <RotateCcw className="h-4 w-4 mr-2" />}
                   {action.buttonLabel}

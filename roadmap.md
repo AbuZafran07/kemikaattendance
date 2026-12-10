@@ -53,3 +53,12 @@
 - [x] Format Indonesian dates and next warning thresholds; all 60 regression tests pass and preview builds cleanly.
 - [x] Migrate send-notification to connector-backed FCM HTTP v1; atomic leased push queue, success-only pushed_at, stale-token cleanup, browser senders removed; 67 tests pass and authenticated worker returned 200 twice.
 - [ ] Verify delivery on an employee device (no employee has an fcm_token registered; requires enabling notifications on a device).
+
+
+# Vehicle handover experience
+- [x] Show borrower next-step cards near the greeting in Home and shortcuts in the vehicle calendar.
+- [x] Separate pickup and return into focused, validated steps using existing RPCs.
+- [x] Default vehicle photos to rear camera with switching; preserve attendance's front camera and office validation.
+- [x] Add GA monitoring, signed-photo galleries, and documentation before return confirmation.
+- [x] Verify 49 unit rules; real signed-in GA monitoring loads KM/BBM and two existing private photos; Cuti navigation works. Browser-simulated Home/calendar → pickup → return → Home readback passes at 390 and 992 px with no page errors or production writes.
+- [ ] Verify rear-camera selection on a physical employee phone (requires the device; browser tested requested facing modes and switching with a simulated camera).

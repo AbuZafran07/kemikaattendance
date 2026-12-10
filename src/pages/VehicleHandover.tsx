@@ -139,10 +139,21 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
   const handleCapture = async (photoUrl: string) => {
     const kind = cameraKind;
     if (!kind) return;
-    const blob = await (await fetch(photoUrl)).blob();
-    previewUrls.current.add(photoUrl);
-    setPhotos((prev) => ({ ...prev, [kind]: { blob, previewUrl: photoUrl } }));
-    setShowError(false);
+    try {
+      const blob = await (await fetch(photoUrl)).blob();
+      previewUrls.current.add(photoUrl);
+      setPhotos((prev) => {
+        const old = prev[kind];
+        if (old) {
+          URL.revokeObjectURL(old.previewUrl);
+          previewUrls.current.delete(old.previewUrl);
+        }
+        return { ...prev, [kind]: { blob, previewUrl: photoUrl } };
+      });
+      setShowError(false);
+    } catch {
+      toast({ title: "Foto belum berhasil disimpan, coba foto ulang", variant: "destructive" });
+    }
   };
 
   const goNext = () => {
@@ -260,7 +271,7 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
         mode === "pickup" ? "Kunci sudah diambil" : "Kunci belum diambil",
         action.description,
         <>
-          <Button className="w-full" onClick={() => navigate(handoverPath(booking.id, action.mode!), { replace: true })}>
+          <Button className="w-full" onClick={() => navigate(handoverPath(booking.id, action.mode ?? "pickup"), { replace: true })}>
             {action.buttonLabel}
           </Button>
           {backButton}
@@ -296,21 +307,22 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
         </p>
         {photo ? (
           <>
-            <img src={photo.previewUrl} alt={PHOTO_LABELS[kind]} className="w-full aspect-video object-cover rounded-lg border bg-muted" />
+            <img src={photo.previewUrl} alt={PHOTO_LABELS[kind]} className="w-full aspect-video object-contain rounded-lg border bg-muted" />
             <Button type="button" variant="outline" size="sm" onClick={() => setCameraKind(kind)}>
               <CameraIcon className="h-4 w-4 mr-2" /> Foto ulang
             </Button>
           </>
         ) : (
-          <button
+          <Button
+            variant="outline"
             type="button"
             onClick={() => setCameraKind(kind)}
             aria-label={`Ketuk untuk memotret: ${PHOTO_LABELS[kind]}`}
-            className={`w-full rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 text-primary flex flex-col items-center justify-center gap-2 ${optional ? "py-5" : "aspect-video"}`}
+            className={`w-full rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 text-primary flex flex-col items-center justify-center gap-2 h-auto whitespace-normal ${optional ? "py-5" : "aspect-video"}`}
           >
             <CameraIcon className={optional ? "h-6 w-6" : "h-9 w-9"} />
             <span className="text-sm font-medium">Ketuk untuk memotret</span>
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -332,6 +344,7 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
               variant="ghost"
               size="icon"
               aria-label="Tutup"
+              disabled={submitting}
               onClick={() => (hasProgress ? setConfirmLeave(true) : navigate(detailPath))}
             >
               <X className="h-5 w-5" />
@@ -380,7 +393,7 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
               <p className="text-xs text-muted-foreground">KM saat kunci diambil: {booking.km_start.toLocaleString("id-ID")}</p>
             )}
             {kmWarning && (
-              <p className="text-xs text-amber-600 flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {kmWarning}</p>
+              <p className="text-xs text-muted-foreground flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {kmWarning}</p>
             )}
           </div>
         )}
@@ -390,7 +403,8 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
             <Label>Posisi indikator BBM (1–8 garis)</Label>
             <div className="flex gap-1" role="group" aria-label="Posisi indikator BBM">
               {Array.from({ length: 8 }, (_, i) => i + 1).map((level) => (
-                <button
+                <Button
+                  variant="outline"
                   key={level}
                   type="button"
                   aria-label={`${level} garis`}
@@ -399,16 +413,16 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
                     setFuel(level);
                     setShowError(false);
                   }}
-                  className={`flex-1 h-12 rounded text-sm font-medium border ${
+                  className={`flex-1 h-12 p-0 rounded text-sm font-medium border ${
                     fuel !== null && fuel >= level ? "bg-primary text-primary-foreground border-primary" : "bg-muted border-border"
                   }`}
                 >
                   {level}
-                </button>
+                </Button>
               ))}
             </div>
             {fuelWarning && (
-              <p className="text-xs text-amber-600 flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {fuelWarning}</p>
+              <p className="text-xs text-muted-foreground flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {fuelWarning}</p>
             )}
           </div>
         )}
@@ -440,9 +454,11 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
               {steps
                 .filter((s) => s.photoKind)
                 .map((s) => {
-                  const photo = photos[s.photoKind!];
+                  const kind = s.photoKind;
+                  if (!kind) return null;
+                  const photo = photos[kind];
                   return photo ? (
-                    <img key={s.key} src={photo.previewUrl} alt={PHOTO_LABELS[s.photoKind!]} className="w-full aspect-video object-cover rounded-md border" />
+                    <img key={s.key} src={photo.previewUrl} alt={PHOTO_LABELS[kind]} className="w-full aspect-video object-contain rounded-md border" />
                   ) : (
                     <div key={s.key} className="w-full aspect-video rounded-md border border-dashed flex items-center justify-center text-[10px] text-muted-foreground text-center px-1">
                       Belum difoto
@@ -450,8 +466,8 @@ const VehicleHandover = ({ mode }: { mode: HandoverMode }) => {
                   );
                 })}
             </div>
-            {kmWarning && <p className="text-xs text-amber-600 flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {kmWarning}</p>}
-            {fuelWarning && <p className="text-xs text-amber-600 flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {fuelWarning}</p>}
+            {kmWarning && <p className="text-xs text-muted-foreground flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {kmWarning}</p>}
+            {fuelWarning && <p className="text-xs text-muted-foreground flex gap-1.5"><AlertTriangle className="h-4 w-4 shrink-0" /> {fuelWarning}</p>}
             {photoTile("kerusakan", true)}
           </div>
         )}

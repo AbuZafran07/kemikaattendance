@@ -20,3 +20,6 @@
 - Count employee attendance notices after the server last-seen timestamp and use unique scoped realtime channels; shared channel names leak subscriptions when multiple badge hooks mount.
 - Deliver employee attendance push exclusively from a server queue with atomic leased claims, age/attempt eligibility and success-only pushed_at; compare the failed device token before clearing it so replacement registrations survive. Use connector-backed FCM v1, with service-account OAuth exchange managed by the connector.
 - Initialize the messaging worker independently of open tabs, let Firebase display notification payloads, and intercept clicks before its handler with same-origin navigation; this prevents duplicate displays and preserves dated destinations.
+- Vehicle next-step actions share the pure handover helper and dedicated pickup/return routes; this keeps Home, calendar and detail guidance consistent with existing RPC enforcement.
+- Vehicle handover documentation uses private signed URLs and existing manager/owner RLS; no public photo access or second approval path is introduced.
+- CameraCapture defaults to attendance's front camera and office validation; vehicle-only props request rear camera, contextual hints and switching without changing attendance rules.

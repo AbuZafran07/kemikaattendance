@@ -794,7 +794,7 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                         {format(new Date(`${allVehiclesSelectedDate}T00:00:00`), "EEEE, d MMMM yyyy", { locale: id })}
                       </p>
                       {(allVehiclesDayInfo.get(allVehiclesSelectedDate)?.perVehicle || []).map(({ vehicle, status, rows }) => (
-                        <div key={vehicle.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 text-sm">
+                        <div key={vehicle.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 text-sm">
                           <div className="min-w-0">
                             <p className="font-medium truncate">{vehicle.name} — {vehicle.plate_number}</p>
                             {rows[0] && (
@@ -805,6 +805,12 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <Badge variant="outline" className="capitalize">{status === "kosong" ? "Kosong" : status === "menunggu" ? "Menunggu" : status === "blokir" ? "Blokir servis" : "Terpakai"}</Badge>
+                            {rows.some((r) => r.status !== "blokir_servis") && (
+                              <Button size="sm" variant="outline" onClick={() => {
+                                const row = rows.find((r) => r.status !== "blokir_servis");
+                                if (row) setVehicleDetailRow(row);
+                              }}>Detail</Button>
+                            )}
                             {isVehicleManager && status !== "kosong" && status !== "lampau" && (
                               <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => navigate("/dashboard/vehicles")}>
                                 <ExternalLink className="h-3.5 w-3.5" />

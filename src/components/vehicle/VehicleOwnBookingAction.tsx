@@ -38,7 +38,7 @@ export const VehicleOwnBookingAction = ({ bookingId }: { bookingId: string }) =>
       <p className="text-sm font-medium">Peminjaman Anda — {action.title}</p>
       <p className="text-xs text-muted-foreground">{action.description}</p>
       {action.mode ? (
-        <Button size="sm" className="w-full" onClick={() => navigate(handoverPath(bookingId, action.mode!))}>
+        <Button size="sm" className="w-full" onClick={() => navigate(handoverPath(bookingId, action.mode ?? "pickup"))}>
           {action.buttonLabel}
         </Button>
       ) : (

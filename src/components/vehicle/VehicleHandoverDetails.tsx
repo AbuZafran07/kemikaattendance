@@ -5,9 +5,7 @@ import { CheckCircle2, Circle, ImageOff, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getVehiclePhotoUrl, type VehiclePhotoKind } from "@/lib/vehiclePhotoUpload";
 import { VehicleStageBar } from "@/components/vehicle/VehicleStageBar";
-import { PHOTO_LABELS, REQUIRED_PHOTO_KINDS, formatVehicleDate, getVehicleStatusLabel } from "@/lib/vehicleHandover";
-import { format } from "date-fns";
-import { id as localeId } from "date-fns/locale";
+import { PHOTO_LABELS, REQUIRED_PHOTO_KINDS, formatVehicleDate, formatVehicleTimestamp, getVehicleStatusLabel } from "@/lib/vehicleHandover";
 
 export interface HandoverDetailBooking {
   id: string;
@@ -42,7 +40,7 @@ interface PhotoRow {
   url: string | null;
 }
 
-const fmtDateTime = (iso?: string | null) => (iso ? format(new Date(iso), "d MMM yyyy, HH:mm", { locale: localeId }) : "-");
+const fmtDateTime = formatVehicleTimestamp;
 const fmtKm = (km: number | null) => (km === null || km === undefined ? "-" : `${km.toLocaleString("id-ID")} km`);
 const fmtFuel = (fuel: number | null) => (fuel === null || fuel === undefined ? "-" : `${fuel} / 8 garis`);
 
@@ -201,7 +199,7 @@ export const VehicleHandoverDetails = ({ booking }: { booking: HandoverDetailBoo
                             src={p.url}
                             alt={PHOTO_LABELS[p.kind]}
                             loading="lazy"
-                            className="w-full aspect-video object-cover rounded-md border bg-muted"
+                            className="w-full aspect-video object-contain rounded-md border bg-muted"
                           />
                         </a>
                       ) : (

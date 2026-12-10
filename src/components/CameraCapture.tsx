@@ -31,6 +31,11 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const requestRef = useRef(0);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isCapturing, setIsCapturing] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">(facingMode);
@@ -118,7 +123,13 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
     } else {
       stopCamera();
     }
-  }, [isOpen]);
+    return stopCamera;
+  }, [isOpen, facingMode]);
+
+  // Dialog video can mount after the camera promise resolves.
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.srcObject = stream;
+  }, [stream, isOpen]);
 
   // 📍 Validasi lokasi terhadap office locations
   const validateLocation = useCallback((latitude: number, longitude: number) => {
@@ -204,50 +215,55 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
     }
   };
 
-  // 🎥 Start kamera (depan untuk absensi; belakang bila diminta, mis. foto kendaraan)
+  const stopCamera = () => {
+    requestRef.current += 1;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setStream(null);
+    setVideoReady(false);
+  };
+
   const startCamera = async (mode: "user" | "environment" = facing) => {
+    stopCamera();
+    const request = requestRef.current;
+    setStarting(true);
+    setCameraError(null);
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        // "ideal" agar perangkat tanpa kamera belakang (laptop) tetap memakai kamera yang ada.
         video: { facingMode: mode === "environment" ? { ideal: "environment" } : "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      if (request !== requestRef.current) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = mediaStream;
       setStream(mediaStream);
       if (videoRef.current) videoRef.current.srcObject = mediaStream;
     } catch {
-      alert(
-        mode === "environment"
-          ? "Tidak dapat mengakses kamera. Pastikan izin kamera diaktifkan."
-          : "Tidak dapat mengakses kamera depan. Pastikan izin kamera diaktifkan."
-      );
+      if (request === requestRef.current) {
+        setCameraError("Tidak dapat mengakses kamera. Izinkan kamera di pengaturan browser, lalu coba lagi.");
+      }
+    } finally {
+      if (request === requestRef.current) setStarting(false);
     }
   };
 
-  // 🔄 Balik kamera depan ⇄ belakang
-  const switchCamera = async () => {
+  const switchCamera = () => {
     const next = facing === "user" ? "environment" : "user";
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    setStream(null);
     setFacing(next);
-    await startCamera(next);
-  };
-
-  const stopCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach((t) => t.stop());
-      setStream(null);
-    }
+    startCamera(next);
   };
 
   // 🔊 Bunyi kamera (notifikasi)
   const playCameraSound = () => {
     const audio = new Audio("https://actions.google.com/sounds/v1/foley/camera_shutter_click.ogg");
-    audio.play();
+    audio.play().catch(() => undefined);
   };
 
   // 📸 Ambil foto + overlay lokasi + bunyi
   const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current || !canvasRef.current || !videoRef.current.videoWidth) return;
 
     setShowInstruction(false); // sembunyikan pesan saat ambil foto
     playCameraSound(); // bunyi notifikasi
@@ -256,7 +272,7 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) { setIsCapturing(false); return; }
 
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -324,19 +340,19 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-full md:max-w-3xl p-0 gap-0">
-        <DialogHeader className="p-4 pb-3">
-          <DialogTitle>{title}</DialogTitle>
+      <DialogContent className="w-[calc(100%-2rem)] max-w-3xl p-0 gap-0 max-h-[90dvh] overflow-y-auto">
+        <DialogHeader className="p-4 pr-10 pb-3">
+          <DialogTitle className="break-words">{title}</DialogTitle>
         </DialogHeader>
 
-        <div className="relative bg-black">
-          <video ref={videoRef} autoPlay playsInline className="w-full max-h-[60vh] object-contain" />
+        <div className="relative bg-muted">
+          <video ref={videoRef} autoPlay muted playsInline onLoadedData={() => setVideoReady(true)} className="w-full min-h-48 max-h-[55dvh] object-contain" />
           <canvas ref={canvasRef} className="hidden" />
 
           {/* 💬 Pesan instruksi */}
           {showInstruction && (
-            <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-sm px-4 py-2 rounded-full shadow-md flex items-center gap-2 animate-fadeIn">
-              <Info className="h-4 w-4 text-yellow-300" />
+            <div className="absolute top-4 left-1/2 transform -translate-x-1/2 w-[calc(100%-2rem)] max-w-lg bg-background/90 text-foreground text-sm px-4 py-2 rounded-md shadow-md flex items-center gap-2">
+              <Info className="h-4 w-4 text-primary shrink-0" />
               <span>{instruction ?? "Harap absen dengan wajah terlihat jelas dan pencahayaan cukup"}</span>
             </div>
           )}
@@ -348,6 +364,8 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
               variant="secondary"
               className="absolute bottom-4 right-4 rounded-full"
               onClick={switchCamera}
+              disabled={starting || isCapturing}
+              title={facing === "environment" ? "Ganti ke kamera depan" : "Ganti ke kamera belakang"}
               aria-label={facing === "environment" ? "Ganti ke kamera depan" : "Ganti ke kamera belakang"}
             >
               <RefreshCw className="h-4 w-4" />
@@ -355,23 +373,23 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
           )}
 
           {/* 📍 Info lokasi di layar */}
-          <div className="absolute bottom-4 left-4 bg-black/60 text-white px-3 py-2 rounded text-xs font-semibold space-y-1">
+          <div className="absolute bottom-4 left-4 bg-background/90 text-foreground px-3 py-2 rounded text-xs font-semibold space-y-1">
             <div>{formatTime()}</div>
             <div className="flex items-center gap-1">
-              <MapPin className="h-3 w-3 text-red-400" />
+              <MapPin className="h-3 w-3 text-destructive" />
               {address && !address.includes("Memuat") ? (
                 <span className="max-w-[250px] truncate">{address}</span>
               ) : location.lat && location.lng ? (
                 <span>{`${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`}</span>
               ) : (
-                <span className="text-red-400">GPS belum siap</span>
+                <span className="text-destructive">GPS belum siap</span>
               )}
             </div>
             {address && address.includes("Koordinat") && location.lat && location.lng && (
-              <div className="text-[10px] text-gray-200">{`${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`}</div>
+              <div className="text-[10px] text-muted-foreground">{`${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`}</div>
             )}
             {officeLocations.length > 0 && location.lat && location.lng && (
-              <div className={`flex items-center gap-1 ${locationStatus.inside ? "text-green-400" : "text-red-400"}`}>
+              <div className={`flex items-center gap-1 ${locationStatus.inside ? "text-primary" : "text-destructive"}`}>
                 {locationStatus.inside ? <CheckCircle2 className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
                 <span>{locationStatus.inside ? `Dalam area ${locationStatus.officeName}` : "Di luar area kantor"}</span>
               </div>
@@ -379,6 +397,12 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
           </div>
         </div>
 
+        {cameraError && (
+          <div className="px-4 py-2 space-y-2">
+            <p role="alert" className="text-sm text-destructive">{cameraError}</p>
+            <Button variant="outline" size="sm" onClick={() => startCamera(facing)}>Coba lagi</Button>
+          </div>
+        )}
         {/* Tombol Aksi */}
         <div className="p-4 flex gap-2 justify-end">
           <Button
@@ -391,7 +415,7 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
           >
             <X className="h-4 w-4 mr-2" /> Batal
           </Button>
-          <Button type="button" onClick={capturePhoto} disabled={isCapturing || !stream}>
+          <Button type="button" onClick={capturePhoto} disabled={isCapturing || !stream || !videoReady || starting}>
             <Camera className="h-4 w-4 mr-2" /> Ambil Foto
           </Button>
         </div>

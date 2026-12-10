@@ -120,6 +120,11 @@ export const formatVehicleDate = (date: string): string =>
     new Date(`${date}T00:00:00Z`)
   );
 
+/** Waktu serah terima ditampilkan dalam WIB, tidak mengikuti zona waktu perangkat admin. */
+export const formatVehicleTimestamp = (iso?: string | null): string => iso
+  ? `${new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso))} WIB`
+  : "-";
+
 export const VEHICLE_STATUS_LABELS: Record<string, string> = {
   menunggu: "Menunggu persetujuan",
   disetujui: "Disetujui · belum ambil kunci",

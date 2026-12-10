@@ -160,7 +160,7 @@ const VehicleBookingDetail = () => {
                 <Button
                   className="w-full h-12"
                   variant={action.overdue ? "destructive" : "default"}
-                  onClick={() => navigate(handoverPath(booking.id, action.mode!))}
+                  onClick={() => navigate(handoverPath(booking.id, action.mode ?? "pickup"))}
                 >
                   {action.mode === "pickup" ? <KeyRound className="h-4 w-4 mr-2" /> : <RotateCcw className="h-4 w-4 mr-2" />}
                   {action.buttonLabel}

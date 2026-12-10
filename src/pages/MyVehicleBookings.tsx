@@ -109,7 +109,7 @@ const MyVehicleBookings = () => {
                       variant={action.overdue ? "destructive" : "default"}
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(handoverPath(b.id, action.mode!));
+                        navigate(handoverPath(b.id, action.mode ?? "pickup"));
                       }}
                     >
                       {action.buttonLabel}

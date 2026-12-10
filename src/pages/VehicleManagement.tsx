@@ -16,8 +16,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { exportToExcelFile } from "@/lib/excelExport";
-import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel, computeTelatKembali } from "@/lib/vehicleBooking";
-import { formatVehicleDate, getVehicleStatusLabel, vehicleTodayWib } from "@/lib/vehicleHandover";
+import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel } from "@/lib/vehicleBooking";
+import { formatVehicleDate, formatVehicleTimestamp, getVehicleStatusLabel, vehicleTodayWib } from "@/lib/vehicleHandover";
 import { VehicleHandoverDetailDialog, VehicleHandoverDetails } from "@/components/vehicle/VehicleHandoverDetails";
 import { format, subDays, differenceInCalendarDays } from "date-fns";
 
@@ -213,6 +213,21 @@ const VehicleManagement = () => {
     }
   }, [isManager, fetchApprovals, fetchOverdue, fetchMonitoring, fetchFleet, fetchRekap]);
 
+  useEffect(() => {
+    if (!isManager) return;
+    const refresh = () => {
+      fetchApprovals();
+      fetchMonitoring();
+      fetchOverdue();
+    };
+    const interval = setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [isManager, fetchApprovals, fetchMonitoring, fetchOverdue]);
+
   const approve = async (id: string) => {
     try {
       const { error } = await supabase.rpc("vehicle_approve" as any, { p_booking_id: id });
@@ -252,6 +267,9 @@ const VehicleManagement = () => {
       setConfirmNotes("");
       fetchApprovals();
       fetchFleet();
+      fetchMonitoring();
+      fetchOverdue();
+      fetchRekap();
     } catch (err) {
       toast({ title: "Gagal", description: describeVehicleRpcError(err instanceof Error ? err.message : String(err)), variant: "destructive" });
     }
@@ -582,13 +600,13 @@ const VehicleManagement = () => {
                         <p className="text-sm text-muted-foreground">Tidak ada kendaraan yang sedang dipakai.</p>
                       ) : (
                         inUse.map((b) => {
-                          const late = computeTelatKembali(b.end_date, b.end_time, new Date().toISOString());
+                          const late = new Date().getTime() > new Date(`${b.end_date}T${b.end_time || "23:59:59"}+07:00`).getTime();
                           return (
                             <div key={b.id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div className="min-w-0 space-y-0.5">
                                 <p className="font-medium break-words">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
                                 <p className="text-sm text-muted-foreground break-words">
-                                  Kunci diambil {b.pickup_at ? format(new Date(b.pickup_at), "d MMM yyyy HH:mm") : "-"} · KM awal {b.km_start?.toLocaleString("id-ID") ?? "-"} · BBM {b.fuel_start ?? "-"}/8
+                                  Kunci diambil {formatVehicleTimestamp(b.pickup_at)} · KM awal {b.km_start?.toLocaleString("id-ID") ?? "-"} · BBM {b.fuel_start ?? "-"}/8
                                 </p>
                                 <p className="text-sm text-muted-foreground break-words">
                                   Harus kembali {formatVehicleDate(b.end_date)} pukul {b.end_time?.slice(0, 5)}

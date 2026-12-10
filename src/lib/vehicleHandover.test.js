@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import {
   getHandoverSteps, parseKm, validateHandoverStep, firstIncompleteStep, getBookingNextAction,
-  pickHomeBookings, vehicleTodayWib, getBookingStageIndex, handoverPath, REQUIRED_PHOTO_KINDS,
+  pickHomeBookings, vehicleTodayWib, formatVehicleTimestamp, getBookingStageIndex, handoverPath, REQUIRED_PHOTO_KINDS,
 } from './vehicleHandover';
 
 const photo = {};
@@ -90,4 +90,11 @@ test('stage index and wizard paths', () => {
   expect(getBookingStageIndex('ditolak')).toBe(-1);
   expect(handoverPath('x', 'pickup')).toBe('/employee/vehicles/x/ambil-kunci');
   expect(handoverPath('x', 'return')).toBe('/employee/vehicles/x/pengembalian');
+});
+
+
+test('handover timestamps always show WIB, regardless of the device timezone', () => {
+  expect(formatVehicleTimestamp('2026-12-10T04:14:11Z')).toContain('11.14');
+  expect(formatVehicleTimestamp('2026-12-10T04:14:11Z')).toContain('WIB');
+  expect(formatVehicleTimestamp(null)).toBe('-');
 });

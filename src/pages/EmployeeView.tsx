@@ -798,6 +798,14 @@ const EmployeeView = () => {
           </CardHeader>
         </Card>
 
+        {/* Langkah berikutnya peminjaman kendaraan — langsung dari Home */}
+        <TodayVehicleCard
+          onClick={() => {
+            setCalendarTab("mobil");
+            calendarCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        />
+
         {/* Banner blokir/peringatan absen karena mobil belum dikembalikan */}
         {!isAdmin && vehicleBlockStatus && (
           <Card className={vehicleBlockStatus.blocked ? "border-destructive bg-destructive/5" : "border-amber-400 bg-amber-500/5"}>
@@ -1064,14 +1072,6 @@ const EmployeeView = () => {
           </CardContent>
         </Card>
 
-
-        {/* Mobil hari ini - hanya tampil bila ada peminjaman aktif hari ini */}
-        <TodayVehicleCard
-          onClick={() => {
-            setCalendarTab("mobil");
-            calendarCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-        />
 
         {/* My Delegated Tasks - Tugas yang didelegasikan ke saya */}
         <MyDelegatedTasks />

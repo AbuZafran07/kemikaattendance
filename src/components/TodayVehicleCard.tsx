@@ -26,11 +26,6 @@ interface HomeBooking {
   vehicles: { name: string; plate_number: string } | null;
 }
 
-interface TodayVehicleCardProps {
-  /** Membuka tab "Mobil" pada Kalender Perusahaan di Home. */
-  onClick?: () => void;
-}
-
 /** Nama event jendela yang dikirim setelah pengajuan kendaraan berubah, agar kartu Home dimuat ulang. */
 export const VEHICLE_BOOKING_CHANGED_EVENT = "vehicle-booking-changed";
 
@@ -38,7 +33,7 @@ export const VEHICLE_BOOKING_CHANGED_EVENT = "vehicle-booking-changed";
  * Kartu "langkah berikutnya" peminjaman kendaraan di Home. Tampil selama karyawan punya
  * peminjaman yang belum selesai, supaya tahap ambil kunci / pengembalian tidak terlewat.
  */
-const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
+const TodayVehicleCard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [items, setItems] = useState<Array<{ booking: HomeBooking; action: BookingNextAction }>>([]);
@@ -143,11 +138,6 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
           </Card>
         );
       })}
-      {onClick && (
-        <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={onClick}>
-          Lihat kalender kendaraan
-        </Button>
-      )}
     </div>
   );
 };

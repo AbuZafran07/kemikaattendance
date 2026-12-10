@@ -56,7 +56,8 @@
 
 
 # Vehicle handover experience
-- [x] Show borrower next-step cards near the greeting in Home and shortcuts in the vehicle calendar.
+- [x] Show borrower next-step cards immediately above the Home calendar and preserve shortcuts in the vehicle calendar.
+- [x] Verify relocated Home cards and neutral/amber/red reminders without changing attendance or handover rules; 49 tests pass, signed-in Home loads cleanly, and simulated cards/shortcut pass at 390 and 816 px without overflow or page errors.
 - [x] Separate pickup and return into focused, validated steps using existing RPCs.
 - [x] Default vehicle photos to rear camera with switching; preserve attendance's front camera and office validation.
 - [x] Add GA monitoring, signed-photo galleries, and documentation before return confirmation.

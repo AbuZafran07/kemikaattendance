@@ -79,9 +79,9 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
             key={booking.id}
             className={
               action.overdue
-                ? "border-destructive bg-destructive/5"
+                ? "border-destructive bg-destructive/10"
                 : needsAction
-                  ? "border-primary bg-primary/5"
+                  ? "border-warning bg-warning/10"
                   : "border-border"
             }
           >
@@ -112,7 +112,14 @@ const TodayVehicleCard = ({ onClick }: TodayVehicleCardProps) => {
 
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{getVehicleStatusLabel(booking.status)}</Badge>
-                {needsAction && <Badge variant={action.overdue ? "destructive" : "default"}>Perlu tindakan Anda</Badge>}
+                {needsAction && (
+                  <Badge
+                    variant={action.overdue ? "destructive" : "outline"}
+                    className={action.overdue ? undefined : "border-warning bg-warning/20 text-warning-foreground"}
+                  >
+                    Perlu tindakan Anda
+                  </Badge>
+                )}
               </div>
 
               <VehicleStageBar status={booking.status} />

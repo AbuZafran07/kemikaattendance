@@ -19,6 +19,7 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths,
 import { id } from "date-fns/locale";
 import { VehicleRequestForm, type VehicleRow } from "@/components/vehicle/VehicleRequestForm";
 import { VehicleMonthCalendar, type VehicleCalendarRow } from "@/components/VehicleMonthCalendar";
+import { VehicleOwnBookingAction } from "@/components/vehicle/VehicleOwnBookingAction";
 import { expandBookingDays, getVehicleDayStatus, getVehicleDayColorClass, aggregateVehicleDayStatuses, type VehicleDayStatus } from "@/lib/vehicleBooking";
 
 /** Opsi "Semua mobil" pada pemilih mobil tab Mobil — agregat ketersediaan lintas seluruh armada aktif. */
@@ -1136,6 +1137,7 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                   onSuccess={() => {
                     setBookingSheetDate(null);
                     setVehicleRefreshKey((k) => k + 1);
+                    window.dispatchEvent(new Event("vehicle-booking-changed"));
                   }}
                   onError={() => setVehicleRefreshKey((k) => k + 1)}
                   onCancel={() => setBookingSheetDate(null)}
@@ -1183,6 +1185,9 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
                 )}
               </div>
             </div>
+          )}
+          {vehicleDetailRow && vehicleDetailRow.status !== "blokir_servis" && (
+            <VehicleOwnBookingAction bookingId={vehicleDetailRow.booking_id} />
           )}
           {vehicleDetailRow && isVehicleManager && (
             <Button

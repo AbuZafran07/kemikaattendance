@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
 import { getCalendarStatusColor, describeVehicleRpcError } from "@/lib/vehicleBooking";
+import { getBookingNextAction, getVehicleStatusLabel, handoverPath, vehicleTodayWib } from "@/lib/vehicleHandover";
 import { format } from "date-fns";
 
 interface BookingRow {
@@ -95,10 +96,26 @@ const MyVehicleBookings = () => {
                     <p className="text-sm text-muted-foreground">{b.purpose}</p>
                   </div>
                   <div className="flex flex-col items-end gap-2">
-                    <Badge variant="outline" className="capitalize">{b.status.replace(/_/g, " ")}</Badge>
+                    <Badge variant="outline" className="text-right">{getVehicleStatusLabel(b.status)}</Badge>
                     <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </div>
                 </div>
+                {(() => {
+                  const action = getBookingNextAction(b, vehicleTodayWib());
+                  if (!action.mode) return null;
+                  return (
+                    <Button
+                      className="mt-3 w-full"
+                      variant={action.overdue ? "destructive" : "default"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(handoverPath(b.id, action.mode!));
+                      }}
+                    >
+                      {action.buttonLabel}
+                    </Button>
+                  );
+                })()}
                 {(b.status === "menunggu" || b.status === "disetujui") && (
                   <div className="mt-3 flex gap-2">
                     {b.status === "menunggu" && (

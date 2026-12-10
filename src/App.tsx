@@ -80,6 +80,7 @@ import ExitManagement from "./pages/ExitManagement";
 import VehicleBooking from "./pages/VehicleBooking";
 import MyVehicleBookings from "./pages/MyVehicleBookings";
 import VehicleBookingDetail from "./pages/VehicleBookingDetail";
+import VehicleHandover from "./pages/VehicleHandover";
 import VehicleManagement from "./pages/VehicleManagement";
 import OAuthConsent from "./pages/OAuthConsent";
 
@@ -157,6 +158,8 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/employee/vehicles" element={<ProtectedRoute><VehicleBooking /></ProtectedRoute>} />
             <Route path="/employee/vehicles/my" element={<ProtectedRoute><MyVehicleBookings /></ProtectedRoute>} />
             <Route path="/employee/vehicles/:id" element={<ProtectedRoute><VehicleBookingDetail /></ProtectedRoute>} />
+            <Route path="/employee/vehicles/:id/ambil-kunci" element={<ProtectedRoute><VehicleHandover key="pickup" mode="pickup" /></ProtectedRoute>} />
+            <Route path="/employee/vehicles/:id/pengembalian" element={<ProtectedRoute><VehicleHandover key="return" mode="return" /></ProtectedRoute>} />
             <Route path="/employee/loans" element={<ProtectedRoute><EmployeeLoanHistory /></ProtectedRoute>} />
             <Route path="/dashboard/settings/notifications" element={<ProtectedRoute requireAdmin><NotificationSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/company-bank" element={<ProtectedRoute requireAdmin><CompanyBankSettings /></ProtectedRoute>} />

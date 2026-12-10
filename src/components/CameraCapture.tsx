@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Camera, X, MapPin, AlertCircle, CheckCircle2, Info } from "lucide-react";
+import { Camera, X, MapPin, AlertCircle, CheckCircle2, Info, RefreshCw } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import logger from "@/lib/logger";
@@ -19,14 +19,21 @@ interface CameraCaptureProps {
   title?: string;
   /** Lewati pengambilan & validasi lokasi kantor (dipakai di luar konteks absensi, misalnya modul kendaraan). */
   skipOfficeCheck?: boolean;
+  /** Kamera yang dibuka lebih dulu: "user" (depan, untuk absensi) atau "environment" (belakang, untuk memotret objek). */
+  facingMode?: "user" | "environment";
+  /** Tampilkan tombol balik kamera depan ⇄ belakang. */
+  allowSwitch?: boolean;
+  /** Teks petunjuk di atas layar kamera; default-nya petunjuk foto wajah absensi. */
+  instruction?: string;
 }
 
-export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto Absensi", skipOfficeCheck = false }: CameraCaptureProps) => {
+export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto Absensi", skipOfficeCheck = false, facingMode = "user", allowSwitch = false, instruction }: CameraCaptureProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isCapturing, setIsCapturing] = useState(false);
+  const [facing, setFacing] = useState<"user" | "environment">(facingMode);
   const [location, setLocation] = useState<{ lat: number | null; lng: number | null }>({
     lat: null,
     lng: null,
@@ -105,7 +112,8 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
   // 🚀 Saat kamera dibuka
   useEffect(() => {
     if (isOpen) {
-      startCamera();
+      setFacing(facingMode);
+      startCamera(facingMode);
       setShowInstruction(true);
     } else {
       stopCamera();
@@ -196,18 +204,32 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
     }
   };
 
-  // 🎥 Start kamera depan
-  const startCamera = async () => {
+  // 🎥 Start kamera (depan untuk absensi; belakang bila diminta, mis. foto kendaraan)
+  const startCamera = async (mode: "user" | "environment" = facing) => {
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        // "ideal" agar perangkat tanpa kamera belakang (laptop) tetap memakai kamera yang ada.
+        video: { facingMode: mode === "environment" ? { ideal: "environment" } : "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       setStream(mediaStream);
       if (videoRef.current) videoRef.current.srcObject = mediaStream;
     } catch {
-      alert("Tidak dapat mengakses kamera depan. Pastikan izin kamera diaktifkan.");
+      alert(
+        mode === "environment"
+          ? "Tidak dapat mengakses kamera. Pastikan izin kamera diaktifkan."
+          : "Tidak dapat mengakses kamera depan. Pastikan izin kamera diaktifkan."
+      );
     }
+  };
+
+  // 🔄 Balik kamera depan ⇄ belakang
+  const switchCamera = async () => {
+    const next = facing === "user" ? "environment" : "user";
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    setStream(null);
+    setFacing(next);
+    await startCamera(next);
   };
 
   const stopCamera = () => {
@@ -315,8 +337,21 @@ export const CameraCapture = ({ onCapture, onClose, isOpen, title = "Ambil Foto 
           {showInstruction && (
             <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-sm px-4 py-2 rounded-full shadow-md flex items-center gap-2 animate-fadeIn">
               <Info className="h-4 w-4 text-yellow-300" />
-              <span>Harap absen dengan wajah terlihat jelas dan pencahayaan cukup</span>
+              <span>{instruction ?? "Harap absen dengan wajah terlihat jelas dan pencahayaan cukup"}</span>
             </div>
+          )}
+
+          {allowSwitch && (
+            <Button
+              type="button"
+              size="icon"
+              variant="secondary"
+              className="absolute bottom-4 right-4 rounded-full"
+              onClick={switchCamera}
+              aria-label={facing === "environment" ? "Ganti ke kamera depan" : "Ganti ke kamera belakang"}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
           )}
 
           {/* 📍 Info lokasi di layar */}

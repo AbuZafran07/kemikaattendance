@@ -11,12 +11,14 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Car, CheckCircle2, XCircle, Plus, FileDown, ShieldAlert, Ban } from "lucide-react";
+import { Car, CheckCircle2, XCircle, Plus, FileDown, ShieldAlert, Ban, Eye, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { exportToExcelFile } from "@/lib/excelExport";
-import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel } from "@/lib/vehicleBooking";
+import { describeVehicleRpcError, getDaysToExpiry, getDocumentExpiryLevel, computeTelatKembali } from "@/lib/vehicleBooking";
+import { formatVehicleDate, getVehicleStatusLabel, vehicleTodayWib } from "@/lib/vehicleHandover";
+import { VehicleHandoverDetailDialog, VehicleHandoverDetails } from "@/components/vehicle/VehicleHandoverDetails";
 import { format, subDays, differenceInCalendarDays } from "date-fns";
 
 interface VehicleRow {
@@ -45,6 +47,13 @@ interface BookingRow {
   fuel_start: number | null;
   fuel_end: number | null;
   return_notes: string | null;
+  confirm_notes: string | null;
+  pickup_at: string | null;
+  return_at: string | null;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
+  return_lat: number | null;
+  return_lng: number | null;
   vehicles: { name: string; plate_number: string } | null;
   profiles: { full_name: string; departemen: string | null } | null;
 }
@@ -91,6 +100,8 @@ const VehicleManagement = () => {
   const [waiveTarget, setWaiveTarget] = useState<OverdueBookingRow | null>(null);
   const [waiveReason, setWaiveReason] = useState("");
   const [waiving, setWaiving] = useState(false);
+  const [monitoring, setMonitoring] = useState<BookingRow[]>([]);
+  const [detailTarget, setDetailTarget] = useState<BookingRow | null>(null);
 
   const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
@@ -146,6 +157,20 @@ const VehicleManagement = () => {
     setOverdue((data as unknown as OverdueBookingRow[]) || []);
   }, [toast]);
 
+  // Peminjaman yang sudah disetujui dan masih berjalan: belum ambil kunci / sedang dipakai.
+  const fetchMonitoring = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("vehicle_bookings" as any)
+      .select("*, vehicles(name, plate_number), profiles!vehicle_bookings_user_id_fkey(full_name, departemen)")
+      .in("status", ["disetujui", "dipakai"])
+      .order("start_date", { ascending: true });
+    if (error) {
+      toast({ title: "Gagal memuat pemantauan", description: error.message, variant: "destructive" });
+      return;
+    }
+    setMonitoring((data as unknown as BookingRow[]) || []);
+  }, [toast]);
+
   const fetchFleet = useCallback(async () => {
     const [v, d, b] = await Promise.all([
       supabase.from("vehicles" as any).select("*").order("name"),
@@ -182,10 +207,11 @@ const VehicleManagement = () => {
     if (isManager) {
       fetchApprovals();
       fetchOverdue();
+      fetchMonitoring();
       fetchFleet();
       fetchRekap();
     }
-  }, [isManager, fetchApprovals, fetchOverdue, fetchFleet, fetchRekap]);
+  }, [isManager, fetchApprovals, fetchOverdue, fetchMonitoring, fetchFleet, fetchRekap]);
 
   const approve = async (id: string) => {
     try {
@@ -193,6 +219,7 @@ const VehicleManagement = () => {
       if (error) throw error;
       toast({ title: "Peminjaman disetujui" });
       fetchApprovals();
+      fetchMonitoring();
     } catch (err) {
       toast({ title: "Gagal", description: describeVehicleRpcError(err instanceof Error ? err.message : String(err)), variant: "destructive" });
     }
@@ -383,8 +410,9 @@ const VehicleManagement = () => {
           <Car className="h-6 w-6 shrink-0" /> Manajemen Kendaraan (GA)
         </h1>
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
+          <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="persetujuan">Persetujuan</TabsTrigger>
+            <TabsTrigger value="pemantauan">Pemantauan</TabsTrigger>
             <TabsTrigger value="armada">Armada</TabsTrigger>
             <TabsTrigger value="rekap">Rekap</TabsTrigger>
           </TabsList>
@@ -443,7 +471,12 @@ const VehicleManagement = () => {
                           </div>
                         )}
                       </div>
-                      <Button size="sm" onClick={() => setConfirmTarget(b)}>Konfirmasi</Button>
+                      <div className="flex gap-2 shrink-0">
+                        <Button size="sm" variant="outline" onClick={() => setDetailTarget(b)}>
+                          <Eye className="h-4 w-4 mr-1" /> Data & Foto
+                        </Button>
+                        <Button size="sm" onClick={() => setConfirmTarget(b)}>Konfirmasi</Button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -492,6 +525,93 @@ const VehicleManagement = () => {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="pemantauan" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground max-w-2xl">
+                Peminjaman yang sudah disetujui: siapa yang belum ambil kunci, siapa yang sedang membawa kendaraan, beserta data dan foto yang mereka unggah.
+              </p>
+              <Button size="sm" variant="outline" onClick={fetchMonitoring}>
+                <RefreshCw className="h-4 w-4 mr-1" /> Muat ulang
+              </Button>
+            </div>
+            {(() => {
+              const today = vehicleTodayWib();
+              const ready = monitoring.filter((b) => b.status === "disetujui");
+              const inUse = monitoring.filter((b) => b.status === "dipakai");
+              return (
+                <>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-base">Disetujui, Belum Ambil Kunci ({ready.length})</CardTitle>
+                      <CardDescription>Peminjam belum mengisi KM dan foto awal.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      {ready.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Tidak ada peminjaman yang menunggu ambil kunci.</p>
+                      ) : (
+                        ready.map((b) => (
+                          <div key={b.id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-medium break-words">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
+                              <p className="text-sm text-muted-foreground break-words">
+                                {formatVehicleDate(b.start_date)}{b.end_date !== b.start_date ? ` – ${formatVehicleDate(b.end_date)}` : ""} · {b.start_time?.slice(0, 5)}-{b.end_time?.slice(0, 5)} · {b.purpose}
+                              </p>
+                            </div>
+                            {today > b.end_date ? (
+                              <Badge variant="destructive" className="shrink-0 self-start sm:self-center">Jadwal lewat, kunci tidak diambil</Badge>
+                            ) : today < b.start_date ? (
+                              <Badge variant="outline" className="shrink-0 self-start sm:self-center">Mulai {formatVehicleDate(b.start_date)}</Badge>
+                            ) : (
+                              <Badge variant="secondary" className="shrink-0 self-start sm:self-center">Hari ini, belum ambil kunci</Badge>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-base">Sedang Dipakai ({inUse.length})</CardTitle>
+                      <CardDescription>Kunci sudah diambil dan kendaraan belum dikembalikan.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      {inUse.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Tidak ada kendaraan yang sedang dipakai.</p>
+                      ) : (
+                        inUse.map((b) => {
+                          const late = computeTelatKembali(b.end_date, b.end_time, new Date().toISOString());
+                          return (
+                            <div key={b.id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="font-medium break-words">{b.profiles?.full_name} — {b.vehicles?.name} ({b.vehicles?.plate_number})</p>
+                                <p className="text-sm text-muted-foreground break-words">
+                                  Kunci diambil {b.pickup_at ? format(new Date(b.pickup_at), "d MMM yyyy HH:mm") : "-"} · KM awal {b.km_start?.toLocaleString("id-ID") ?? "-"} · BBM {b.fuel_start ?? "-"}/8
+                                </p>
+                                <p className="text-sm text-muted-foreground break-words">
+                                  Harus kembali {formatVehicleDate(b.end_date)} pukul {b.end_time?.slice(0, 5)}
+                                </p>
+                                <div className="flex gap-1 flex-wrap pt-1">
+                                  {late && <Badge variant="destructive" className="text-xs">Lewat jadwal kembali</Badge>}
+                                  {b.flags?.map((f) => (
+                                    <Badge key={f} variant="destructive" className="text-xs">{f.replace(/_/g, " ")}</Badge>
+                                  ))}
+                                </div>
+                              </div>
+                              <Button size="sm" variant="outline" className="shrink-0 self-start sm:self-center" onClick={() => setDetailTarget(b)}>
+                                <Eye className="h-4 w-4 mr-1" /> Data & Foto
+                              </Button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </CardContent>
+                  </Card>
+                </>
+              );
+            })()}
           </TabsContent>
 
           <TabsContent value="armada" className="space-y-4">
@@ -577,6 +697,7 @@ const VehicleManagement = () => {
                       <TableHead>Tanggal</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Catatan</TableHead>
+                      <TableHead className="text-right">Serah Terima</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -585,8 +706,17 @@ const VehicleManagement = () => {
                         <TableCell>{r.vehicles?.name} ({r.vehicles?.plate_number})</TableCell>
                         <TableCell>{r.profiles?.full_name}</TableCell>
                         <TableCell>{r.start_date} - {r.end_date}</TableCell>
-                        <TableCell className="capitalize">{r.status.replace(/_/g, " ")}</TableCell>
+                        <TableCell>{getVehicleStatusLabel(r.status)}</TableCell>
                         <TableCell>{r.flags?.join(", ") || "-"}</TableCell>
+                        <TableCell className="text-right">
+                          {r.pickup_at ? (
+                            <Button size="sm" variant="ghost" onClick={() => setDetailTarget(r)}>
+                              <Eye className="h-4 w-4 mr-1" /> Data & Foto
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Belum ada</span>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -695,8 +825,12 @@ const VehicleManagement = () => {
 
       {/* Dialog: konfirmasi pengembalian */}
       <Dialog open={!!confirmTarget} onOpenChange={(open) => !open && setConfirmTarget(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Konfirmasi Pengembalian</DialogTitle></DialogHeader>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Konfirmasi Pengembalian</DialogTitle>
+            <DialogDescription>Periksa data dan foto dari peminjam sebelum mengonfirmasi.</DialogDescription>
+          </DialogHeader>
+          {confirmTarget && <VehicleHandoverDetails booking={confirmTarget} />}
           <Textarea placeholder="Catatan (opsional)" value={confirmNotes} onChange={(e) => setConfirmNotes(e.target.value)} rows={3} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmTarget(null)}>Batal</Button>
@@ -723,6 +857,9 @@ const VehicleManagement = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog: data & foto serah terima */}
+      <VehicleHandoverDetailDialog booking={detailTarget} onOpenChange={(open) => !open && setDetailTarget(null)} />
     </DashboardLayout>
   );
 };

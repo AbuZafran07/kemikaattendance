@@ -1,13 +1,16 @@
 import { supabase } from '@/integrations/supabase/client';
-import { TaxBracketConfig, calculatePPh21Reconciliation, summarizeTaxYear } from './payrollCalculation';
+import { PTKP_VALUES, TaxBracketConfig, calculatePPh21Reconciliation, summarizeTaxYear } from './payrollCalculation';
 
 export async function loadTaxConfig() {
-  const [bj, brackets] = await Promise.all([supabase.rpc('get_biaya_jabatan_config'), supabase.rpc('get_pph21_brackets_config')]);
+  const [bj, brackets, ptkpRes] = await Promise.all([supabase.rpc('get_biaya_jabatan_config'), supabase.rpc('get_pph21_brackets_config'), supabase.rpc('get_ptkp_config')]);
   if (bj.error || brackets.error) throw new Error('Tidak dapat memuat pengaturan pajak');
   const biaya = bj.data as { rate_percent?: number; max_yearly?: number } | null;
   const tax = brackets.data as { brackets?: { limit: number; rate: number }[] } | null;
+  // Same fallback as payroll generation: statuses missing from the saved config use the built-in PTKP table.
+  const ptkp: Record<string, number> = { ...PTKP_VALUES, ...((ptkpRes.error ? null : ptkpRes.data) as Record<string, number> | null || {}) };
   return { rate: (biaya?.rate_percent ?? 5) / 100, maxYearly: biaya?.max_yearly ?? 6000000,
-    brackets: tax?.brackets?.map(b => ({ limit: b.limit === 0 ? Infinity : b.limit, rate: b.rate / 100 })) as TaxBracketConfig[] | undefined };
+    brackets: tax?.brackets?.map(b => ({ limit: b.limit === 0 ? Infinity : b.limit, rate: b.rate / 100 })) as TaxBracketConfig[] | undefined,
+    ptkp };
 }
 
 export async function loadDecemberSimulation(year: number) {

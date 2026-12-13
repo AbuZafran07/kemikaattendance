@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Calculator, FileText, Loader2, DollarSign, Users, TrendingUp, Lock, Download, Building2, FileSpreadsheet, Printer, Landmark, AlertTriangle, Gift, Info, Search, ChevronLeft, ChevronRight, ChevronDown, Receipt } from "lucide-react";
 import { exportToExcelFile } from "@/lib/excelExport";
 import BusinessTravelVoucherExportDialog from "@/components/BusinessTravelVoucherExportDialog";
+import { usePph21DecemberExport } from "@/hooks/usePph21DecemberExport";
 import {
   calculatePayroll,
   getTaxableBruto, getEmployerBpjs, getPphLabel, isResignTaxPeriod, splitBpjsKtEmployee,
@@ -147,6 +148,7 @@ const Payroll = () => {
   const [period, setPeriod] = useState<PayrollPeriod | null>(null);
   const [showTravelVoucherDialog, setShowTravelVoucherDialog] = useState(false);
   const [payrollData, setPayrollData] = useState<PayrollData[]>([]);
+  const pph21Export = usePph21DecemberExport(selectedMonth, selectedYear);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [detailItem, setDetailItem] = useState<PayrollData | null>(null);
@@ -2231,6 +2233,12 @@ const Payroll = () => {
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+            )}
+            {pph21Export.available && (
+              <Button variant="outline" size="sm" onClick={pph21Export.exportRincian} disabled={pph21Export.exporting} className="gap-1.5">
+                {pph21Export.exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                Export Rincian PPh 21 (Excel)
+              </Button>
             )}
           </div>
         </div>

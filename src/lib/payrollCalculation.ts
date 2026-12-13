@@ -39,7 +39,7 @@ export interface TaxBracketConfig {
   rate: number;   // decimal rate, e.g. 0.05
 }
 
-const DEFAULT_TAX_BRACKETS: TaxBracketConfig[] = [
+export const DEFAULT_TAX_BRACKETS: TaxBracketConfig[] = [
   { limit: 60000000, rate: 0.05 },
   { limit: 250000000, rate: 0.15 },
   { limit: 500000000, rate: 0.25 },

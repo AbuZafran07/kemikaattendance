@@ -3012,6 +3012,17 @@ export type Database = {
         Args: { p_user_id: string; p_year: number }
         Returns: undefined
       }
+      extend_employee_contract: {
+        Args: {
+          p_contract_number: string
+          p_employee_id: string
+          p_end_date: string
+          p_mode: string
+          p_notes: string
+          p_start_date: string
+        }
+        Returns: Json
+      }
       finish_attendance_push: {
         Args: {
           p_claim: string
@@ -3235,6 +3246,7 @@ export type Database = {
         }
         Returns: string
       }
+      suggest_contract_number: { Args: { p_date: string }; Returns: string }
       sync_profile_leave: { Args: { p_user_id: string }; Returns: undefined }
       unlock_account: {
         Args: {

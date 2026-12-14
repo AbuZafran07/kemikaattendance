@@ -23,3 +23,6 @@
 - Vehicle next-step actions share the pure handover helper and dedicated pickup/return routes; this keeps Home, calendar and detail guidance consistent with existing RPC enforcement.
 - Vehicle handover documentation uses private signed URLs and existing manager/owner RLS; no public photo access or second approval path is introduced.
 - CameraCapture defaults to attendance's front camera and office validation; vehicle-only props request rear camera, contextual hints and switching without changing attendance rules.
+
+- Contract extensions use the role-verified contract RPC and existing history trigger; shared date helpers mirror server month limits so UI validation cannot diverge.
+- Keep rollback-only SQL tests outside executable migration statements; the disabled legacy vehicle entry must not be re-enabled without checking installed rules, since its tests abort later migrations.

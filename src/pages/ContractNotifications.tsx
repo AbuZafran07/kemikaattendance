@@ -6,8 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { RefreshCw, Bell, PlayCircle } from "lucide-react";
+import { RefreshCw, Bell, PlayCircle, FilePlus2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { ExtendContractDialog, type ExtendContractEmployee } from "@/components/ExtendContractDialog";
 
 const statusFor = (endDate: string | null) => {
   if (!endDate) return { label: "—", variant: "outline" as const };
@@ -26,6 +28,9 @@ export default function ContractNotifications() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  const [extending, setExtending] = useState<ExtendContractEmployee | null>(null);
+  const { userRole } = useAuth();
+  const canManageContract = userRole === "admin" || userRole === "hr";
 
   const load = async () => {
     setLoading(true);
@@ -33,7 +38,7 @@ export default function ContractNotifications() {
     const [{ data: emps }, { data: reminderLogs }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("id, full_name, nik, jabatan, departemen, contract_number, contract_type, contract_start_date, contract_end_date, email")
+        .select("id, full_name, nik, jabatan, departemen, join_date, contract_number, contract_type, contract_start_date, contract_end_date, email")
         .eq("status", "Active")
         .not("contract_end_date", "is", null)
         .order("contract_end_date", { ascending: true }),
@@ -127,12 +132,13 @@ export default function ContractNotifications() {
                       <TableHead>Tipe</TableHead>
                       <TableHead>Berakhir</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {active.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center text-muted-foreground py-6">
+                        <TableCell colSpan={7} className="text-center text-muted-foreground py-6">
                           Tidak ada kontrak yang akan berakhir dalam 60 hari.
                         </TableCell>
                       </TableRow>
@@ -148,6 +154,14 @@ export default function ContractNotifications() {
                           <TableCell>{e.contract_end_date}</TableCell>
                           <TableCell>
                             <Badge variant={s.variant}>{s.label}</Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {canManageContract && e.contract_type === "contract" && (
+                              <Button size="sm" variant="outline" onClick={() => setExtending(e)}>
+                                <FilePlus2 className="h-4 w-4 mr-1.5" />
+                                Perpanjang
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       );
@@ -211,6 +225,14 @@ export default function ContractNotifications() {
           </TabsContent>
         </Tabs>
       </div>
+      <ExtendContractDialog
+        open={Boolean(extending)}
+        onOpenChange={(open) => {
+          if (!open) setExtending(null);
+        }}
+        employee={extending}
+        onSuccess={load}
+      />
     </DashboardLayout>
   );
 }

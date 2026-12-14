@@ -1390,6 +1390,10 @@ const Employees = () => {
           employee={viewingEmployee}
           employeeRoles={employeeRoles}
           onEdit={(emp) => openEditDialog(emp)}
+          onContractUpdated={(patch) => {
+            setViewingEmployee((prev) => (prev ? { ...prev, ...patch } : prev));
+            setEmployees((prev) => prev.map((e) => (e.id === viewingEmployee?.id ? { ...e, ...patch } : e)));
+          }}
         />
 
         <Card>

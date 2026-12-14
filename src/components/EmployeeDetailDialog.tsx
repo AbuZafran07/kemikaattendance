@@ -33,6 +33,8 @@ import { cn } from "@/lib/utils";
 import { getFixedAllowanceComponents, DEFAULT_FIXED_ALLOWANCE_COMPONENTS, type FixedAllowanceComponents } from "@/lib/bpjsFixedComponents";
 import { EmployeeDocuments } from "@/components/EmployeeDocuments";
 import { ContractHistory } from "@/components/ContractHistory";
+import { ExtendContractDialog } from "@/components/ExtendContractDialog";
+import { useAuth } from "@/contexts/AuthContext";
 import { EmployeeTrainings } from "@/components/EmployeeTrainings";
 import { EmployeeAssets } from "@/components/EmployeeAssets";
 
@@ -42,6 +44,7 @@ interface EmployeeDetailDialogProps {
   employee: any;
   employeeRoles: Record<string, string>;
   onEdit: (employee: any) => void;
+  onContractUpdated?: (patch: Record<string, unknown>) => void;
 }
 
 const getInitials = (name: string) =>
@@ -56,8 +59,24 @@ export const EmployeeDetailDialog = ({
   employee,
   employeeRoles,
   onEdit,
+  onContractUpdated,
 }: EmployeeDetailDialogProps) => {
   const { toast } = useToast();
+  const { userRole } = useAuth();
+  const canManageContract = userRole === "admin" || userRole === "hr";
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [contractRefreshKey, setContractRefreshKey] = useState(0);
+
+  const handleContractExtended = async () => {
+    setContractRefreshKey((k) => k + 1);
+    if (!employee) return;
+    const { data } = await supabase
+      .from("profiles")
+      .select("contract_type, contract_number, contract_start_date, contract_end_date")
+      .eq("id", employee.id)
+      .maybeSingle();
+    if (data) onContractUpdated?.(data);
+  };
   const [attendanceHistory, setAttendanceHistory] = useState<any[]>([]);
   const [payrollHistory, setPayrollHistory] = useState<any[]>([]);
   const [salaryHistory, setSalaryHistory] = useState<any[]>([]);
@@ -533,8 +552,22 @@ export const EmployeeDetailDialog = ({
             )}
           </TabsContent>
 
-          <TabsContent value="contract-history" className="mt-4">
-            <ContractHistory employeeId={employee.id} />
+          <TabsContent value="contract-history" className="mt-4 space-y-3">
+            {canManageContract && employee.contract_type === "contract" && (
+              <div className="flex justify-end">
+                <Button size="sm" onClick={() => setExtendOpen(true)}>
+                  <FileText className="h-4 w-4 mr-2" />
+                  Perpanjang kontrak
+                </Button>
+              </div>
+            )}
+            <ContractHistory employeeId={employee.id} refreshKey={contractRefreshKey} />
+            <ExtendContractDialog
+              open={extendOpen}
+              onOpenChange={setExtendOpen}
+              employee={employee}
+              onSuccess={handleContractExtended}
+            />
           </TabsContent>
 
           <TabsContent value="documents" className="mt-4">

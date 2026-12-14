@@ -63,3 +63,8 @@
 - [x] Add GA monitoring, signed-photo galleries, and documentation before return confirmation.
 - [x] Verify 49 unit rules; real signed-in GA monitoring loads KM/BBM and two existing private photos; Cuti navigation works. Browser-simulated Home/calendar → pickup → return → Home readback passes at 390 and 992 px with no page errors or production writes.
 - [ ] Verify rear-camera selection on a physical employee phone (requires the device; browser tested requested facing modes and switching with a simulated camera).
+
+# Contract extension PR #8
+- [x] Apply the exact PR SQL to Lovable Cloud as 0024_contract_extension; byte-identical to PR 0027. Disabled the pending failing legacy vehicle migration without changing installed vehicle rules.
+- [x] Integrate reviewed PR 9afc998 UI and regenerated types; GitHub PR itself remains open (no merge performed).
+- [x] Verify 49 tests including six isolated SQL cases; signed-in desktop/mobile dialog, real number suggestion, required-field gate, duration and appointment mode pass without saving real contracts; build OK.

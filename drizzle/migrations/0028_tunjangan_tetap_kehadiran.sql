@@ -213,3 +213,58 @@ BEGIN
        AND value ? 'wfa';
   END IF;
 END $$;
+
+-- =========================================================================
+-- A. Tunjangan Tetap Kehadiran (upah tetap, masuk DPP BPJS bila flag aktif)
+-- =========================================================================
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS tunjangan_kehadiran_tetap numeric NOT NULL DEFAULT 0;
+ALTER TABLE public.payroll  ADD COLUMN IF NOT EXISTS tunjangan_kehadiran_tetap numeric NOT NULL DEFAULT 0;
+
+ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_tunjangan_kehadiran_tetap_check;
+ALTER TABLE public.profiles ADD CONSTRAINT profiles_tunjangan_kehadiran_tetap_check CHECK (tunjangan_kehadiran_tetap >= 0);
+ALTER TABLE public.payroll DROP CONSTRAINT IF EXISTS payroll_tunjangan_kehadiran_tetap_check;
+ALTER TABLE public.payroll ADD CONSTRAINT payroll_tunjangan_kehadiran_tetap_check CHECK (tunjangan_kehadiran_tetap >= 0);
+
+COMMENT ON COLUMN public.profiles.tunjangan_kehadiran_tetap IS
+  'Tunjangan Tetap Kehadiran bulanan (PP 2027). Berlaku mulai policy_parameters_config.pp2027_effective_from; diprorata saat generate payroll.';
+COMMENT ON COLUMN public.payroll.tunjangan_kehadiran_tetap IS
+  'Tunjangan Tetap Kehadiran setelah prorata; sudah termasuk di kolom allowance. 0 untuk periode sebelum PP 2027.';
+
+-- Flag komponen tetap untuk DPP BPJS (get_bpjs_config cukup mengembalikan nilainya).
+UPDATE public.system_settings
+   SET value = jsonb_set(
+         CASE WHEN jsonb_typeof(value -> 'fixed_allowance_components') = 'object' THEN value
+              ELSE jsonb_set(value, '{fixed_allowance_components}', '{}'::jsonb, true) END,
+         '{fixed_allowance_components,kehadiran_tetap}', 'true'::jsonb, true)
+ WHERE key = 'bpjs_config'
+   AND (value #> '{fixed_allowance_components,kehadiran_tetap}') IS DISTINCT FROM 'true'::jsonb;
+
+-- Karyawan tidak boleh mengubah tunjangannya sendiri: policy update-diri dibuat ulang
+-- (sama persis dengan produksi) dengan kolom baru ikut dikunci.
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
+CREATE POLICY "Users can update their own profile" ON public.profiles
+  FOR UPDATE TO authenticated
+  USING (auth.uid() = id)
+  WITH CHECK (
+    auth.uid() = id
+    AND NOT (basic_salary IS DISTINCT FROM (SELECT p.basic_salary FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (tunjangan_jabatan IS DISTINCT FROM (SELECT p.tunjangan_jabatan FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (tunjangan_komunikasi IS DISTINCT FROM (SELECT p.tunjangan_komunikasi FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (tunjangan_operasional IS DISTINCT FROM (SELECT p.tunjangan_operasional FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (tunjangan_kehadiran_tetap IS DISTINCT FROM (SELECT p.tunjangan_kehadiran_tetap FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (ptkp_status IS DISTINCT FROM (SELECT p.ptkp_status FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (jabatan IS DISTINCT FROM (SELECT p.jabatan FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (departemen IS DISTINCT FROM (SELECT p.departemen FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (nik IS DISTINCT FROM (SELECT p.nik FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (status IS DISTINCT FROM (SELECT p.status FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (contract_type IS DISTINCT FROM (SELECT p.contract_type FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (join_date IS DISTINCT FROM (SELECT p.join_date FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (resign_date IS DISTINCT FROM (SELECT p.resign_date FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (annual_leave_quota IS DISTINCT FROM (SELECT p.annual_leave_quota FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (remaining_leave IS DISTINCT FROM (SELECT p.remaining_leave FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (bpjs_kesehatan_enabled IS DISTINCT FROM (SELECT p.bpjs_kesehatan_enabled FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (bpjs_ketenagakerjaan_enabled IS DISTINCT FROM (SELECT p.bpjs_ketenagakerjaan_enabled FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (work_type IS DISTINCT FROM (SELECT p.work_type FROM public.profiles p WHERE p.id = auth.uid()))
+    AND NOT (email IS DISTINCT FROM (SELECT p.email FROM public.profiles p WHERE p.id = auth.uid()))
+  );
+

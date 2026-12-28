@@ -953,7 +953,8 @@
     "pphMonthly": "PPh 21 / month",
     "companyContrib": "Company Contribution",
     "takeHome": "Take Home Pay",
-    "downloadPdf": "Download Pay Slip PDF"
+    "downloadPdf": "Download Pay Slip PDF",
+    "fixedAttendanceAllowance": "Fixed Attendance Allow."
   },
   "empLoan": {
     "title": "My Loans",
@@ -1530,7 +1531,8 @@
       "jkk": "JKK (0.24%)",
       "jkm": "JKM (0.3%)",
       "thp": "Take Home Pay",
-      "downloadPdf": "Download Payslip PDF"
+      "downloadPdf": "Download Payslip PDF",
+      "tunjKehadiranTetap": "Fixed Attendance Allow."
     },
     "deductionDialog": {
       "title": "Additional Employee Deductions",
@@ -2240,5 +2242,15 @@
         }
       }
     }
+  },
+  "fixedAttendance": {
+    "label": "Fixed Attendance Allowance (Rp)",
+    "shortLabel": "Fixed Attendance",
+    "hint": "Fixed monthly wage, effective from the January 2027 period. Prorated when payroll is generated.",
+    "warningHybrid": "Hybrid employees do not receive the fixed attendance allowance (Company Regulation Article 21). Make sure this is intentional.",
+    "warningMissing": "Fixed attendance allowance has not been filled in.",
+    "generateWarningTitle": "Check fixed attendance allowance",
+    "generateHybridCount": "{{count}} hybrid employees receive the fixed attendance allowance (Company Regulation Article 21); make sure this is intentional.",
+    "generateMissingCount": "{{count}} WFO employees have no fixed attendance allowance yet."
   }
 }

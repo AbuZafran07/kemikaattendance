@@ -953,7 +953,8 @@
     "pphMonthly": "PPh 21 / bulan",
     "companyContrib": "Kontribusi Perusahaan",
     "takeHome": "Take Home Pay",
-    "downloadPdf": "Download Slip Gaji PDF"
+    "downloadPdf": "Download Slip Gaji PDF",
+    "fixedAttendanceAllowance": "Tunj. Tetap Kehadiran"
   },
   "empLoan": {
     "title": "Pinjaman Saya",
@@ -1530,7 +1531,8 @@
       "jkk": "JKK (0.24%)",
       "jkm": "JKM (0.3%)",
       "thp": "Take Home Pay",
-      "downloadPdf": "Download Slip Gaji PDF"
+      "downloadPdf": "Download Slip Gaji PDF",
+      "tunjKehadiranTetap": "Tunj. Tetap Kehadiran"
     },
     "deductionDialog": {
       "title": "Potongan Tambahan Karyawan",
@@ -2240,5 +2242,15 @@
         }
       }
     }
+  },
+  "fixedAttendance": {
+    "label": "Tunjangan Tetap Kehadiran (Rp)",
+    "shortLabel": "Tetap Kehadiran",
+    "hint": "Upah tetap bulanan, berlaku mulai periode Januari 2027. Diprorata saat generate payroll.",
+    "warningHybrid": "Karyawan hybrid tidak menerima tunjangan tetap kehadiran (PP Pasal 21). Pastikan ini disengaja.",
+    "warningMissing": "Tunjangan tetap kehadiran belum diisi.",
+    "generateWarningTitle": "Periksa tunjangan tetap kehadiran",
+    "generateHybridCount": "{{count}} karyawan hybrid menerima tunjangan tetap kehadiran (PP Pasal 21), pastikan disengaja.",
+    "generateMissingCount": "{{count}} karyawan WFO belum diisi tunjangan tetap kehadirannya."
   }
 }

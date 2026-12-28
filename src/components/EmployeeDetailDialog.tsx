@@ -38,6 +38,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { EmployeeTrainings } from "@/components/EmployeeTrainings";
 import { EmployeeAssets } from "@/components/EmployeeAssets";
 import { isHybridWorkType, workTypeLabel } from "@/lib/workType";
+import { useTranslation } from "react-i18next";
 
 interface EmployeeDetailDialogProps {
   open: boolean;
@@ -85,6 +86,7 @@ export const EmployeeDetailDialog = ({
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [loadingPayroll, setLoadingPayroll] = useState(false);
   const [loadingSalary, setLoadingSalary] = useState(false);
+  const { t } = useTranslation();
   const [facFlags, setFacFlags] = useState<FixedAllowanceComponents>(DEFAULT_FIXED_ALLOWANCE_COMPONENTS);
   const [leaveBalances, setLeaveBalances] = useState<
     { year: number; quota: number; used: number; adjustment: number; expired: boolean }[]
@@ -368,6 +370,7 @@ export const EmployeeDetailDialog = ({
               const items = [
                 { key: "jabatan" as const, label: "Jabatan", value: employee.tunjangan_jabatan },
                 { key: "operasional" as const, label: "Operasional", value: employee.tunjangan_operasional },
+                { key: "kehadiran_tetap" as const, label: t("fixedAttendance.shortLabel"), value: employee.tunjangan_kehadiran_tetap || 0 },
               ];
               const tetap = items.filter(i => facFlags[i.key]);
               const tidakTetap = items.filter(i => !facFlags[i.key]);
@@ -658,6 +661,7 @@ const FIELD_LABELS: Record<string, { label: string; type: 'number' | 'text' | 'b
   tunjangan_jabatan: { label: 'Tunjangan Jabatan', type: 'number' },
   tunjangan_komunikasi: { label: 'Batas Maks Tunj. Komunikasi', type: 'number' },
   tunjangan_operasional: { label: 'Tunjangan Operasional', type: 'number' },
+  tunjangan_kehadiran_tetap: { label: 'Tunjangan Tetap Kehadiran', type: 'number' },
   ptkp_status: { label: 'Status PTKP', type: 'text' },
   bpjs_kesehatan_enabled: { label: 'BPJS Kesehatan', type: 'bool' },
   bpjs_ketenagakerjaan_enabled: { label: 'BPJS Ketenagakerjaan', type: 'bool' },

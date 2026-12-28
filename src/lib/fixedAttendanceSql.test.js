@@ -25,7 +25,17 @@ beforeAll(async () => {
     SELECT 2 * 6371000 * asin(sqrt(power(sin(radians(lat2 - lat1) / 2), 2)
       + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lon2 - lon1) / 2), 2))) $$;
   CREATE TABLE public.system_settings(id uuid DEFAULT gen_random_uuid(), key text UNIQUE, value jsonb, description text);
-  CREATE TABLE public.profiles(id uuid PRIMARY KEY, work_type text NOT NULL DEFAULT 'wfo');
+  CREATE TABLE public.profiles(id uuid PRIMARY KEY, work_type text NOT NULL DEFAULT 'wfo', phone text,
+    basic_salary numeric, tunjangan_jabatan numeric, tunjangan_komunikasi numeric, tunjangan_operasional numeric,
+    ptkp_status text, jabatan text, departemen text, nik text, status text, contract_type text, join_date date,
+    resign_date date, annual_leave_quota int, remaining_leave int, bpjs_kesehatan_enabled boolean,
+    bpjs_ketenagakerjaan_enabled boolean, email text);
+  ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY "Users can view own profile only" ON public.profiles FOR SELECT TO authenticated USING (auth.uid() = id);
+  CREATE POLICY "Users can update their own profile" ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id);
+  GRANT USAGE ON SCHEMA public, auth TO authenticated;
+  GRANT SELECT, UPDATE ON public.profiles TO authenticated;
+  CREATE TABLE public.payroll(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, allowance numeric DEFAULT 0);
   CREATE TABLE public.attendance(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, check_in_time timestamptz DEFAULT now(),
     check_out_time timestamptz, check_in_latitude double precision, check_in_longitude double precision, check_in_gps_accuracy numeric,
     check_in_gps_timestamp timestamptz, check_out_latitude double precision, check_out_longitude double precision,
@@ -38,6 +48,9 @@ beforeAll(async () => {
   CREATE TRIGGER trg_security AFTER INSERT OR UPDATE ON public.attendance FOR EACH ROW EXECUTE FUNCTION public.log_attendance_security_event();
   INSERT INTO public.system_settings(key, value) VALUES
     ('attendance_geofence_enforcement', '{"mode": "enforce", "tolerance_m": 25, "max_accuracy_credit_m": 50}'),
+    ('bpjs_config', '{"base_calculation": "basic_plus_fixed", "fixed_allowance_components": {"jabatan": true, "komunikasi": false, "operasional": true}}'),
+    ('attendance_allowance', '{"enabled": false, "cutoff_day": 21, "max_amount": 500000}'),
+    ('policy_parameters_config', '{"pp2027_effective_from": "2026-12-21", "pp2027_first_period": "2027-01"}'),
     ('office_locations', '[{"name": "Head Office", "radius": 50, "latitude": ${OFFICE.lat}, "longitude": ${OFFICE.lon}}]');
   INSERT INTO public.profiles VALUES ('${wfo}', 'wfo'), ('${hybrid}', 'wfa');`);
   await db.exec(migration);
@@ -69,4 +82,37 @@ test('absensi WFO di luar geofence tetap ditolak, di dalam kantor diterima', asy
   await expect(checkIn(wfo, FAR)).rejects.toThrow('LOKASI_DI_LUAR_AREA_KANTOR');
   const { rows } = await checkIn(wfo, OFFICE);
   expect(rows).toHaveLength(1);
+});
+
+const setting = async (key) => (await db.query('SELECT value FROM public.system_settings WHERE key = $1', [key])).rows[0].value;
+
+test('kolom tunjangan_kehadiran_tetap ada di profiles & payroll, default 0, tidak boleh negatif', async () => {
+  const { rows } = await db.query(`SELECT table_name, column_default, is_nullable FROM information_schema.columns
+    WHERE column_name = 'tunjangan_kehadiran_tetap' ORDER BY table_name`);
+  expect(rows).toEqual([
+    { table_name: 'payroll', column_default: '0', is_nullable: 'NO' },
+    { table_name: 'profiles', column_default: '0', is_nullable: 'NO' },
+  ]);
+  await expect(db.query(`UPDATE public.profiles SET tunjangan_kehadiran_tetap = -1 WHERE id = '${wfo}'`)).rejects.toThrow('profiles_tunjangan_kehadiran_tetap_check');
+});
+
+test('flag BPJS kehadiran_tetap aktif tanpa mengubah flag lain', async () => {
+  expect((await setting('bpjs_config')).fixed_allowance_components).toEqual({ jabatan: true, komunikasi: false, operasional: true, kehadiran_tetap: true });
+});
+
+test('karyawan tidak bisa mengubah tunjangan tetap kehadiran sendiri, kolom bebas tetap bisa', async () => {
+  await db.exec(`UPDATE public.profiles SET tunjangan_kehadiran_tetap = 700000 WHERE id = '${wfo}'`);
+  await db.exec('BEGIN');
+  try {
+    await db.exec(`SET LOCAL ROLE authenticated; SELECT set_config('test.uid', '${wfo}', true);`);
+    await db.exec(`UPDATE public.profiles SET phone = '0812' WHERE id = '${wfo}'`);
+    await db.exec('SAVEPOINT s');
+    let error = null;
+    try { await db.exec(`UPDATE public.profiles SET tunjangan_kehadiran_tetap = 9000000 WHERE id = '${wfo}'`); } catch (e) { error = e; }
+    await db.exec('ROLLBACK TO SAVEPOINT s');
+    expect(String(error?.message)).toContain('row-level security');
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+  expect((await db.query(`SELECT tunjangan_kehadiran_tetap::int t FROM public.profiles WHERE id = '${wfo}'`)).rows[0].t).toBe(700000);
 });

@@ -8,7 +8,7 @@ import { getCutoffPeriodBounds } from "@/lib/tenureCalculation";
 import { buildPph21Export, shouldIncludeEmployee, type StoredPayrollRow } from "@/lib/pph21DecemberExport";
 
 const PAYROLL_COLUMNS = [
-  "user_id", "period_id", "basic_salary", "allowance", "overtime_total", "tunjangan_operasional", "tunjangan_jabatan",
+  "user_id", "period_id", "basic_salary", "allowance", "overtime_total", "tunjangan_operasional", "tunjangan_jabatan", "tunjangan_kehadiran_tetap",
   "tunjangan_komunikasi", "tunjangan_kesehatan", "tunjangan_perjalanan_dinas", "thr", "insentif_kinerja", "insentif_penjualan",
   "bonus_tahunan", "bonus_lainnya", "pengembalian_employee", "bpjs_jkk_employer", "bpjs_jkm_employer", "bpjs_jht_employer",
   "bpjs_jp_employer", "bpjs_kes_employer", "bpjs_ketenagakerjaan", "bpjs_kesehatan", "loan_deduction", "other_deduction",

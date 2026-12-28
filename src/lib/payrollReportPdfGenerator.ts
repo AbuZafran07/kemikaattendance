@@ -1,4 +1,5 @@
 import { getTaxableBruto, getPayrollEmployerCost, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "./payrollCalculation";
+import { getLegacyAttendanceAllowance } from "@/lib/payrollPolicy";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -56,6 +57,7 @@ export interface PayrollReportItem {
   tunjangan_komunikasi: number;
   tunjangan_jabatan: number;
   tunjangan_operasional: number;
+  tunjangan_kehadiran_tetap?: number; // Tunjangan Tetap Kehadiran (PP 2027), 0 untuk 2026
   tunjangan_kesehatan: number;
   overtime_total: number;
   overtime_hours: number;
@@ -242,12 +244,14 @@ export async function generatePayrollReportPDF(
   doc.addPage("a4", "landscape");
   addPageHeader(doc, pw, "DETAIL PENGHASILAN KARYAWAN", periodLabel, mx, rightEnd);
 
+  // Kolom "T. Tetap Kehadiran" (upah tetap PP 2027) hanya muncul bila ada nilainya,
+  // sehingga laporan 2026 tidak berubah.
+  const showFixedAttendance = items.some((i) => (i.tunjangan_kehadiran_tetap || 0) > 0);
+  const fixedAttendanceCell = (v: number) => (showFixedAttendance ? [fmtRp(v)] : []);
+  const legacyAttendance = (i: PayrollReportItem) => Math.max(0, getLegacyAttendanceAllowance(i));
+
   const incomeRows = items.map((item, idx) => {
-    const fixedTotal = (item.tunjangan_komunikasi || 0) + (item.tunjangan_jabatan || 0) + (item.tunjangan_operasional || 0);
-    const incidentalTotal = (item.tunjangan_kesehatan || 0) + (item.bonus_tahunan || 0) + (item.thr || 0)
-      + (item.insentif_kinerja || 0) + (item.bonus_lainnya || 0) + (item.pengembalian_employee || 0) + (item.insentif_penjualan || 0)
-      + (item.tunjangan_perjalanan_dinas || 0);
-    const tunjanganKehadiran = Math.max(0, item.allowance - fixedTotal - incidentalTotal);
+    const tunjanganKehadiran = legacyAttendance(item);
 
     return [
       String(idx + 1),
@@ -255,6 +259,7 @@ export async function generatePayrollReportPDF(
       item.employee_name || "-",
       item.departemen || "-",
       fmtRp(item.basic_salary),
+      ...fixedAttendanceCell(item.tunjangan_kehadiran_tetap || 0),
       fmtRp(tunjanganKehadiran),
       fmtRp(item.tunjangan_operasional || 0),
       fmtRp(item.tunjangan_jabatan || 0),
@@ -272,11 +277,8 @@ export async function generatePayrollReportPDF(
   const incomeTotals = [
     "", "", `TOTAL (${items.length} orang)`, "",
     fmtRp(items.reduce((s, i) => s + i.basic_salary, 0)),
-    fmtRp(items.reduce((s, i) => {
-      const f = (i.tunjangan_komunikasi || 0) + (i.tunjangan_jabatan || 0) + (i.tunjangan_operasional || 0);
-      const inc = (i.tunjangan_kesehatan || 0) + (i.bonus_tahunan || 0) + (i.thr || 0) + (i.insentif_kinerja || 0) + (i.bonus_lainnya || 0) + (i.pengembalian_employee || 0) + (i.insentif_penjualan || 0) + (i.tunjangan_perjalanan_dinas || 0);
-      return s + Math.max(0, i.allowance - f - inc);
-    }, 0)),
+    ...fixedAttendanceCell(items.reduce((s, i) => s + (i.tunjangan_kehadiran_tetap || 0), 0)),
+    fmtRp(items.reduce((s, i) => s + legacyAttendance(i), 0)),
     fmtRp(items.reduce((s, i) => s + (i.tunjangan_operasional || 0), 0)),
     fmtRp(items.reduce((s, i) => s + (i.tunjangan_jabatan || 0), 0)),
     fmtRp(items.reduce((s, i) => s + (i.tunjangan_komunikasi || 0), 0)),
@@ -290,7 +292,7 @@ export async function generatePayrollReportPDF(
 
   autoTable(doc, {
     startY: 24,
-    head: [["No", "NIK", "Nama", "Dept", "Gaji Pokok", "T. Kehadiran", "T. Operasional", "T. Jabatan", "T. Komunikasi", "T. Kesehatan", "T. Dinas", "Lembur", "THR", "Bonus & Insentif", "Bruto pajak"]],
+    head: [["No", "NIK", "Nama", "Dept", "Gaji Pokok", ...(showFixedAttendance ? ["T. Tetap Kehadiran"] : []), "T. Kehadiran", "T. Operasional", "T. Jabatan", "T. Komunikasi", "T. Kesehatan", "T. Dinas", "Lembur", "THR", "Bonus & Insentif", "Bruto pajak"]],
     body: [...incomeRows, incomeTotals],
     margin: { left: mx, right: mx },
     styles: { fontSize: 6.5, cellPadding: 1.8, lineWidth: 0.1, lineColor: [200, 200, 200] },
@@ -300,16 +302,8 @@ export async function generatePayrollReportPDF(
       1: { cellWidth: 18 },
       2: { cellWidth: 32 },
       3: { cellWidth: 20 },
-      4: { halign: "right" },
-      5: { halign: "right" },
-      6: { halign: "right" },
-      7: { halign: "right" },
-      8: { halign: "right" },
-      9: { halign: "right" },
-      10: { halign: "right" },
-      11: { halign: "right" },
-      12: { halign: "right" },
-      13: { halign: "right", fontStyle: "bold" },
+      ...Object.fromEntries(Array.from({ length: showFixedAttendance ? 10 : 9 }, (_, k) => [k + 4, { halign: "right" as const }])),
+      [showFixedAttendance ? 14 : 13]: { halign: "right", fontStyle: "bold" },
     },
     alternateRowStyles: { fillColor: [248, 252, 248] },
     didParseCell(data) {

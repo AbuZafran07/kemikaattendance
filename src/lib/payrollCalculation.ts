@@ -74,6 +74,7 @@ export interface BPJSRatesConfig {
     jabatan?: boolean;
     komunikasi?: boolean;
     operasional?: boolean;
+    kehadiran_tetap?: boolean;
   };
 }
 
@@ -215,7 +216,7 @@ export function getEmployerBpjs(row: { bpjs_kes_employer?: number; bpjs_jht_empl
 
 /** Display only: allocate the stored total; never recalculate payroll deductions. */
 export function splitBpjsKtEmployee(
-  row: { bpjs_ketenagakerjaan: number; basic_salary?: number | null; tunjangan_jabatan?: number | null; tunjangan_operasional?: number | null },
+  row: { bpjs_ketenagakerjaan: number; basic_salary?: number | null; tunjangan_jabatan?: number | null; tunjangan_operasional?: number | null; tunjangan_kehadiran_tetap?: number | null },
   config: BPJSRatesConfig | undefined,
   month: number,
   year: number,
@@ -239,6 +240,8 @@ export function splitBpjsKtEmployee(
     for (const [enabled, amount] of [
       [config.fixed_allowance_components?.jabatan ?? true, row.tunjangan_jabatan],
       [config.fixed_allowance_components?.operasional ?? true, row.tunjangan_operasional],
+      // Kolom baru (0028); baris lama tanpa kolom ini dianggap 0.
+      [config.fixed_allowance_components?.kehadiran_tetap ?? true, row.tunjangan_kehadiran_tetap ?? 0],
     ] as const) {
       if (!enabled) continue;
       if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return fallback();

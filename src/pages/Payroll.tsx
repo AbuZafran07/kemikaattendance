@@ -3,7 +3,11 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import DecemberReconciliationDialog from "@/components/DecemberReconciliationDialog";
-import { getFullMonthlyWage, getThrWage, preservePaidComponents, type WageBase } from "@/lib/payrollPolicy";
+import { getFullMonthlyWage, getThrWage, getLegacyAttendanceAllowance, preservePaidComponents, type WageBase } from "@/lib/payrollPolicy";
+import {
+  getFixedAttendanceWarning, isFixedAttendanceAllowanceActive,
+  proratedFixedAttendance, withFixedAttendanceForDate,
+} from "@/lib/fixedAttendanceAllowance";
 import PayrollOverrideHistory from "@/components/PayrollOverrideHistory";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +24,7 @@ import { exportToExcelFile } from "@/lib/excelExport";
 import BusinessTravelVoucherExportDialog from "@/components/BusinessTravelVoucherExportDialog";
 import { usePph21DecemberExport } from "@/hooks/usePph21DecemberExport";
 import { PolicyParameterWarning } from "@/components/PolicyParameterWarning";
-import { loadPolicyParameterSnapshot } from "@/lib/policyParameterData";
+import { loadPolicyEffectiveConfig, loadPolicyParameterSnapshot } from "@/lib/policyParameterData";
 import { getMissingRequiredParameters, getPayrollPeriodEndDate, requirePolicyNumber } from "@/lib/policyParameters";
 import {
   calculatePayroll,
@@ -91,6 +95,7 @@ interface PayrollData {
   tunjangan_komunikasi?: number;
   tunjangan_jabatan?: number;
   tunjangan_operasional?: number;
+  tunjangan_kehadiran_tetap?: number;
   // Incidental income
   tunjangan_kesehatan?: number;
   bonus_tahunan?: number;
@@ -388,6 +393,8 @@ const Payroll = () => {
         tunjangan_komunikasi: Number((p as any).tunjangan_komunikasi) || 0,
         tunjangan_jabatan: profileMap.get(p.user_id)?.tunjangan_jabatan || 0,
         tunjangan_operasional: profileMap.get(p.user_id)?.tunjangan_operasional || 0,
+        // Tunjangan Tetap Kehadiran: nilai prorata yang tersimpan di baris payroll (0 untuk 2026).
+        tunjangan_kehadiran_tetap: Number(p.tunjangan_kehadiran_tetap) || 0,
         tunjangan_perjalanan_dinas: Number((p as any).tunjangan_perjalanan_dinas) || 0,
       }));
 
@@ -660,7 +667,7 @@ const Payroll = () => {
       // 2. Fetch employee profiles and cutoff setting
       const empIds = employees.map((e) => e.id);
       const [profilesResult, cutoffResult, wageResult, thrBpjsResult] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, join_date, basic_salary, tunjangan_jabatan, tunjangan_operasional").in("id", empIds),
+        supabase.from("profiles").select("id, full_name, join_date, basic_salary, tunjangan_jabatan, tunjangan_operasional, tunjangan_kehadiran_tetap").in("id", empIds),
         supabase.from("system_settings").select("value").eq("key", "attendance_allowance").maybeSingle(),
         supabase.rpc("get_payroll_wage_bases"), supabase.rpc("get_bpjs_config"),
       ]);
@@ -668,6 +675,8 @@ const Payroll = () => {
       const thrBase: WageBase = (wageResult.data as any)?.thr_base === "basic_only" ? "basic_only" : "basic_plus_fixed";
       const profiles = profilesResult.data;
       const cutoffDay = (cutoffResult.data?.value as any)?.cutoff_day || 21;
+      // Tunjangan Tetap Kehadiran masuk upah THR bila sudah berlaku pada tanggal Idul Fitri.
+      const thrFixedAttendanceActive = isFixedAttendanceAllowanceActive(idulFitriDate, (await loadPolicyEffectiveConfig()).pp2027_effective_from);
 
       if (!profiles || profiles.length === 0) {
         toast({ title: t("payrollPage.toast.failed"), description: t("payrollPage.toast.employeeNotFound"), variant: "destructive" });
@@ -687,7 +696,7 @@ const Payroll = () => {
             full_name: p.full_name,
             join_date: p.join_date,
             basic_salary: Number(p.basic_salary) || 0,
-            monthly_wage: getThrWage(p, selectedYear, thrBase, thrBpjsResult.data as unknown as BPJSRatesConfig),
+            monthly_wage: getThrWage(withFixedAttendanceForDate(p, thrFixedAttendanceActive), selectedYear, thrBase, thrBpjsResult.data as unknown as BPJSRatesConfig),
           };
         })
         .filter(Boolean) as { id: string; full_name: string; join_date: string; basic_salary: number; monthly_wage: number }[];
@@ -859,7 +868,7 @@ const Payroll = () => {
       //  prorate dihitung di calculateProrateFactorWithResign)
       const { data: empsRaw } = await supabase
         .from("profiles")
-        .select("id, full_name, basic_salary, ptkp_status, status, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional, bpjs_kesehatan_enabled, bpjs_ketenagakerjaan_enabled, join_date, resign_date")
+        .select("id, full_name, basic_salary, ptkp_status, status, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional, tunjangan_kehadiran_tetap, work_type, departemen, bpjs_kesehatan_enabled, bpjs_ketenagakerjaan_enabled, join_date, resign_date")
         .or(`status.eq.Active,and(status.eq.Resigned,resign_date.gte.${periodStartStr})`);
 
       // Exclude admin users from payroll
@@ -1148,7 +1157,26 @@ const Payroll = () => {
         });
       }
 
-      const payrollRecords = emps.map((emp: any) => {
+      // Tunjangan Tetap Kehadiran (PP 2027) ditentukan oleh tanggal akhir periode.
+      const policyEffective = await loadPolicyEffectiveConfig();
+      const fixedAttendanceActive = isFixedAttendanceAllowanceActive(policyDate, policyEffective.pp2027_effective_from);
+      if (fixedAttendanceActive) {
+        const warned = emps.map((e) => getFixedAttendanceWarning({ work_type: e.work_type, amount: e.tunjangan_kehadiran_tetap, departemen: e.departemen }));
+        const hybridCount = warned.filter((w) => w === "hybrid_has_amount").length;
+        const missingCount = warned.filter((w) => w === "wfo_missing").length;
+        if (hybridCount + missingCount > 0) {
+          toast({
+            title: t("fixedAttendance.generateWarningTitle"),
+            description: [
+              hybridCount > 0 ? t("fixedAttendance.generateHybridCount", { count: hybridCount }) : "",
+              missingCount > 0 ? t("fixedAttendance.generateMissingCount", { count: missingCount }) : "",
+            ].filter(Boolean).join(" "),
+          });
+        }
+      }
+
+      const payrollRecords = emps.map((empRaw: any) => {
+        const emp = withFixedAttendanceForDate(empRaw, fixedAttendanceActive);
         // Calculate prorate factor for employees joining mid-period AND/OR resigning mid-period
         const joinDate = emp.join_date ? parseLocalDate(emp.join_date) : new Date(2000, 0, 1);
         const resignDate = emp.resign_date ? parseLocalDate(emp.resign_date) : null;
@@ -1184,7 +1212,8 @@ const Payroll = () => {
         const tunjanganKomunikasi = komunikasiMax > 0 ? Math.min(komunikasiInput, komunikasiMax) : komunikasiInput;
         const tunjanganJabatan = Math.round((Number(emp.tunjangan_jabatan) || 0) * prorateFactor);
         const tunjanganOperasional = Math.round((Number(emp.tunjangan_operasional) || 0) * prorateFactor);
-        const fixedAllowances = tunjanganKomunikasi + tunjanganJabatan + tunjanganOperasional;
+        const tunjanganKehadiranTetap = proratedFixedAttendance(emp.tunjangan_kehadiran_tetap, prorateFactor);
+        const fixedAllowances = tunjanganKomunikasi + tunjanganJabatan + tunjanganOperasional + tunjanganKehadiranTetap;
 
         // Komponen tunjangan tetap untuk DPP BPJS (hormati flag fixed_allowance_components dari BPJS Settings).
         // Default: Jabatan & Operasional = tetap; Komunikasi = tidak tetap (Tambahan Penghasilan).
@@ -1192,10 +1221,12 @@ const Payroll = () => {
         const facJabatan = fac.jabatan === undefined ? true : !!fac.jabatan;
         const facKomunikasi = fac.komunikasi === undefined ? false : !!fac.komunikasi;
         const facOperasional = fac.operasional === undefined ? true : !!fac.operasional;
+        const facKehadiranTetap = fac.kehadiran_tetap === undefined ? true : !!fac.kehadiran_tetap;
         const bpjsFixedAllowance =
           (facJabatan ? tunjanganJabatan : 0) +
           (facKomunikasi ? tunjanganKomunikasi : 0) +
-          (facOperasional ? tunjanganOperasional : 0);
+          (facOperasional ? tunjanganOperasional : 0) +
+          (facKehadiranTetap ? tunjanganKehadiranTetap : 0);
 
         // Incidental income from dialog (exclude tunjangan_kehadiran as it's handled separately)
         const tunjanganKesehatan = inc?.tunjangan_kesehatan || 0;
@@ -1262,6 +1293,7 @@ const Payroll = () => {
           tunjangan_komunikasi: tunjanganKomunikasi,
           tunjangan_jabatan: tunjanganJabatan,
           tunjangan_operasional: tunjanganOperasional,
+          tunjangan_kehadiran_tetap: tunjanganKehadiranTetap,
           tunjangan_kesehatan: tunjanganKesehatan,
           bonus_tahunan: bonusTahunan,
           thr,
@@ -1566,6 +1598,7 @@ const Payroll = () => {
       tunjangan_komunikasi: item.tunjangan_komunikasi || 0,
       tunjangan_jabatan: item.tunjangan_jabatan || 0,
       tunjangan_operasional: item.tunjangan_operasional || 0,
+      tunjangan_kehadiran_tetap: item.tunjangan_kehadiran_tetap || 0,
       tunjangan_kesehatan: item.tunjangan_kesehatan || 0,
       overtime_total: item.overtime_total,
       overtime_hours: item.overtime_hours,
@@ -1629,7 +1662,8 @@ const Payroll = () => {
       "Tunj. Komunikasi": item.tunjangan_komunikasi || 0,
       "Tunj. Jabatan": item.tunjangan_jabatan || 0,
       "Tunj. Operasional": item.tunjangan_operasional || 0,
-      "Tunj. Kehadiran": item.allowance - (item.tunjangan_komunikasi || 0) - (item.tunjangan_jabatan || 0) - (item.tunjangan_operasional || 0) - (item.tunjangan_kesehatan || 0) - (item.bonus_tahunan || 0) - (item.thr || 0) - (item.insentif_kinerja || 0) - (item.bonus_lainnya || 0) - (item.pengembalian_employee || 0) - (item.insentif_penjualan || 0) - (item.tunjangan_perjalanan_dinas || 0),
+      "Tunj. Tetap Kehadiran": item.tunjangan_kehadiran_tetap || 0,
+      "Tunj. Kehadiran": getLegacyAttendanceAllowance(item),
       "Tunj. Kesehatan": item.tunjangan_kesehatan || 0,
       "Tunj. Perjalanan Dinas": item.tunjangan_perjalanan_dinas || 0,
       "Bonus Tahunan": item.bonus_tahunan || 0,
@@ -2113,6 +2147,7 @@ const Payroll = () => {
           tunjangan_komunikasi: item.tunjangan_komunikasi || 0,
           tunjangan_jabatan: item.tunjangan_jabatan || 0,
           tunjangan_operasional: item.tunjangan_operasional || 0,
+          tunjangan_kehadiran_tetap: item.tunjangan_kehadiran_tetap || 0,
           tunjangan_kesehatan: item.tunjangan_kesehatan || 0,
           overtime_total: item.overtime_total,
           overtime_hours: item.overtime_hours,
@@ -2438,7 +2473,7 @@ const Payroll = () => {
                   <span className="text-muted-foreground">{t("payrollPage.detail.basicSalary")}</span>
                   <span className="text-right font-medium">{formatRupiah(detailItem.basic_salary)}</span>
                   <span className="text-muted-foreground">{t("payrollPage.detail.attendanceAllowance")}</span>
-                  <span className="text-right">{formatRupiah(detailItem.allowance - (detailItem.tunjangan_komunikasi || 0) - (detailItem.tunjangan_jabatan || 0) - (detailItem.tunjangan_operasional || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.thr || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0) - (detailItem.insentif_penjualan || 0) - (detailItem.tunjangan_perjalanan_dinas || 0))}</span>
+                  <span className="text-right">{formatRupiah(getLegacyAttendanceAllowance(detailItem))}</span>
                   <span className="text-muted-foreground">{t("payrollPage.detail.overtimeWithHours", { hours: detailItem.overtime_hours })}</span>
                   <span className="text-right">{formatRupiah(detailItem.overtime_total)}</span>
                 </div>
@@ -2447,6 +2482,7 @@ const Payroll = () => {
                     { key: "komunikasi" as const, labelKey: "payrollPage.detail.tunjKomunikasi", val: detailItem.tunjangan_komunikasi || 0 },
                     { key: "jabatan" as const, labelKey: "payrollPage.detail.tunjJabatan", val: detailItem.tunjangan_jabatan || 0 },
                     { key: "operasional" as const, labelKey: "payrollPage.detail.tunjOperasional", val: detailItem.tunjangan_operasional || 0 },
+                    { key: "kehadiran_tetap" as const, labelKey: "payrollPage.detail.tunjKehadiranTetap", val: detailItem.tunjangan_kehadiran_tetap || 0 },
                   ];
                   const tetap = tunjItems.filter(i => facFlags[i.key] && i.val > 0);
                   const tidakTetap = tunjItems.filter(i => !facFlags[i.key] && i.val > 0);

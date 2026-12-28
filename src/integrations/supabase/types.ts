@@ -1869,6 +1869,7 @@ export type Database = {
           ptkp_value: number
           take_home_pay: number
           thr: number
+          tunjangan_kehadiran_tetap: number
           tunjangan_jabatan: number
           tunjangan_kesehatan: number
           tunjangan_komunikasi: number
@@ -1911,6 +1912,7 @@ export type Database = {
           ptkp_value?: number
           take_home_pay?: number
           thr?: number
+          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number
           tunjangan_kesehatan?: number
           tunjangan_komunikasi?: number
@@ -1952,6 +1954,7 @@ export type Database = {
           ptkp_value?: number
           take_home_pay?: number
           thr?: number
+          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number
           tunjangan_kesehatan?: number
           tunjangan_komunikasi?: number
@@ -2365,6 +2368,7 @@ export type Database = {
           resign_date: string | null
           resign_notes: string | null
           status: string | null
+          tunjangan_kehadiran_tetap: number
           tunjangan_jabatan: number | null
           tunjangan_komunikasi: number | null
           tunjangan_operasional: number | null
@@ -2404,6 +2408,7 @@ export type Database = {
           resign_date?: string | null
           resign_notes?: string | null
           status?: string | null
+          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number | null
           tunjangan_komunikasi?: number | null
           tunjangan_operasional?: number | null
@@ -2442,6 +2447,7 @@ export type Database = {
           resign_date?: string | null
           resign_notes?: string | null
           status?: string | null
+          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number | null
           tunjangan_komunikasi?: number | null
           tunjangan_operasional?: number | null

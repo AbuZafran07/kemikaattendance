@@ -20,6 +20,7 @@ export interface StoredPayrollRow {
   tunjangan_operasional: number;
   tunjangan_jabatan: number;
   tunjangan_komunikasi: number;
+  tunjangan_kehadiran_tetap?: number; // kolom 0028; baris lama = 0
   tunjangan_kesehatan: number;
   tunjangan_perjalanan_dinas: number;
   thr: number;
@@ -73,7 +74,7 @@ export const monthShortLabel = (month: number, year: number): string =>
 export function getAttendanceAllowance(row: StoredPayrollRow): number {
   const others =
     n(row.tunjangan_komunikasi) + n(row.tunjangan_jabatan) + n(row.tunjangan_operasional) +
-    n(row.tunjangan_kesehatan) + n(row.thr) + n(row.insentif_kinerja) + n(row.bonus_tahunan) +
+    n(row.tunjangan_kehadiran_tetap) + n(row.tunjangan_kesehatan) + n(row.thr) + n(row.insentif_kinerja) + n(row.bonus_tahunan) +
     n(row.bonus_lainnya) + n(row.pengembalian_employee) + n(row.insentif_penjualan) +
     n(row.tunjangan_perjalanan_dinas);
   return Math.max(0, n(row.allowance) - others);
@@ -118,6 +119,7 @@ export interface MonthLine {
   isLastPeriod: boolean;
   isLegacy: boolean;
   gajiPokok: number;
+  tunjTetapKehadiran: number;
   tunjKehadiran: number;
   tunjOperasional: number;
   tunjJabatan: number;
@@ -187,6 +189,7 @@ export function buildMonthLine(row: StoredPayrollRow, year: number, isLastPeriod
     isLastPeriod,
     isLegacy: row.bruto_basis === LEGACY_BRUTO_BASIS,
     gajiPokok: n(row.basic_salary),
+    tunjTetapKehadiran: n(row.tunjangan_kehadiran_tetap),
     tunjKehadiran: getAttendanceAllowance(row),
     tunjOperasional: n(row.tunjangan_operasional),
     tunjJabatan: n(row.tunjangan_jabatan),

@@ -4,6 +4,7 @@ export type FixedAllowanceComponents = {
   jabatan: boolean;
   komunikasi: boolean;
   operasional: boolean;
+  kehadiran_tetap: boolean;
 };
 
 export const DEFAULT_FIXED_ALLOWANCE_COMPONENTS: FixedAllowanceComponents = {
@@ -11,6 +12,8 @@ export const DEFAULT_FIXED_ALLOWANCE_COMPONENTS: FixedAllowanceComponents = {
   // Tunjangan Komunikasi default = tidak tetap (Tambahan Penghasilan), tidak masuk DPP BPJS.
   komunikasi: false,
   operasional: true,
+  // Tunjangan Tetap Kehadiran (PP 2027) = upah tetap, masuk DPP BPJS.
+  kehadiran_tetap: true,
 };
 
 let _cache: FixedAllowanceComponents | null = null;
@@ -32,6 +35,7 @@ export async function getFixedAllowanceComponents(forceRefresh = false): Promise
         jabatan: fac.jabatan === undefined ? DEFAULT_FIXED_ALLOWANCE_COMPONENTS.jabatan : !!fac.jabatan,
         komunikasi: fac.komunikasi === undefined ? DEFAULT_FIXED_ALLOWANCE_COMPONENTS.komunikasi : !!fac.komunikasi,
         operasional: fac.operasional === undefined ? DEFAULT_FIXED_ALLOWANCE_COMPONENTS.operasional : !!fac.operasional,
+        kehadiran_tetap: fac.kehadiran_tetap === undefined ? DEFAULT_FIXED_ALLOWANCE_COMPONENTS.kehadiran_tetap : !!fac.kehadiran_tetap,
       };
       _cache = result;
       return result;

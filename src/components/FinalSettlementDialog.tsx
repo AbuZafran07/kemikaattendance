@@ -17,7 +17,8 @@ const parseLocalDate = (s: string): Date => {
 import { getCutoffPeriodBounds } from "@/lib/tenureCalculation";
 import { format } from "date-fns";
 import { getFullMonthlyWage, getLeaveShortfall } from "@/lib/payrollPolicy";
-import { getPolicyParameter } from "@/lib/policyParameterData";
+import { isFixedAttendanceAllowanceActive, withFixedAttendanceForDate } from "@/lib/fixedAttendanceAllowance";
+import { getPolicyParameter, loadPolicyEffectiveConfig } from "@/lib/policyParameterData";
 import { BPJSRatesConfig } from "@/lib/payrollCalculation";
 
 interface Props {
@@ -131,15 +132,20 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
   }, [lastWorkDate, employee?.resign_date, holidayDates]);
   // Pembagi sisa cuti mengikuti parameter kebijakan yang berlaku pada tanggal resign.
   const [leaveDivisor, setLeaveDivisor] = useState<number | null>(null);
+  // Tunjangan Tetap Kehadiran ikut upah bila sudah berlaku pada tanggal resign.
+  const [fixedAttendanceActive, setFixedAttendanceActive] = useState(false);
   useEffect(() => {
-    if (!open || !employee?.resign_date) { setLeaveDivisor(null); return; }
+    if (!open || !employee?.resign_date) { setLeaveDivisor(null); setFixedAttendanceActive(false); return; }
     let cancelled = false;
     getPolicyParameter<number>("divisor.leave_payout", employee.resign_date)
       .then((value) => { if (!cancelled) setLeaveDivisor(typeof value === "number" && value > 0 ? value : null); })
       .catch(() => { if (!cancelled) setLeaveDivisor(null); });
+    loadPolicyEffectiveConfig()
+      .then((cfg) => { if (!cancelled) setFixedAttendanceActive(isFixedAttendanceAllowanceActive(employee.resign_date, cfg.pp2027_effective_from)); })
+      .catch(() => { if (!cancelled) setFixedAttendanceActive(false); });
     return () => { cancelled = true; };
   }, [open, employee?.resign_date]);
-  const leaveShortfall = availableLeaveDays === null || leaveDivisor === null ? null : getLeaveShortfall(remainingLeaveDays, availableLeaveDays, getFullMonthlyWage(employee || {}, "basic_plus_fixed", bpjsConfig), leaveDivisor);
+  const leaveShortfall = availableLeaveDays === null || leaveDivisor === null ? null : getLeaveShortfall(remainingLeaveDays, availableLeaveDays, getFullMonthlyWage(withFixedAttendanceForDate(employee || {}, fixedAttendanceActive), "basic_plus_fixed", bpjsConfig), leaveDivisor);
 
   const handleSave = async () => {
     if (!employee?.id) return;

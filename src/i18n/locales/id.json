@@ -2262,5 +2262,49 @@
     "libur_nasional": "Libur Nasional",
     "cuti_bersama": "Cuti Bersama",
     "footnote": "Libur nasional & cuti bersama tidak dihitung sebagai hari kerja (hari cuti, mangkir, notifikasi absen). Tarif lembur hari libur hanya berlaku untuk libur nasional; bekerja pada cuti bersama dibayar seperti hari kerja biasa. Data dari API ditandai Libur Nasional, ubah manual untuk cuti bersama."
+  },
+  "leaveDeferral": {
+    "action": "Tunda",
+    "title": "Tunda Sisa Cuti {{from}} → {{to}}",
+    "description": "Atas permintaan tertulis Perusahaan (PP Pasal 11 ayat 5). Sisa saat ini {{remaining}} hari. Saldo pindah ke tahun berikutnya dan tercatat di log audit.",
+    "days": "Jumlah hari yang ditunda",
+    "reason": "Alasan",
+    "reasonPlaceholder": "Contoh: Diminta tetap bertugas untuk proyek akhir tahun",
+    "memo": "Memo permintaan Perusahaan",
+    "memoHint": "Wajib. PDF/JPG/PNG, disimpan di dokumen karyawan.",
+    "memoTitle": "Memo penundaan cuti {{from}} → {{to}}",
+    "submit": "Tunda Sisa Cuti",
+    "cancel": "Batal",
+    "success": "{{days}} hari sisa cuti ditunda ke {{to}}",
+    "failed": "Gagal menunda sisa cuti",
+    "errors": {
+      "days_invalid": "Jumlah hari harus bilangan bulat lebih dari 0.",
+      "days_exceed": "Jumlah melebihi sisa cuti ({{n}} hari).",
+      "reason_required": "Alasan wajib diisi.",
+      "memo_required": "Memo permintaan Perusahaan wajib dilampirkan.",
+      "AKSES_DITOLAK": "Hanya HR/admin yang dapat menunda sisa cuti.",
+      "AKUN_ADMIN": "Akun super admin tidak memiliki saldo cuti.",
+      "ALASAN_WAJIB": "Alasan wajib diisi.",
+      "ALASAN_TERLALU_PANJANG": "Alasan maksimal 1000 karakter.",
+      "MEMO_WAJIB": "Memo wajib dilampirkan.",
+      "MEMO_TIDAK_DITEMUKAN": "Memo tidak ditemukan di dokumen karyawan. Unggah ulang.",
+      "JUMLAH_TIDAK_VALID": "Jumlah hari tidak valid.",
+      "SUDAH_DITUNDA": "Sisa cuti tahun ini sudah pernah ditunda.",
+      "SISA_TIDAK_CUKUP": "Sisa cuti tidak cukup (tersisa {{n}} hari).",
+      "TAHUN_TUJUAN_SUDAH_TUTUP": "Saldo tahun tujuan sudah ditutup.",
+      "unknown": "Terjadi kesalahan. Coba lagi."
+    }
+  },
+  "leaveRules": {
+    "title": "Aturan Cuti Tahunan (PP 2027)",
+    "description": "Mengikuti Peraturan Perusahaan dan UU 27/2026. Angka diambil dari Pusat Pengaturan Parameter.",
+    "firstEntitlement": "Hak pertama: {{quota}} hari setelah genap {{months}} bulan kerja, aktif pada tanggal genapnya (tanpa menunggu 1 Januari).",
+    "yearlyReset": "Selanjutnya penuh {{quota}} hari setiap 1 Januari.",
+    "expiry": "Sisa cuti hangus 31 Desember, tanpa carry-over dan tanpa aturan gugur 6 bulan.",
+    "deferral": "Pengecualian: penundaan atas permintaan tertulis Perusahaan (aksi \"Tunda\" di detail karyawan, wajib memo).",
+    "collectiveLeave": "Cuti bersama tidak memotong cuti tahunan (UU 27/2026 Ps 118 ayat 6).",
+    "notice": "Pengajuan paling lambat {{days}} hari kalender sebelum tanggal cuti.",
+    "fromParameters": "Diatur di Pusat Pengaturan Parameter (berlaku mulai PP 2027).",
+    "openParameters": "Buka Pusat Pengaturan Parameter"
   }
 }

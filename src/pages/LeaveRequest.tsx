@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { leaveRequestSchema, LeaveRequestFormData } from "@/lib/validationSchemas";
 import { useLeavePolicy } from "@/hooks/usePolicySettings";
 import { countLeaveWorkingDays } from "@/lib/holidays";
+import { getPolicyParameter } from "@/lib/policyParameterData";
 import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
@@ -121,6 +122,19 @@ const LeaveRequest = () => {
 
     fetchUsedQuotas();
   }, [profile?.id]);
+
+  // Batas pengajuan (hari kalender) dari parameter kebijakan yang berlaku pada tanggal mulai
+  // cuti (leave.request_notice_days). null = parameter belum berlaku → pakai leave_policy lama.
+  const [noticeDaysParam, setNoticeDaysParam] = useState<number | null>(null);
+  useEffect(() => {
+    if (!startDate) { setNoticeDaysParam(null); return; }
+    let cancelled = false;
+    getPolicyParameter<number>("leave.request_notice_days", startDate)
+      .then((v) => { if (!cancelled) setNoticeDaysParam(typeof v === "number" && v >= 0 ? v : null); })
+      .catch(() => { if (!cancelled) setNoticeDaysParam(null); });
+    return () => { cancelled = true; };
+  }, [startDate]);
+  const minNoticeDays = noticeDaysParam ?? policy.min_days_advance_request;
 
   // Fetch national holidays from overtime_policy settings
   useEffect(() => {
@@ -229,8 +243,8 @@ const LeaveRequest = () => {
       const selectedDate = new Date(startDate);
       const daysDiff = Math.floor((selectedDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
-      if (daysDiff < policy.min_days_advance_request) {
-        errors.push(`Pengajuan cuti harus minimal ${policy.min_days_advance_request} hari sebelumnya`);
+      if (daysDiff < minNoticeDays) {
+        errors.push(`Pengajuan cuti harus minimal ${minNoticeDays} hari kalender sebelumnya`);
       }
     }
 
@@ -271,7 +285,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile]);
+  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi

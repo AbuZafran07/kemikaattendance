@@ -10,6 +10,8 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useTranslation } from "react-i18next";
+import { useLeaveRuleParameters } from "@/hooks/useLeaveRuleParameters";
 
 interface LeavePolicyConfig {
   annual_leave_quota: number;
@@ -27,6 +29,10 @@ interface LeavePolicyConfig {
 export default function LeaveSettings() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { t } = useTranslation();
+  const leaveRules = useLeaveRuleParameters();
+  // Mulai PP 2027 kuota & batas pengajuan diatur di Pusat Pengaturan Parameter.
+  const paramsActive = !!leaveRules;
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [closeYear, setCloseYear] = useState(new Date().getFullYear());
@@ -196,12 +202,15 @@ export default function LeaveSettings() {
                       type="number"
                       min="0"
                       max="30"
-                      value={config.annual_leave_quota}
+                      disabled={paramsActive}
+                      value={paramsActive ? leaveRules.annualQuota : config.annual_leave_quota}
                       onChange={(e) =>
                         setConfig({ ...config, annual_leave_quota: parseInt(e.target.value) || 0 })
                       }
                     />
-                    <p className="text-xs text-muted-foreground">Kuota cuti tahunan untuk setiap karyawan</p>
+                    <p className="text-xs text-muted-foreground">
+                      {paramsActive ? t("leaveRules.fromParameters") : "Kuota cuti tahunan untuk setiap karyawan"}
+                    </p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="sick_leave_quota">Cuti Sakit (hari)</Label>
@@ -250,12 +259,15 @@ export default function LeaveSettings() {
                       type="number"
                       min="0"
                       max="30"
-                      value={config.min_days_advance_request}
+                      disabled={paramsActive}
+                      value={paramsActive ? leaveRules.noticeDays : config.min_days_advance_request}
                       onChange={(e) =>
                         setConfig({ ...config, min_days_advance_request: parseInt(e.target.value) || 0 })
                       }
                     />
-                    <p className="text-xs text-muted-foreground">Berapa hari minimal sebelum tanggal cuti harus diajukan</p>
+                    <p className="text-xs text-muted-foreground">
+                      {paramsActive ? t("leaveRules.fromParameters") : "Berapa hari minimal sebelum tanggal cuti harus diajukan"}
+                    </p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="max_consecutive">Maksimal Cuti Berturut-turut (hari)</Label>
@@ -292,6 +304,27 @@ export default function LeaveSettings() {
             </Card>
 
             {/* Carry Over */}
+            {paramsActive ? (
+            <Card>
+              <CardHeader className="p-4 sm:p-6">
+                <CardTitle className="text-base sm:text-lg">{t("leaveRules.title")}</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">{t("leaveRules.description")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 p-4 sm:p-6 pt-0 sm:pt-0 text-sm">
+                <ul className="list-disc pl-5 space-y-1.5">
+                  <li>{t("leaveRules.firstEntitlement", { months: leaveRules.firstEntitlementMonths, quota: leaveRules.annualQuota })}</li>
+                  <li>{t("leaveRules.yearlyReset", { quota: leaveRules.annualQuota })}</li>
+                  <li>{t("leaveRules.expiry")}</li>
+                  <li>{t("leaveRules.deferral")}</li>
+                  <li>{t("leaveRules.collectiveLeave")}</li>
+                  <li>{t("leaveRules.notice", { days: leaveRules.noticeDays })}</li>
+                </ul>
+                <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/settings/policy-parameters")}>
+                  {t("leaveRules.openParameters")}
+                </Button>
+              </CardContent>
+            </Card>
+            ) : (
             <Card>
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base sm:text-lg">Sisa Cuti & Reset</CardTitle>
@@ -370,6 +403,7 @@ export default function LeaveSettings() {
                 )}
               </CardContent>
             </Card>
+            )}
 
             <Card>
               <CardHeader>

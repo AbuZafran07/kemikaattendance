@@ -51,6 +51,10 @@ Deno.serve(async (req) => {
       if (closeYearError) console.error("close_leave_year failed:", closeYearError);
       const { error: leaveReminderError } = await supabase.rpc("send_leave_expiry_reminders");
       if (leaveReminderError) console.error("send_leave_expiry_reminders failed:", leaveReminderError);
+      // Hak pertama cuti tahunan pada tanggal genap masa kerja (migration 0030_annual_leave_2027.sql).
+      // Idempoten: hanya menaikkan saldo tahun berjalan yang kuotanya masih 0.
+      const { error: grantLeaveError } = await supabase.rpc("grant_first_annual_leave");
+      if (grantLeaveError) console.error("grant_first_annual_leave failed:", grantLeaveError);
     } catch (leaveCronError) {
       console.error("Leave balance cron tasks failed:", leaveCronError);
     }

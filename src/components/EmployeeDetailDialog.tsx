@@ -39,6 +39,7 @@ import { EmployeeTrainings } from "@/components/EmployeeTrainings";
 import { EmployeeAssets } from "@/components/EmployeeAssets";
 import { isHybridWorkType, workTypeLabel } from "@/lib/workType";
 import { useTranslation } from "react-i18next";
+import { LeaveDeferralDialog } from "@/components/LeaveDeferralDialog";
 
 interface EmployeeDetailDialogProps {
   open: boolean;
@@ -87,6 +88,8 @@ export const EmployeeDetailDialog = ({
   const [loadingPayroll, setLoadingPayroll] = useState(false);
   const [loadingSalary, setLoadingSalary] = useState(false);
   const { t } = useTranslation();
+  // Penundaan sisa cuti atas permintaan Perusahaan (HR/admin).
+  const [deferral, setDeferral] = useState<{ year: number; remaining: number } | null>(null);
   const [facFlags, setFacFlags] = useState<FixedAllowanceComponents>(DEFAULT_FIXED_ALLOWANCE_COMPONENTS);
   const [leaveBalances, setLeaveBalances] = useState<
     { year: number; quota: number; used: number; adjustment: number; expired: boolean }[]
@@ -439,9 +442,16 @@ export const EmployeeDetailDialog = ({
                         </p>
                         <div className="flex items-center justify-between">
                           <p className="text-lg font-bold text-primary">Sisa {sisa}</p>
-                          <Button size="sm" variant="outline" onClick={() => openAdjustDialog(b.year)}>
-                            Koreksi
-                          </Button>
+                          <div className="flex gap-1">
+                            {(userRole === "admin" || userRole === "hr") && !b.expired && sisa > 0 && b.year === new Date().getFullYear() && (
+                              <Button size="sm" variant="ghost" onClick={() => setDeferral({ year: b.year, remaining: sisa })}>
+                                {t("leaveDeferral.action")}
+                              </Button>
+                            )}
+                            <Button size="sm" variant="outline" onClick={() => openAdjustDialog(b.year)}>
+                              Koreksi
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -598,6 +608,16 @@ export const EmployeeDetailDialog = ({
       </DialogContent>
     </Dialog>
 
+    {employee && deferral && (
+      <LeaveDeferralDialog
+        open={!!deferral}
+        onOpenChange={(o) => { if (!o) setDeferral(null); }}
+        employeeId={employee.id}
+        fromYear={deferral.year}
+        remaining={deferral.remaining}
+        onDone={fetchLeaveBalances}
+      />
+    )}
     <Dialog open={adjustDialogOpen} onOpenChange={setAdjustDialogOpen}>
       <DialogContent className="max-w-md">
         <DialogHeader>

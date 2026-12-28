@@ -1609,6 +1609,50 @@ export type Database = {
           },
         ]
       }
+      leave_deferrals: {
+        Row: {
+          created_at: string
+          created_by: string
+          days: number
+          from_year: number
+          id: string
+          memo_path: string
+          reason: string
+          to_year: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          days: number
+          from_year: number
+          id?: string
+          memo_path: string
+          reason: string
+          to_year: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          days?: number
+          from_year?: number
+          id?: string
+          memo_path?: string
+          reason?: string
+          to_year?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_deferrals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       leave_request_allocations: {
         Row: {
           created_at: string
@@ -3106,6 +3150,16 @@ export type Database = {
         }
         Returns: string
       }
+      defer_leave_balance: {
+        Args: {
+          p_days: number
+          p_from_year: number
+          p_memo_path: string
+          p_reason: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       ensure_leave_balance: {
         Args: { p_user_id: string; p_year: number }
         Returns: undefined
@@ -3207,6 +3261,7 @@ export type Database = {
       }
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
+      grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

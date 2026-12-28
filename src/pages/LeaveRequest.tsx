@@ -16,6 +16,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { leaveRequestSchema, LeaveRequestFormData } from "@/lib/validationSchemas";
 import { useLeavePolicy } from "@/hooks/usePolicySettings";
+import { countLeaveWorkingDays } from "@/lib/holidays";
+import { getPolicyParameter } from "@/lib/policyParameterData";
 import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
@@ -121,6 +123,19 @@ const LeaveRequest = () => {
     fetchUsedQuotas();
   }, [profile?.id]);
 
+  // Batas pengajuan (hari kalender) dari parameter kebijakan yang berlaku pada tanggal mulai
+  // cuti (leave.request_notice_days). null = parameter belum berlaku → pakai leave_policy lama.
+  const [noticeDaysParam, setNoticeDaysParam] = useState<number | null>(null);
+  useEffect(() => {
+    if (!startDate) { setNoticeDaysParam(null); return; }
+    let cancelled = false;
+    getPolicyParameter<number>("leave.request_notice_days", startDate)
+      .then((v) => { if (!cancelled) setNoticeDaysParam(typeof v === "number" && v >= 0 ? v : null); })
+      .catch(() => { if (!cancelled) setNoticeDaysParam(null); });
+    return () => { cancelled = true; };
+  }, [startDate]);
+  const minNoticeDays = noticeDaysParam ?? policy.min_days_advance_request;
+
   // Fetch national holidays from overtime_policy settings
   useEffect(() => {
     const fetchHolidays = async () => {
@@ -198,33 +213,10 @@ const LeaveRequest = () => {
     }
   }, [leaveType, form]);
 
-  // Calculate working days only (exclude Saturday, Sunday, and national holidays)
-  const calculateWorkingDays = (start: string, end: string, holidayList: Holiday[]) => {
-    if (!start || !end) return 0;
-    const startDateObj = new Date(start);
-    const endDateObj = new Date(end);
-    
-    if (endDateObj < startDateObj) return 0;
-    
-    // Create a Set of holiday dates for quick lookup (format: YYYY-MM-DD)
-    const holidayDates = new Set(holidayList.map(h => h.date));
-    
-    let workingDays = 0;
-    const currentDate = new Date(startDateObj);
-    
-    while (currentDate <= endDateObj) {
-      const dayOfWeek = currentDate.getDay();
-      const dateStr = currentDate.toISOString().split('T')[0]; // Format: YYYY-MM-DD
-      
-      // Skip if Saturday (6), Sunday (0), or a national holiday
-      if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidayDates.has(dateStr)) {
-        workingDays++;
-      }
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-    
-    return workingDays;
-  };
+  // Hari kerja saja: Senin–Jumat di luar libur nasional & cuti bersama (sama dengan SQL
+  // split_leave_days_by_year). Cuti bersama tidak memotong cuti tahunan.
+  const calculateWorkingDays = (start: string, end: string, holidayList: Holiday[]) =>
+    countLeaveWorkingDays(start, end, holidayList);
 
   const totalDays = useMemo(() => {
     // Izin khusus: jatah tetap per-kejadian (kalender), bukan hitungan hari kerja
@@ -251,8 +243,8 @@ const LeaveRequest = () => {
       const selectedDate = new Date(startDate);
       const daysDiff = Math.floor((selectedDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
-      if (daysDiff < policy.min_days_advance_request) {
-        errors.push(`Pengajuan cuti harus minimal ${policy.min_days_advance_request} hari sebelumnya`);
+      if (daysDiff < minNoticeDays) {
+        errors.push(`Pengajuan cuti harus minimal ${minNoticeDays} hari kalender sebelumnya`);
       }
     }
 
@@ -293,7 +285,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile]);
+  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi

@@ -2254,5 +2254,57 @@
     "generateMissingCount": "{{count}} WFO employees have no fixed attendance allowance yet.",
     "legacyStoppedBanner": "The variable attendance allowance stops from the January 2027 period and is replaced by the Fixed Attendance Allowance on the employee profile.",
     "legacyStoppedDetail": "Applies up to the period ending {{date}}. Late records are still used for warning letters/fines. The cut-off day can still be changed."
+  },
+  "holidayTypes": {
+    "title": "Public Holidays & Collective Leave",
+    "description": "Manage public holidays and collective leave days. Neither is a working day and neither reduces annual leave.",
+    "typeLabel": "Type",
+    "libur_nasional": "Public Holiday",
+    "cuti_bersama": "Collective Leave",
+    "footnote": "Public holidays & collective leave are not working days (leave days, absence, attendance reminders). The holiday overtime rate applies to public holidays only; working on a collective leave day is paid as a normal working day. API data is marked Public Holiday; change collective leave days manually."
+  },
+  "leaveDeferral": {
+    "action": "Defer",
+    "title": "Defer Remaining Leave {{from}} → {{to}}",
+    "description": "At the Company's written request (Company Regulation Art. 11(5)). Current remaining: {{remaining}} days. The balance moves to next year and is recorded in the audit log.",
+    "days": "Days to defer",
+    "reason": "Reason",
+    "reasonPlaceholder": "Example: Asked to stay on duty for the year-end project",
+    "memo": "Company request memo",
+    "memoHint": "Required. PDF/JPG/PNG, stored in the employee documents.",
+    "memoTitle": "Leave deferral memo {{from}} → {{to}}",
+    "submit": "Defer Remaining Leave",
+    "cancel": "Cancel",
+    "success": "{{days}} days of remaining leave deferred to {{to}}",
+    "failed": "Failed to defer remaining leave",
+    "errors": {
+      "days_invalid": "Days must be a whole number greater than 0.",
+      "days_exceed": "Exceeds the remaining leave ({{n}} days).",
+      "reason_required": "Reason is required.",
+      "memo_required": "The Company request memo is required.",
+      "AKSES_DITOLAK": "Only HR/admin can defer remaining leave.",
+      "AKUN_ADMIN": "Super admin accounts have no leave balance.",
+      "ALASAN_WAJIB": "Reason is required.",
+      "ALASAN_TERLALU_PANJANG": "Reason must be at most 1000 characters.",
+      "MEMO_WAJIB": "Memo is required.",
+      "MEMO_TIDAK_DITEMUKAN": "Memo not found in the employee documents. Upload it again.",
+      "JUMLAH_TIDAK_VALID": "Invalid number of days.",
+      "SUDAH_DITUNDA": "This year's remaining leave has already been deferred.",
+      "SISA_TIDAK_CUKUP": "Not enough remaining leave ({{n}} days left).",
+      "TAHUN_TUJUAN_SUDAH_TUTUP": "The target year balance is already closed.",
+      "unknown": "Something went wrong. Please try again."
+    }
+  },
+  "leaveRules": {
+    "title": "Annual Leave Rules (2027 Company Regulation)",
+    "description": "Follows the Company Regulation and Law 27/2026. Values come from the Policy Parameter Center.",
+    "firstEntitlement": "First entitlement: {{quota}} days after {{months}} full months of service, active on that date (no need to wait for 1 January).",
+    "yearlyReset": "After that, a full {{quota}} days every 1 January.",
+    "expiry": "Remaining leave expires on 31 December, with no carry-over and no 6-month forfeiture rule.",
+    "deferral": "Exception: deferral at the Company's written request (\"Defer\" action in employee details, memo required).",
+    "collectiveLeave": "Collective leave days do not reduce annual leave (Law 27/2026 Art. 118(6)).",
+    "notice": "Requests must be submitted at least {{days}} calendar days before the leave date.",
+    "fromParameters": "Managed in the Policy Parameter Center (from the 2027 regulation).",
+    "openParameters": "Open Policy Parameter Center"
   }
 }

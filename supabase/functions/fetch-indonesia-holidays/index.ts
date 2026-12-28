@@ -64,11 +64,13 @@ Deno.serve(async (req) => {
 
     const data = await response.json();
 
-    // Map to our Holiday format
+    // Map to our Holiday format. Sumber tidak membedakan cuti bersama: default
+    // libur_nasional, HR mengubah jenisnya manual di menu Pengaturan Libur.
     const holidays = data.map((h: any) => ({
       id: crypto.randomUUID(),
       name: h.localName || h.name,
       date: h.date,
+      type: "libur_nasional",
     }));
 
     return new Response(JSON.stringify({ success: true, holidays }), {

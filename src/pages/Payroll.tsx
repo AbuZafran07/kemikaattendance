@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import DecemberReconciliationDialog from "@/components/DecemberReconciliationDialog";
 import { getFullMonthlyWage, getThrWage, getLegacyAttendanceAllowance, preservePaidComponents, type WageBase } from "@/lib/payrollPolicy";
+import { overtimeDayType, type Holiday } from "@/lib/holidays";
 import {
   getFixedAttendanceWarning, isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive,
   proratedFixedAttendance, withFixedAttendanceForDate,
@@ -905,8 +906,8 @@ const Payroll = () => {
       const { data: holidaySettings } = await supabase
         .from("system_settings").select("value").eq("key", "overtime_policy").maybeSingle();
       const overtimePolicy = holidaySettings?.value as any;
-      const holidaysList: string[] = (overtimePolicy?.holidays || []).map((h: any) => h.date);
-      const holidaySet = new Set(holidaysList);
+      // Tarif lembur hari libur hanya untuk libur nasional; cuti bersama = hari kerja biasa.
+      const holidaysList: Holiday[] = overtimePolicy?.holidays || [];
       const workDaysPerWeek: 5 | 6 = overtimePolicy?.work_days_per_week === 6 ? 6 : 5;
 
       // Store overtime entries per user with day type for PP 35 calculation
@@ -914,12 +915,7 @@ const Payroll = () => {
       const overtimeHoursMap = new Map<string, number>();
       (overtimeData || []).forEach((ot) => {
         const dateStr = ot.overtime_date;
-        let dayType: 'weekday' | 'weekend' | 'holiday' = 'weekday';
-        if (holidaySet.has(dateStr)) {
-          dayType = 'holiday';
-        } else if (isWeekend(dateStr)) {
-          dayType = 'weekend';
-        }
+        const dayType = overtimeDayType(dateStr, holidaysList, isWeekend);
 
         if (!overtimeEntriesMap.has(ot.user_id)) overtimeEntriesMap.set(ot.user_id, []);
         overtimeEntriesMap.get(ot.user_id)!.push({ hours: ot.hours, dayType });

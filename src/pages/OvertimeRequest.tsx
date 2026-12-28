@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { overtimeRequestSchema, OvertimeRequestFormData } from "@/lib/validationSchemas";
-import { useOvertimePolicy, isHoliday, isWeekend } from "@/hooks/usePolicySettings";
+import { useOvertimePolicy, isOvertimeHolidayDate, isWeekend } from "@/hooks/usePolicySettings";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
@@ -112,7 +112,7 @@ const OvertimeRequest = () => {
     const daysDiff = Math.floor((selectedDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
     if (daysDiff < policy.min_days_advance_request) errors.push(t("overtimeRequest.errAdvance", { n: policy.min_days_advance_request }));
     if (isWeekend(overtimeDate) && !policy.allow_weekend_overtime) errors.push(t("overtimeRequest.errWeekend"));
-    if (isHoliday(overtimeDate, policy.holidays) && !policy.allow_holiday_overtime) errors.push(t("overtimeRequest.errHoliday"));
+    if (isOvertimeHolidayDate(overtimeDate, policy.holidays) && !policy.allow_holiday_overtime) errors.push(t("overtimeRequest.errHoliday"));
 
     setValidationErrors(errors);
   }, [overtimeDate, totalHours, policy, existingHours, t]);
@@ -154,7 +154,7 @@ const OvertimeRequest = () => {
 
   const getDateTypeLabel = () => {
     if (!overtimeDate) return null;
-    if (isHoliday(overtimeDate, policy.holidays)) {
+    if (isOvertimeHolidayDate(overtimeDate, policy.holidays)) {
       const holiday = policy.holidays.find(h => h.date === overtimeDate);
       return (
         <span className="text-orange-600 dark:text-orange-400">

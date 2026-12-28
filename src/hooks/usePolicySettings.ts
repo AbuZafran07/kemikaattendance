@@ -14,11 +14,8 @@ export interface LeavePolicyConfig {
   reset_month: number;
 }
 
-export interface Holiday {
-  id: string;
-  name: string;
-  date: string;
-}
+import { isNonWorkingHoliday, isOvertimeHoliday, type Holiday } from "@/lib/holidays";
+export type { Holiday } from "@/lib/holidays";
 
 export interface OvertimePolicyConfig {
   min_hours: number;
@@ -135,8 +132,14 @@ export function useOvertimePolicy() {
   return { policy, isLoading };
 }
 
+/** Bukan hari kerja (libur nasional maupun cuti bersama). */
 export function isHoliday(date: string, holidays: Holiday[]): boolean {
-  return holidays.some((h) => h.date === date);
+  return isNonWorkingHoliday(date, holidays);
+}
+
+/** Libur nasional saja: dasar tarif & izin lembur hari libur. Cuti bersama = hari kerja biasa. */
+export function isOvertimeHolidayDate(date: string, holidays: Holiday[]): boolean {
+  return isOvertimeHoliday(date, holidays);
 }
 
 export function isWeekend(date: string): boolean {

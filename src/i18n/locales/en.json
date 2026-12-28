@@ -1961,5 +1961,285 @@
     "notSet": "Not set",
     "detail": "Detail",
     "loadFail": "Failed to load data"
+  },
+  "policyParams": {
+    "title": "Policy Settings",
+    "subtitle": "Versioned policy figures by effective date. Payroll uses the version in force on the period end date, so past payroll keeps its old figures.",
+    "menuDesc": "Minimum wage, grades, allowances, wage divisors, leave, fines, contracts and compensation, versioned by effective date",
+    "loading": "Loading parameters...",
+    "loadFailed": "Failed to load policy parameters",
+    "notMigrated": "The parameter table is not available yet. Run migration 0027_policy_parameters.sql first.",
+    "current": "In force today",
+    "notSet": "Not set",
+    "required": "Required",
+    "requiredFrom": "Required from {{date}}",
+    "effectiveFrom": "Effective from",
+    "effectiveUntil": "Effective until",
+    "openEnded": "onward",
+    "history": "Version history ({{count}})",
+    "note": "Note / legal basis",
+    "notePlaceholder": "E.g. Banten Governor Decree 7xx/2027 or Board Decree No. ...",
+    "noteRequired": "Note / legal basis is required",
+    "newVersion": "Create new version",
+    "editVersion": "Edit version",
+    "deleteVersion": "Delete version",
+    "deleteReason": "Reason for deletion",
+    "deleteConfirm": "Delete the version starting {{date}}? The previous version will be extended so no dates are left uncovered.",
+    "locked": "Locked",
+    "lockedHint": "Used by finalized payroll. It cannot be edited or deleted, only closed by a new version.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saving": "Saving...",
+    "saved": "Parameter saved",
+    "deleted": "Version deleted",
+    "copyAll": "Copy all from last year",
+    "copyAllDesc": "Copy the values in force the day before this date into new versions. Parameters that already have a version on or after that date are skipped.",
+    "copyAllDone": "{{created}} parameters copied, {{skipped}} skipped",
+    "managedElsewhere": "Managed in existing menus:",
+    "preview": {
+      "title": "Impact preview",
+      "change": "Current value: {{old}} → new: {{new}}",
+      "noPrevious": "No previous value",
+      "closes": "The version starting {{from}} will be closed on {{until}}.",
+      "until": "The new version is effective until {{until}} (before the next version).",
+      "firstPeriod": "First used by the {{period}} payroll (cut-off end {{end}}).",
+      "belowUmk": "{{region}}: {{count}} employees have a fixed wage below the new minimum wage ({{names}})",
+      "noneBelowUmk": "{{region}}: no employees below the new minimum wage",
+      "umkNote": "Fixed wage = basic salary + position allowance + operational allowance. Super admin accounts are excluded."
+    },
+    "editor": {
+      "yes": "Yes",
+      "no": "No",
+      "addRow": "Add row",
+      "removeRow": "Remove",
+      "region": "Region",
+      "amount": "Amount (Rp)",
+      "grade": "Grade",
+      "min": "Minimum",
+      "mid": "Midpoint",
+      "max": "Maximum",
+      "fromOccurrence": "From occurrence #",
+      "fineAmount": "Fine (Rp)",
+      "reason": "Termination reason",
+      "pesangon": "Severance multiplier",
+      "upmk": "Long-service multiplier",
+      "uangPisah": "Separation pay",
+      "listHint": "Separate with commas, e.g. 30, 7",
+      "workTypes": {
+        "wfo": "WFO (office required)",
+        "wfa": "WFA",
+        "hybrid": "Hybrid"
+      }
+    },
+    "errors": {
+      "AKSES_DITOLAK": "Only admin or HR can change policy parameters.",
+      "PARAMETER_TIDAK_DIKENAL": "Unknown parameter.",
+      "TANGGAL_BERLAKU_WAJIB": "Effective date is required.",
+      "CATATAN_WAJIB": "Note / legal basis is required.",
+      "NILAI_TIDAK_VALID": "Invalid value.",
+      "VERSI_SUDAH_ADA": "A version with the same effective date already exists. Edit it or pick another date.",
+      "MENGUBAH_PAYROLL_FINAL": "This effective date would change finalized payroll. Pick a date after the last finalized period.",
+      "VERSI_TERKUNCI_PAYROLL_FINAL": "This version is used by finalized payroll and cannot be edited or deleted. Close it with a new version.",
+      "VERSI_TIDAK_DITEMUKAN": "Version not found. Reload the page.",
+      "TANGGAL_TUMPANG_TINDIH": "The effective dates overlap another version.",
+      "NILAI_KOSONG": "A value is required.",
+      "HARUS_ANGKA": "Must be a number.",
+      "HARUS_BILANGAN_BULAT": "Must be a whole number.",
+      "PERSEN_0_100": "Percent must be between 0 and 100.",
+      "DI_BAWAH_MINIMUM": "Below the minimum.",
+      "DI_ATAS_MAKSIMUM": "Above the maximum.",
+      "HARUS_YA_TIDAK": "Choose yes or no.",
+      "DAFTAR_KOSONG": "Add at least one row.",
+      "NILAI_GANDA": "Duplicate values.",
+      "HARUS_DAFTAR": "Must be a list.",
+      "HARUS_TEKS": "Must be text.",
+      "PILIHAN_TIDAK_DIKENAL": "Unknown option.",
+      "NAMA_WAJIB": "Name is required.",
+      "RENTANG_TIDAK_URUT": "Wrong order (minimum ≤ midpoint ≤ maximum, occurrences ascending).",
+      "JENIS_TIDAK_DIKENAL": "Unknown value type.",
+      "unknown": "Failed to save the parameter."
+    },
+    "payrollWarning": {
+      "title": "Policy parameters are incomplete for this period",
+      "desc": "No value yet for: {{list}}. Fill them in before generating payroll.",
+      "link": "Open Policy Settings"
+    },
+    "links": {
+      "/dashboard/settings/special-leave-types": "Special leave types (duration per type)",
+      "/dashboard/settings/leave": "Leave policy",
+      "/dashboard/settings/work-hours": "Work hours & late tolerance",
+      "/dashboard/settings/attendance-discipline": "Attendance discipline (SP1/SP2/lock thresholds)",
+      "/dashboard/settings/bpjs": "BPJS settings",
+      "/dashboard/settings/ptkp": "PTKP settings",
+      "/dashboard/settings/pph21-brackets": "Progressive PPh 21 rates",
+      "/dashboard/settings/biaya-jabatan": "Position cost (biaya jabatan)",
+      "/dashboard/settings/holidays": "Holidays & office events"
+    },
+    "groups": {
+      "wage": {
+        "title": "Wages",
+        "desc": "Minimum wage, grade ranges and basic salary share"
+      },
+      "allowance": {
+        "title": "Allowances",
+        "desc": "Fixed attendance allowance"
+      },
+      "divisor": {
+        "title": "Divisors",
+        "desc": "Daily, hourly and leave payout wage divisors"
+      },
+      "leave": {
+        "title": "Leave & permits",
+        "desc": "Quotas and request deadlines"
+      },
+      "attendance": {
+        "title": "Attendance",
+        "desc": "Work hours, late tolerance and SP thresholds stay in their own menus"
+      },
+      "fine": {
+        "title": "Fines",
+        "desc": "Tiered discipline fines (inactive until enabled)"
+      },
+      "contract": {
+        "title": "Contracts",
+        "desc": "Fixed-term contracts and probation"
+      },
+      "compensation": {
+        "title": "Compensation",
+        "desc": "Fixed-term compensation and severance"
+      },
+      "bpjs_tax": {
+        "title": "BPJS & tax",
+        "desc": "BPJS rates, PTKP and PPh 21 rates are managed in their own menus"
+      },
+      "holiday": {
+        "title": "Holidays",
+        "desc": "National holidays & collective leave per year"
+      }
+    },
+    "params": {
+      "wage": {
+        "umk_by_region": {
+          "label": "Minimum wage by region",
+          "desc": "Regency/city minimum wage in force"
+        },
+        "grade_ranges": {
+          "label": "Grade ranges",
+          "desc": "Minimum, midpoint and maximum wage per grade (G1–G6)"
+        },
+        "basic_salary_min_percent": {
+          "label": "Minimum basic salary share (%)",
+          "desc": "Basic salary must be at least this percent of the fixed wage"
+        }
+      },
+      "allowance": {
+        "fixed_attendance_default": {
+          "label": "Default fixed attendance allowance (Rp)",
+          "desc": "Initial value on employee profiles; per-employee value stays on the profile"
+        },
+        "fixed_attendance_excluded_work_types": {
+          "label": "Work patterns without fixed attendance allowance",
+          "desc": "Used for warnings; the profile value remains the source of truth"
+        }
+      },
+      "divisor": {
+        "daily_wage": {
+          "label": "Daily wage divisor",
+          "desc": "Daily wage = fixed wage ÷ this number"
+        },
+        "hourly_wage": {
+          "label": "Hourly wage divisor",
+          "desc": "Hourly wage (overtime) = wage ÷ this number"
+        },
+        "leave_payout": {
+          "label": "Leave payout divisor on resignation",
+          "desc": "Value per remaining leave day = fixed wage ÷ this number"
+        }
+      },
+      "leave": {
+        "annual_quota": {
+          "label": "Annual leave quota (days)",
+          "desc": "Annual leave entitlement per year"
+        },
+        "first_entitlement_months": {
+          "label": "Service for first leave entitlement (months)",
+          "desc": "First entitlement after this many full months of service"
+        },
+        "request_notice_days": {
+          "label": "Leave request notice (calendar days)",
+          "desc": "Leave must be requested at least this many days ahead"
+        },
+        "sick_without_letter_times": {
+          "label": "Sick leave without doctor's note (times/year)",
+          "desc": "How many times per year sick leave may be taken without a note"
+        },
+        "sick_without_letter_max_days": {
+          "label": "Sick leave without doctor's note (max days each)",
+          "desc": "Maximum length of each sick leave without a note"
+        },
+        "unpaid_leave_quota_days": {
+          "label": "Unpaid leave quota (days/year)",
+          "desc": "Maximum unpaid leave days per year"
+        }
+      },
+      "fine": {
+        "enabled": {
+          "label": "Fines enabled",
+          "desc": "Discipline fines are only calculated when enabled"
+        },
+        "tiers": {
+          "label": "Occurrence tiers & amounts",
+          "desc": "Fine amount from occurrence n"
+        },
+        "max_per_period": {
+          "label": "Fine cap per period (Rp)",
+          "desc": "Maximum total fines in one payroll period"
+        },
+        "max_total_deduction_percent": {
+          "label": "Total deduction cap (% of wage)",
+          "desc": "Maximum total deductions against wage"
+        },
+        "objection_days": {
+          "label": "Objection days",
+          "desc": "Time for an employee to object to a fine"
+        }
+      },
+      "contract": {
+        "pkwt_max_total_months": {
+          "label": "Total fixed-term limit (months)",
+          "desc": "Total fixed-term period including extensions"
+        },
+        "pkwt_first_max_months": {
+          "label": "First contract limit (months)",
+          "desc": "Maximum length of the first fixed-term contract"
+        },
+        "pkwt_max_extensions": {
+          "label": "Number of fixed-term extensions",
+          "desc": "How many times a fixed-term contract may be extended"
+        },
+        "reminder_days": {
+          "label": "Contract end reminders (days before)",
+          "desc": "E.g. 30 and 7 days before the contract ends"
+        },
+        "probation_max_months": {
+          "label": "Probation limit (months)",
+          "desc": "Permanent employees only"
+        },
+        "probation_min_wage_percent": {
+          "label": "Minimum probation wage (% of position wage)",
+          "desc": "And never below the minimum wage"
+        }
+      },
+      "compensation": {
+        "pkwt_multiplier": {
+          "label": "Fixed-term compensation multiplier",
+          "desc": "Months of wage per 12 months of fixed-term service"
+        },
+        "severance_table": {
+          "label": "Severance, long-service and separation multipliers by termination reason",
+          "desc": "Used by the severance reserve report & final settlement"
+        }
+      }
+    }
   }
 }

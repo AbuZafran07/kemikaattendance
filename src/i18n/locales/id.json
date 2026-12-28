@@ -2251,6 +2251,8 @@
     "warningMissing": "Tunjangan tetap kehadiran belum diisi.",
     "generateWarningTitle": "Periksa tunjangan tetap kehadiran",
     "generateHybridCount": "{{count}} karyawan hybrid menerima tunjangan tetap kehadiran (PP Pasal 21), pastikan disengaja.",
-    "generateMissingCount": "{{count}} karyawan WFO belum diisi tunjangan tetap kehadirannya."
+    "generateMissingCount": "{{count}} karyawan WFO belum diisi tunjangan tetap kehadirannya.",
+    "legacyStoppedBanner": "Tunjangan kehadiran tidak tetap dihentikan mulai periode Januari 2027, diganti Tunjangan Tetap Kehadiran di profil karyawan.",
+    "legacyStoppedDetail": "Berlaku sampai periode yang berakhir {{date}}. Data keterlambatan tetap dipakai untuk SP/denda. Tanggal cut-off masih bisa diubah."
   }
 }

@@ -2251,6 +2251,8 @@
     "warningMissing": "Fixed attendance allowance has not been filled in.",
     "generateWarningTitle": "Check fixed attendance allowance",
     "generateHybridCount": "{{count}} hybrid employees receive the fixed attendance allowance (Company Regulation Article 21); make sure this is intentional.",
-    "generateMissingCount": "{{count}} WFO employees have no fixed attendance allowance yet."
+    "generateMissingCount": "{{count}} WFO employees have no fixed attendance allowance yet.",
+    "legacyStoppedBanner": "The variable attendance allowance stops from the January 2027 period and is replaced by the Fixed Attendance Allowance on the employee profile.",
+    "legacyStoppedDetail": "Applies up to the period ending {{date}}. Late records are still used for warning letters/fines. The cut-off day can still be changed."
   }
 }

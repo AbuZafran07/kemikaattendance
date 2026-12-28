@@ -268,3 +268,21 @@ CREATE POLICY "Users can update their own profile" ON public.profiles
     AND NOT (email IS DISTINCT FROM (SELECT p.email FROM public.profiles p WHERE p.id = auth.uid()))
   );
 
+-- =========================================================================
+-- B. Tunjangan kehadiran lama (tidak tetap) berhenti sehari sebelum PP 2027 berlaku
+-- =========================================================================
+-- effective_until = pp2027_effective_from - 1 hari (2026-12-20), tidak di-hard-code.
+DO $$
+DECLARE
+  v_from date;
+BEGIN
+  SELECT (value ->> 'pp2027_effective_from')::date INTO v_from
+    FROM public.system_settings WHERE key = 'policy_parameters_config';
+  IF v_from IS NULL THEN
+    RAISE EXCEPTION 'policy_parameters_config.pp2027_effective_from belum ada. Jalankan 0027_policy_parameters.sql terlebih dahulu.';
+  END IF;
+  UPDATE public.system_settings
+     SET value = jsonb_set(value, '{effective_until}', to_jsonb(to_char(v_from - 1, 'YYYY-MM-DD')), true)
+   WHERE key = 'attendance_allowance'
+     AND (value ->> 'effective_until') IS DISTINCT FROM to_char(v_from - 1, 'YYYY-MM-DD');
+END $$;

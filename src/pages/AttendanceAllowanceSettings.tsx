@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ArrowLeft, Loader2, Save, Info, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, Save, Info, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -18,6 +19,8 @@ interface AllowanceConfig {
   excluded_employee_ids: string[];
   enabled: boolean;
   cutoff_day: number;
+  // Diisi migrasi 0028: tunjangan kehadiran lama tidak dihitung untuk periode yang berakhir setelah tanggal ini.
+  effective_until?: string;
 }
 
 const DEFAULT_CONFIG: AllowanceConfig = {
@@ -36,10 +39,13 @@ interface EmployeeOption {
 }
 
 export default function AttendanceAllowanceSettings() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [config, setConfig] = useState<AllowanceConfig>(DEFAULT_CONFIG);
+  // Tanggal cut-off tetap bisa diubah (dipakai seluruh payroll); kontrol tunjangan lama dikunci.
+  const legacyStopped = !!config.effective_until;
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -105,6 +111,7 @@ export default function AttendanceAllowanceSettings() {
   };
 
   const toggleExcluded = (id: string) => {
+    if (legacyStopped) return;
     setConfig((prev) => ({
       ...prev,
       excluded_employee_ids: prev.excluded_employee_ids.includes(id)
@@ -147,6 +154,17 @@ export default function AttendanceAllowanceSettings() {
           </div>
         </div>
 
+        {legacyStopped && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              {t("fixedAttendance.legacyStoppedBanner")}
+              <br />
+              <span className="text-xs">{t("fixedAttendance.legacyStoppedDetail", { date: config.effective_until })}</span>
+            </AlertDescription>
+          </Alert>
+        )}
+
         <Alert>
           <Info className="h-4 w-4" />
           <AlertDescription>
@@ -168,6 +186,7 @@ export default function AttendanceAllowanceSettings() {
                 <p className="text-xs text-muted-foreground">Mengaktifkan fitur perhitungan tunjangan</p>
               </div>
               <Switch
+                disabled={legacyStopped}
                 checked={config.enabled}
                 onCheckedChange={(checked) => setConfig((prev) => ({ ...prev, enabled: checked }))}
               />
@@ -178,6 +197,7 @@ export default function AttendanceAllowanceSettings() {
                 <Label>Nilai Maksimal Tunjangan (per bulan)</Label>
                 <Input
                   type="number"
+                  disabled={legacyStopped}
                   value={config.max_amount}
                   onChange={(e) => setConfig((prev) => ({ ...prev, max_amount: Number(e.target.value) }))}
                 />
@@ -187,6 +207,7 @@ export default function AttendanceAllowanceSettings() {
                 <Label>Jam Kerja per Hari</Label>
                 <Input
                   type="number"
+                  disabled={legacyStopped}
                   value={config.work_hours_per_day}
                   onChange={(e) => setConfig((prev) => ({ ...prev, work_hours_per_day: Number(e.target.value) }))}
                 />
@@ -243,6 +264,7 @@ export default function AttendanceAllowanceSettings() {
             <CardDescription>Karyawan yang tidak mendapat tunjangan kehadiran</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <fieldset disabled={legacyStopped} className="space-y-4 disabled:opacity-60">
             {/* Already excluded */}
             {excludedEmployees.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -286,6 +308,7 @@ export default function AttendanceAllowanceSettings() {
                 })}
               </div>
             )}
+            </fieldset>
           </CardContent>
         </Card>
 

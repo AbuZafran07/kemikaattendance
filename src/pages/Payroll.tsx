@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import DecemberReconciliationDialog from "@/components/DecemberReconciliationDialog";
 import { getFullMonthlyWage, getThrWage, getLegacyAttendanceAllowance, preservePaidComponents, type WageBase } from "@/lib/payrollPolicy";
 import {
-  getFixedAttendanceWarning, isFixedAttendanceAllowanceActive,
+  getFixedAttendanceWarning, isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive,
   proratedFixedAttendance, withFixedAttendanceForDate,
 } from "@/lib/fixedAttendanceAllowance";
 import PayrollOverrideHistory from "@/components/PayrollOverrideHistory";
@@ -162,6 +162,8 @@ const Payroll = () => {
   const [detailItem, setDetailItem] = useState<PayrollData | null>(null);
   const [showDeductionDialog, setShowDeductionDialog] = useState(false);
   const [showIncomeDialog, setShowIncomeDialog] = useState(false);
+  // Input "Tunj. Kehadiran" lama hanya untuk periode ≤ attendance_allowance.effective_until.
+  const [legacyAttendanceInputVisible, setLegacyAttendanceInputVisible] = useState(true);
   const [deductionOverrides, setDeductionOverrides] = useState<Map<string, DeductionOverride>>(new Map());
   const [incomeAdditions, setIncomeAdditions] = useState<Map<string, IncomeAddition>>(new Map());
   const [employees, setEmployees] = useState<{ id: string; full_name: string; tunjangan_komunikasi?: number; tunjangan_jabatan?: number; tunjangan_operasional?: number }[]>([]);
@@ -423,6 +425,8 @@ const Payroll = () => {
     const periodStart = new Date(selectedYear, selectedMonth - 2, cutoffDay);
     const periodEndDay = cutoffDay - 1 || 28;
     const periodEnd = new Date(selectedYear, selectedMonth - 1, periodEndDay);
+    // Dihentikan mulai PP 2027 (attendance_allowance.effective_until); data telat tetap untuk SP/denda.
+    if (!isLegacyAttendanceAllowanceActive(format(periodEnd, "yyyy-MM-dd"), config.effective_until)) return allowanceMap;
 
     const { data: holidayData } = await supabase
       .from("system_settings").select("value").eq("key", "overtime_policy").maybeSingle();
@@ -595,10 +599,16 @@ const Payroll = () => {
   };
 
   const openIncomeDialog = async () => {
-    const [{ data: empsRaw }, { data: adminRoles }] = await Promise.all([
+    const [{ data: empsRaw }, { data: adminRoles }, { data: allowanceSetting }] = await Promise.all([
       supabase.from("profiles").select("id, full_name, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional").eq("status", "Active").order("full_name"),
       supabase.from("user_roles").select("user_id").eq("role", "admin"),
+      supabase.from("system_settings").select("value").eq("key", "attendance_allowance").maybeSingle(),
     ]);
+    const allowanceCfg = allowanceSetting?.value as { cutoff_day?: number; effective_until?: string } | null;
+    setLegacyAttendanceInputVisible(isLegacyAttendanceAllowanceActive(
+      getPayrollPeriodEndDate(selectedYear, selectedMonth, allowanceCfg?.cutoff_day || 21),
+      allowanceCfg?.effective_until,
+    ));
     const adminIds = new Set((adminRoles || []).map(r => r.user_id));
     const emps = (empsRaw || []).filter((e: any) => !adminIds.has(e.id)).map((e: any) => ({
       id: e.id,
@@ -1157,9 +1167,13 @@ const Payroll = () => {
         });
       }
 
-      // Tunjangan Tetap Kehadiran (PP 2027) ditentukan oleh tanggal akhir periode.
-      const policyEffective = await loadPolicyEffectiveConfig();
+      // Tunjangan Tetap Kehadiran (PP 2027) & tunjangan kehadiran lama ditentukan oleh tanggal akhir periode.
+      const [policyEffective, { data: legacyAllowanceSetting }] = await Promise.all([
+        loadPolicyEffectiveConfig(),
+        supabase.from("system_settings").select("value").eq("key", "attendance_allowance").maybeSingle(),
+      ]);
       const fixedAttendanceActive = isFixedAttendanceAllowanceActive(policyDate, policyEffective.pp2027_effective_from);
+      const legacyAttendanceActive = isLegacyAttendanceAllowanceActive(policyDate, (legacyAllowanceSetting?.value as { effective_until?: string } | null)?.effective_until);
       if (fixedAttendanceActive) {
         const warned = emps.map((e) => getFixedAttendanceWarning({ work_type: e.work_type, amount: e.tunjangan_kehadiran_tetap, departemen: e.departemen }));
         const hybridCount = warned.filter((w) => w === "hybrid_has_amount").length;
@@ -1201,8 +1215,10 @@ const Payroll = () => {
         const ptkpStatus = emp.ptkp_status || "TK/0";
         const autoAttendanceAllowance = allowanceMap.get(emp.id) || 0;
 
-        // Use manual override for attendance allowance if provided, otherwise auto-calculated
-        const attendanceAllowance = (inc?.tunjangan_kehadiran && inc.tunjangan_kehadiran > 0) ? inc.tunjangan_kehadiran : autoAttendanceAllowance;
+        // Use manual override for attendance allowance if provided, otherwise auto-calculated.
+        // Setelah effective_until, override manual pun diabaikan.
+        const attendanceAllowance = !legacyAttendanceActive ? 0
+          : (inc?.tunjangan_kehadiran && inc.tunjangan_kehadiran > 0) ? inc.tunjangan_kehadiran : autoAttendanceAllowance;
 
         // Fixed allowances from profile (prorated)
         // Tunj. Komunikasi: murni dari input manual dialog Tambahan Penghasilan (tidak tetap).
@@ -2780,12 +2796,14 @@ const Payroll = () => {
                       {isExpanded && (
                         <div className="px-3 pb-3 space-y-2 border-t border-border pt-2">
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {legacyAttendanceInputVisible && (
                             <div>
                               <Label className="text-xs">Tunj. Kehadiran</Label>
                               <Input type="number" value={inc.tunjangan_kehadiran || ""} placeholder="0 (otomatis)"
                                 onChange={(e) => updateIncome(emp.id, "tunjangan_kehadiran", e.target.value)} />
                               <span className="text-[10px] text-muted-foreground">Kosongkan untuk hitung otomatis</span>
                             </div>
+                            )}
                             <div>
                               <div className="flex items-center justify-between gap-2">
                                 <Label className="text-xs">Tunj. Komunikasi</Label>

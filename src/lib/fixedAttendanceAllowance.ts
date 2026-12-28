@@ -16,6 +16,15 @@ export function isFixedAttendanceAllowanceActive(date: string, effectiveFrom: st
   return date >= effectiveFrom;
 }
 
+/**
+ * Tunjangan kehadiran lama (tidak tetap) berlaku selama akhir periode ≤ effective_until.
+ * Tanpa effective_until = masih berlaku (perilaku lama).
+ */
+export function isLegacyAttendanceAllowanceActive(periodEndDate: string, effectiveUntil: string | null | undefined): boolean {
+  if (!effectiveUntil) return true;
+  return periodEndDate <= effectiveUntil;
+}
+
 /** Salinan profil dengan tunjangan tetap kehadiran = 0 bila komponen belum berlaku pada tanggal tsb. */
 export function withFixedAttendanceForDate<T extends { tunjangan_kehadiran_tetap?: number | null }>(profile: T, active: boolean): T {
   return active ? profile : { ...profile, tunjangan_kehadiran_tetap: 0 };

@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import {
-  isFixedAttendanceAllowanceActive, withFixedAttendanceForDate,
+  isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive, withFixedAttendanceForDate,
   proratedFixedAttendance, defaultFixedAttendanceFor, getFixedAttendanceWarning, isBoardMember,
 } from './fixedAttendanceAllowance.ts';
 import {
@@ -10,6 +10,7 @@ import { splitBpjsKtEmployee } from './payrollCalculation.ts';
 
 // Nilai uji saja; nilai sebenarnya ada di system_settings / policy_parameters.
 const FROM = '2026-12-21';
+const UNTIL = '2026-12-20';
 const config = { base_calculation: 'basic_plus_fixed', fixed_allowance_components: { jabatan: true, komunikasi: false, operasional: true, kehadiran_tetap: true } };
 const profile = { basic_salary: 5000000, tunjangan_jabatan: 500000, tunjangan_operasional: 1000000, tunjangan_kehadiran_tetap: 700000 };
 
@@ -17,6 +18,12 @@ test('komponen aktif mulai periode Januari 2027 (akhir periode 20 Jan), tidak un
   expect(isFixedAttendanceAllowanceActive('2026-12-20', FROM)).toBe(false);
   expect(isFixedAttendanceAllowanceActive('2027-01-20', FROM)).toBe(true);
   expect(isFixedAttendanceAllowanceActive('2027-01-20', null)).toBe(false);
+});
+
+test('tunjangan kehadiran lama hanya sampai effective_until', () => {
+  expect(isLegacyAttendanceAllowanceActive('2026-12-20', UNTIL)).toBe(true);
+  expect(isLegacyAttendanceAllowanceActive('2027-01-20', UNTIL)).toBe(false);
+  expect(isLegacyAttendanceAllowanceActive('2027-01-20', undefined)).toBe(true);
 });
 
 test('upah tetap 2027 memasukkan tunjangan tetap kehadiran; 2026 tidak berubah', () => {

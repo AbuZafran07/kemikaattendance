@@ -100,6 +100,12 @@ test('flag BPJS kehadiran_tetap aktif tanpa mengubah flag lain', async () => {
   expect((await setting('bpjs_config')).fixed_allowance_components).toEqual({ jabatan: true, komunikasi: false, operasional: true, kehadiran_tetap: true });
 });
 
+test('tunjangan kehadiran lama berhenti sehari sebelum PP 2027 (dari policy_parameters_config)', async () => {
+  const v = await setting('attendance_allowance');
+  expect(v.effective_until).toBe('2026-12-20');
+  expect(v.max_amount).toBe(500000);
+});
+
 test('karyawan tidak bisa mengubah tunjangan tetap kehadiran sendiri, kolom bebas tetap bisa', async () => {
   await db.exec(`UPDATE public.profiles SET tunjangan_kehadiran_tetap = 700000 WHERE id = '${wfo}'`);
   await db.exec('BEGIN');

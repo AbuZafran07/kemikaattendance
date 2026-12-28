@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { leaveRequestSchema, LeaveRequestFormData } from "@/lib/validationSchemas";
 import { useLeavePolicy } from "@/hooks/usePolicySettings";
+import { countLeaveWorkingDays } from "@/lib/holidays";
 import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
@@ -198,33 +199,10 @@ const LeaveRequest = () => {
     }
   }, [leaveType, form]);
 
-  // Calculate working days only (exclude Saturday, Sunday, and national holidays)
-  const calculateWorkingDays = (start: string, end: string, holidayList: Holiday[]) => {
-    if (!start || !end) return 0;
-    const startDateObj = new Date(start);
-    const endDateObj = new Date(end);
-    
-    if (endDateObj < startDateObj) return 0;
-    
-    // Create a Set of holiday dates for quick lookup (format: YYYY-MM-DD)
-    const holidayDates = new Set(holidayList.map(h => h.date));
-    
-    let workingDays = 0;
-    const currentDate = new Date(startDateObj);
-    
-    while (currentDate <= endDateObj) {
-      const dayOfWeek = currentDate.getDay();
-      const dateStr = currentDate.toISOString().split('T')[0]; // Format: YYYY-MM-DD
-      
-      // Skip if Saturday (6), Sunday (0), or a national holiday
-      if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidayDates.has(dateStr)) {
-        workingDays++;
-      }
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-    
-    return workingDays;
-  };
+  // Hari kerja saja: Senin–Jumat di luar libur nasional & cuti bersama (sama dengan SQL
+  // split_leave_days_by_year). Cuti bersama tidak memotong cuti tahunan.
+  const calculateWorkingDays = (start: string, end: string, holidayList: Holiday[]) =>
+    countLeaveWorkingDays(start, end, holidayList);
 
   const totalDays = useMemo(() => {
     // Izin khusus: jatah tetap per-kejadian (kalender), bukan hitungan hari kerja

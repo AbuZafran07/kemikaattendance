@@ -1,3 +1,4 @@
+import type { Holiday } from "@/lib/holidays";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,11 +26,6 @@ import { expandBookingDays, getVehicleDayStatus, getVehicleDayColorClass, aggreg
 /** Opsi "Semua mobil" pada pemilih mobil tab Mobil — agregat ketersediaan lintas seluruh armada aktif. */
 const ALL_VEHICLES_VALUE = "__all__";
 
-interface Holiday {
-  id: string;
-  name: string;
-  date: string;
-}
 
 interface SpecialPeriod {
   name: string;
@@ -418,7 +414,7 @@ const CompanyCalendar = ({ activeTab, onTabChange }: CompanyCalendarProps) => {
     setAddingEvent(true);
     try {
       const dateStr = format(addEventDate, "yyyy-MM-dd");
-      const newHoliday: Holiday = { id: crypto.randomUUID(), name: newEventTitle.trim(), date: dateStr };
+      const newHoliday: Holiday = { id: crypto.randomUUID(), name: newEventTitle.trim(), date: dateStr, type: "libur_nasional" };
       const updatedHolidays = [...holidays, newHoliday];
       const updatedConfig = { ...(fullOvertimeConfig || {}), holidays: updatedHolidays };
 

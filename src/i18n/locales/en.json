@@ -2254,5 +2254,13 @@
     "generateMissingCount": "{{count}} WFO employees have no fixed attendance allowance yet.",
     "legacyStoppedBanner": "The variable attendance allowance stops from the January 2027 period and is replaced by the Fixed Attendance Allowance on the employee profile.",
     "legacyStoppedDetail": "Applies up to the period ending {{date}}. Late records are still used for warning letters/fines. The cut-off day can still be changed."
+  },
+  "holidayTypes": {
+    "title": "Public Holidays & Collective Leave",
+    "description": "Manage public holidays and collective leave days. Neither is a working day and neither reduces annual leave.",
+    "typeLabel": "Type",
+    "libur_nasional": "Public Holiday",
+    "cuti_bersama": "Collective Leave",
+    "footnote": "Public holidays & collective leave are not working days (leave days, absence, attendance reminders). The holiday overtime rate applies to public holidays only; working on a collective leave day is paid as a normal working day. API data is marked Public Holiday; change collective leave days manually."
   }
 }

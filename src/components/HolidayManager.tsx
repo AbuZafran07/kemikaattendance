@@ -13,12 +13,15 @@ import { id } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { useTranslation } from "react-i18next";
+import { HOLIDAY_TYPES, holidayType, type Holiday, type HolidayType } from "@/lib/holidays";
 
-export interface Holiday {
-  id: string;
-  name: string;
-  date: string;
-}
+export type { Holiday } from "@/lib/holidays";
+
+/** Kolom "Jenis" pada impor Excel/JSON: terima kode atau label ("Cuti Bersama"). */
+const parseHolidayType = (raw: unknown): HolidayType =>
+  String(raw ?? "").toLowerCase().replace(/[\s-]+/g, "_").includes("cuti_bersama") ? "cuti_bersama" : "libur_nasional";
 
 interface HolidayManagerProps {
   holidays: Holiday[];
@@ -27,11 +30,26 @@ interface HolidayManagerProps {
 
 export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerProps) {
   const { toast } = useToast();
-  const [newHoliday, setNewHoliday] = useState({ name: "", date: "" });
+  const { t } = useTranslation();
+  const [newHoliday, setNewHoliday] = useState<{ name: string; date: string; type: HolidayType }>({ name: "", date: "", type: "libur_nasional" });
   const [isFetching, setIsFetching] = useState(false);
   const [fetchYear, setFetchYear] = useState(String(new Date().getFullYear()));
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", date: "" });
+  const [editForm, setEditForm] = useState<{ name: string; date: string; type: HolidayType }>({ name: "", date: "", type: "libur_nasional" });
+  const typeLabel = (h: Pick<Holiday, "type">) => t(`holidayTypes.${holidayType(h)}`);
+  const typeBadge = (h: Pick<Holiday, "type">) => (
+    <Badge variant={holidayType(h) === "cuti_bersama" ? "secondary" : "outline"} className="text-[10px] whitespace-nowrap">
+      {typeLabel(h)}
+    </Badge>
+  );
+  const typeSelect = (value: HolidayType, onChange: (v: HolidayType) => void, className = "h-9") => (
+    <Select value={value} onValueChange={(v) => onChange(v as HolidayType)}>
+      <SelectTrigger className={className}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {HOLIDAY_TYPES.map((ty) => <SelectItem key={ty} value={ty}>{t(`holidayTypes.${ty}`)}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
 
   const availableYears = useMemo(() => {
     const years = new Set<number>();
@@ -62,6 +80,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
           id: crypto.randomUUID(),
           name: h.name,
           date: newDate,
+          type: holidayType(h),
         });
         added++;
       }
@@ -94,7 +113,8 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
         throw new Error(data?.error || error?.message || "Gagal mengambil data");
       }
 
-      const fetched: Holiday[] = data.holidays;
+      // API tidak membedakan cuti bersama: default libur nasional, HR mengubah manual.
+      const fetched: Holiday[] = (data.holidays as Holiday[]).map((h) => ({ ...h, type: holidayType(h) }));
       const existingDates = new Set(holidays.map(h => h.date));
       let added = 0;
       const merged = [...holidays];
@@ -137,10 +157,11 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
       id: crypto.randomUUID(),
       name: newHoliday.name.trim(),
       date: newHoliday.date,
+      type: newHoliday.type,
     };
 
     onHolidaysChange([...holidays, holiday].sort((a, b) => a.date.localeCompare(b.date)));
-    setNewHoliday({ name: "", date: "" });
+    setNewHoliday({ name: "", date: "", type: newHoliday.type });
   };
 
   const handleRemoveHoliday = (id: string) => {
@@ -149,22 +170,22 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
 
   const handleStartEdit = (holiday: Holiday) => {
     setEditingId(holiday.id);
-    setEditForm({ name: holiday.name, date: holiday.date });
+    setEditForm({ name: holiday.name, date: holiday.date, type: holidayType(holiday) });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setEditForm({ name: "", date: "" });
+    setEditForm({ name: "", date: "", type: "libur_nasional" });
   };
 
   const handleSaveEdit = () => {
     if (!editingId || !editForm.name.trim() || !editForm.date) return;
     const updated = holidays.map(h =>
-      h.id === editingId ? { ...h, name: editForm.name.trim(), date: editForm.date } : h
+      h.id === editingId ? { ...h, name: editForm.name.trim(), date: editForm.date, type: editForm.type } : h
     );
     onHolidaysChange(updated.sort((a, b) => a.date.localeCompare(b.date)));
     setEditingId(null);
-    setEditForm({ name: "", date: "" });
+    setEditForm({ name: "", date: "", type: "libur_nasional" });
     toast({ title: "Berhasil", description: "Data hari libur diperbarui. Jangan lupa simpan perubahan." });
   };
 
@@ -188,11 +209,9 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Calendar className="h-5 w-5" />
-          Daftar Hari Libur Nasional
+          {t("holidayTypes.title")}
         </CardTitle>
-        <CardDescription>
-          Kelola daftar hari libur nasional untuk perhitungan lembur dan validasi pengajuan
-        </CardDescription>
+        <CardDescription>{t("holidayTypes.description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Auto-fetch from API */}
@@ -268,6 +287,10 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
               onChange={(e) => setNewHoliday({ ...newHoliday, date: e.target.value })}
             />
           </div>
+          <div className="w-full sm:w-44 space-y-2">
+            <Label>{t("holidayTypes.typeLabel")}</Label>
+            {typeSelect(newHoliday.type, (v) => setNewHoliday({ ...newHoliday, type: v }))}
+          </div>
           <div className="flex items-end">
             <Button
               onClick={handleAddHoliday}
@@ -288,6 +311,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                   <TableRow>
                     <TableHead>Nama Hari Libur</TableHead>
                     <TableHead>Tanggal</TableHead>
+                    <TableHead>{t("holidayTypes.typeLabel")}</TableHead>
                     <TableHead className="w-24 text-right">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -311,6 +335,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                               className="h-8 text-sm w-40"
                             />
                           </TableCell>
+                          <TableCell>{typeSelect(editForm.type, (v) => setEditForm({ ...editForm, type: v }), "h-8 text-xs w-40")}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
                               <Button
@@ -336,6 +361,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                         <>
                           <TableCell className="font-medium">{holiday.name}</TableCell>
                           <TableCell>{formatDate(holiday.date)}</TableCell>
+                          <TableCell>{typeBadge(holiday)}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
                               <Button
@@ -410,6 +436,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
               const data = holidays.map(h => ({
                 "Nama Hari Libur": h.name,
                 "Tanggal": h.date,
+                "Jenis": typeLabel(h),
               }));
               exportToExcelFile(data, "Hari Libur", `hari-libur-${new Date().toISOString().slice(0, 10)}.xlsx`);
             }}
@@ -442,7 +469,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                     const merged = [...holidays];
                     valid.forEach((h: any) => {
                       if (!existingDates.has(h.date)) {
-                        merged.push({ id: crypto.randomUUID(), name: h.name, date: h.date });
+                        merged.push({ id: crypto.randomUUID(), name: h.name, date: h.date, type: parseHolidayType(h.type) });
                         existingDates.add(h.date);
                         added++;
                       }
@@ -482,12 +509,14 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                   const sheet = workbook.worksheets[0];
                   if (!sheet) throw new Error("File Excel kosong");
 
-                  const rows: { name: string; date: string }[] = [];
+                  const rows: { name: string; date: string; type: HolidayType }[] = [];
                   let nameCol = -1;
                   let dateCol = -1;
+                  let typeCol = -1;
 
                   sheet.getRow(1).eachCell((cell, colNumber) => {
                     const val = String(cell.value ?? "").toLowerCase().trim();
+                    if (val.includes("jenis") || val.includes("type")) { typeCol = colNumber; return; }
                     if (val.includes("nama") || val.includes("name") || val.includes("libur")) nameCol = colNumber;
                     if (val.includes("tanggal") || val.includes("date")) dateCol = colNumber;
                   });
@@ -508,7 +537,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                       else date = dateVal.trim();
                     }
                     if (name && date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-                      rows.push({ name, date });
+                      rows.push({ name, date, type: typeCol > 0 ? parseHolidayType(row.getCell(typeCol).value) : "libur_nasional" });
                     }
                   });
 
@@ -519,7 +548,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
                   const merged = [...holidays];
                   rows.forEach(r => {
                     if (!existingDates.has(r.date)) {
-                      merged.push({ id: crypto.randomUUID(), name: r.name, date: r.date });
+                      merged.push({ id: crypto.randomUUID(), name: r.name, date: r.date, type: r.type });
                       existingDates.add(r.date);
                       added++;
                     }
@@ -541,9 +570,7 @@ export function HolidayManager({ holidays, onHolidaysChange }: HolidayManagerPro
           </Button>
         </div>
 
-        <p className="text-xs text-muted-foreground">
-          Daftar hari libur ini digunakan untuk menentukan tarif lembur (multiplier hari libur) dan validasi pengajuan lembur di hari libur.
-        </p>
+        <p className="text-xs text-muted-foreground">{t("holidayTypes.footnote")}</p>
       </CardContent>
     </Card>
   );

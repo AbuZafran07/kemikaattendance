@@ -1200,9 +1200,9 @@
       "selectJabatan": "Select Position",
       "selectDepartemen": "Select Department",
       "selectWorkType": "Select Work Type",
-      "wfo": "WFO (Work From Office)",
-      "wfa": "Hybrid (Work From Anywhere)",
-      "hybridHint": "Hybrid: Can check in from anywhere",
+      "wfo": "WFO (office required)",
+      "hybrid": "Hybrid (office/customer visits when assigned)",
+      "hybridHint": "Hybrid: attendance still required, may check in outside the office",
       "address": "Address",
       "cancel": "Cancel",
       "save": "Save",
@@ -2027,7 +2027,6 @@
       "listHint": "Separate with commas, e.g. 30, 7",
       "workTypes": {
         "wfo": "WFO (office required)",
-        "wfa": "WFA",
         "hybrid": "Hybrid"
       }
     },

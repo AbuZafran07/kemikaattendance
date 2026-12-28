@@ -37,6 +37,7 @@ import { ExtendContractDialog } from "@/components/ExtendContractDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { EmployeeTrainings } from "@/components/EmployeeTrainings";
 import { EmployeeAssets } from "@/components/EmployeeAssets";
+import { isHybridWorkType, workTypeLabel } from "@/lib/workType";
 
 interface EmployeeDetailDialogProps {
   open: boolean;
@@ -257,7 +258,7 @@ export const EmployeeDetailDialog = ({
                   : employee.status}
               </Badge>
               {employeeRoles[employee.id] === "admin" && <Badge variant="destructive">Admin</Badge>}
-              {employee.work_type === "wfa" ? (
+              {isHybridWorkType(employee.work_type) ? (
                 <Badge variant="secondary">Hybrid</Badge>
               ) : (
                 <Badge variant="outline">WFO</Badge>
@@ -320,7 +321,7 @@ export const EmployeeDetailDialog = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <InfoItem icon={Briefcase} label="Jabatan" value={employee.jabatan} />
                 <InfoItem icon={Building2} label="Departemen" value={employee.departemen} />
-                <InfoItem icon={Laptop} label="Tipe Kerja" value={employee.work_type === "wfa" ? "Hybrid" : "WFO"} />
+                <InfoItem icon={Laptop} label="Tipe Kerja" value={workTypeLabel(employee.work_type)} />
                 <InfoItem icon={Shield} label="Role" value={(employeeRoles[employee.id] || "employee")} />
               </div>
             </div>

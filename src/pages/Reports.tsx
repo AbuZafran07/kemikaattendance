@@ -21,6 +21,7 @@ import { formatAttendanceStatus, formatLeaveType } from "@/lib/statusUtils";
 import { isWeekend } from "@/hooks/usePolicySettings";
 import { isAttendanceExempt } from "@/lib/employeeFilters";
 import { buildAttendanceReportRows } from "@/lib/attendanceReportRows";
+import { workTypeLabel } from "@/lib/workType";
 
 const loadImageAsBase64 = (src: string): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -386,7 +387,7 @@ export default function Reports() {
           Jabatan: emp.jabatan || "-",
           Status: emp.status || "-",
           "Tipe Kontrak": emp.contract_type || "-",
-          "Tipe Kerja": emp.work_type || "-",
+          "Tipe Kerja": emp.work_type ? workTypeLabel(emp.work_type) : "-",
           "Tanggal Bergabung": emp.join_date || "-",
           "Tanggal Resign": emp.status === "Resigned" && emp.resign_date ? emp.resign_date : "-",
           "Kuota Cuti Tahunan": emp.annual_leave_quota ?? 0,

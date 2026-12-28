@@ -50,7 +50,7 @@ const FIELDS: FieldDef[] = [
   { key: "jabatan", label: "Jabatan", type: "string" },
   { key: "departemen", label: "Departemen", type: "string" },
   { key: "status", label: "Status (Active/Inactive)", type: "string" },
-  { key: "work_type", label: "Tipe Kerja (wfo/wfa/hybrid)", type: "string" },
+  { key: "work_type", label: "Tipe Kerja (wfo/hybrid)", type: "string" },
   { key: "contract_type", label: "Kontrak (permanent/contract/probation)", type: "string" },
   { key: "join_date", label: "Tgl Bergabung (YYYY-MM-DD)", type: "date" },
   { key: "resign_date", label: "Tgl Resign (YYYY-MM-DD)", type: "date" },

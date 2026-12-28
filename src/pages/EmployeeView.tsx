@@ -35,6 +35,7 @@ import MarqueeBanner from "@/components/MarqueeBanner";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import MyDelegatedTasks from "@/components/MyDelegatedTasks";
 import TodayVehicleCard from "@/components/TodayVehicleCard";
+import { isHybridWorkType } from "@/lib/workType";
 
 // Office coordinates and work hours will be fetched from system settings
 
@@ -416,7 +417,7 @@ const EmployeeView = () => {
       }
 
       // Check if user is a hybrid worker (can check in from anywhere)
-      const isHybridWorker = profile?.work_type === 'wfa';
+      const isHybridWorker = isHybridWorkType(profile?.work_type);
 
       let nearestOffice: {
         name: string;
@@ -563,7 +564,7 @@ const EmployeeView = () => {
       const location = await getCurrentLocation();
 
       // Check if user is a hybrid worker (can check out from anywhere)
-      const isHybridWorker = profile?.work_type === 'wfa';
+      const isHybridWorker = isHybridWorkType(profile?.work_type);
 
       // Find nearest office for notes
       let nearestOffice: {

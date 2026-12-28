@@ -1200,9 +1200,9 @@
       "selectJabatan": "Pilih Jabatan",
       "selectDepartemen": "Pilih Departemen",
       "selectWorkType": "Pilih Tipe Kerja",
-      "wfo": "WFO (Work From Office)",
-      "wfa": "Hybrid (Work From Anywhere)",
-      "hybridHint": "Hybrid: Bisa absen dari mana saja",
+      "wfo": "WFO (wajib di kantor)",
+      "hybrid": "Hybrid (ke kantor/pelanggan bila ditugaskan)",
+      "hybridHint": "Hybrid: tetap wajib absen, boleh di luar area kantor",
       "address": "Alamat",
       "cancel": "Batal",
       "save": "Simpan",
@@ -2027,7 +2027,6 @@
       "listHint": "Pisahkan dengan koma, mis. 30, 7",
       "workTypes": {
         "wfo": "WFO (wajib ke kantor)",
-        "wfa": "WFA",
         "hybrid": "Hybrid"
       }
     },

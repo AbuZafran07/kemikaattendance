@@ -48,6 +48,7 @@ import { employeeSchema, employeeEditSchema } from "@/lib/validationSchemas";
 import { compressEmployeePhoto, blobToFile } from "@/lib/imageCompression";
 import logger from "@/lib/logger";
 import { exportToExcelFile } from "@/lib/excelExport";
+import { isHybridWorkType, normalizeWorkType, workTypeLabel } from "@/lib/workType";
 
 const Employees = () => {
   const { departments: DEPARTMENT_OPTIONS, jabatanOptions: JABATAN_OPTIONS } = useDepartmentJabatan();
@@ -425,7 +426,7 @@ const Employees = () => {
       phone: employee.phone || "",
       address: employee.address || "",
       status: employee.status || "Active",
-      work_type: employee.work_type || "wfo",
+      work_type: normalizeWorkType(employee.work_type),
       basic_salary: String(employee.basic_salary || ""),
       ptkp_status: employee.ptkp_status || "TK/0",
       tunjangan_komunikasi: String(employee.tunjangan_komunikasi || ""),
@@ -682,7 +683,7 @@ const Employees = () => {
         "Telepon": emp.phone || "-",
         "Alamat": emp.address || "-",
         "Status": emp.status || "Active",
-        "Tipe Kerja": emp.work_type === "wfa" ? "WFA" : emp.work_type === "hybrid" ? "Hybrid" : "WFO",
+        "Tipe Kerja": workTypeLabel(emp.work_type),
         "Tanggal Masuk": fmtDate(emp.join_date),
         "Tanggal Resign": emp.resign_date ? fmtDate(emp.resign_date) : "-",
         "Keterangan Resign": emp.resign_notes || "-",
@@ -908,12 +909,12 @@ const Employees = () => {
                           <SelectValue placeholder="Pilih Tipe Kerja" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="wfo">WFO (Work From Office)</SelectItem>
-                          <SelectItem value="wfa">Hybrid (Work From Anywhere)</SelectItem>
+                          <SelectItem value="wfo">WFO (wajib di kantor)</SelectItem>
+                          <SelectItem value="hybrid">Hybrid (ke kantor/pelanggan bila ditugaskan)</SelectItem>
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground">
-                        Hybrid: Bisa absen dari mana saja
+                        Hybrid: tetap wajib absen, boleh di luar area kantor
                       </p>
                     </div>
                     <div className="space-y-2 col-span-2">
@@ -1127,12 +1128,12 @@ const Employees = () => {
                       <SelectValue placeholder="Pilih Tipe Kerja" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="wfo">WFO (Work From Office)</SelectItem>
-                      <SelectItem value="wfa">Hybrid (Work From Anywhere)</SelectItem>
+                      <SelectItem value="wfo">WFO (wajib di kantor)</SelectItem>
+                      <SelectItem value="hybrid">Hybrid (ke kantor/pelanggan bila ditugaskan)</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Hybrid: Bisa absen dari mana saja
+                    Hybrid: tetap wajib absen, boleh di luar area kantor
                   </p>
                 </div>
 
@@ -1470,7 +1471,7 @@ const Employees = () => {
                                 Admin
                               </Badge>
                             )}
-                            {employee.work_type === 'wfa' && (
+                            {isHybridWorkType(employee.work_type) && (
                               <Badge variant="secondary" className="text-xs">
                                 <MapPin className="h-3 w-3 mr-1" />
                                 Hybrid

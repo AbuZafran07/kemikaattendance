@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import logger from "@/lib/logger";
+import { isHybridWorkType } from '@/lib/workType';
 
 interface OfficeLocation {
   id: string;
@@ -56,7 +57,7 @@ export async function isHybridWorker(userId: string): Promise<boolean> {
     return false;
   }
 
-  return data.work_type === 'wfa';
+  return isHybridWorkType(data.work_type);
 }
 
 // Validate GPS coordinates against all office locations

@@ -146,6 +146,13 @@ export const employeeEditSchema = z.object({
       message: 'Tunjangan operasional harus antara 0 dan 100.000.000',
     })
     .optional(),
+  tunjangan_kehadiran_tetap: z
+    .union([z.string(), z.number()])
+    .transform(val => Number(val))
+    .refine(val => !isNaN(val) && val >= 0 && val <= 100000000, {
+      message: 'Tunjangan tetap kehadiran harus antara 0 dan 100.000.000',
+    })
+    .optional(),
 });
 
 export const leaveRequestSchema = z.object({

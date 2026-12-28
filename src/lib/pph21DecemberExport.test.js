@@ -124,3 +124,29 @@ test('helpers: kehadiran min 0, kategori TER, nama sheet aman & unik, seleksi ka
   expect(shouldIncludeEmployee(6, false)).toBe(false);
   expect(shouldIncludeEmployee(6, true)).toBe(true);
 });
+
+test('Tunj. Tetap Kehadiran: kolom tersendiri, tidak ikut terhitung di Tunj. Kehadiran lama', () => {
+  const r2027 = { ...row(1, { basic_salary: 5000000, kehadiran: 0, ptkp_status: 'TK/0', pph21_monthly: 0, bpjs_jkk_employer: 0, bpjs_jkm_employer: 0, bpjs_kes_employer: 0, bpjs_ketenagakerjaan: 0, bpjs_kesehatan: 0 }) };
+  r2027.tunjangan_kehadiran_tetap = 700000;
+  r2027.allowance += 700000;
+  expect(getAttendanceAllowance(r2027)).toBe(0);
+  // Data 2026 tanpa kolom baru: hasil sama seperti sebelumnya.
+  expect(getAttendanceAllowance(budiRows[2])).toBe(400000);
+});
+
+test('workbook: kolom & rumus mengikuti INCOME_COLS (Tunj. Tetap Kehadiran setelah Gaji Pokok)', async () => {
+  const { buildPph21Workbook } = await import('./pph21DecemberWorkbook');
+  const sheet = buildEmployeePph21Sheet({ userId: 'b', name: 'Budi Santoso', year: 2026, rows: budiRows, bpjsConfig }, config);
+  const wb = await buildPph21Workbook([sheet], { month: 12, year: 2026, config });
+  const ws = wb.getWorksheet('Budi Santoso');
+  expect(ws.getCell('B7').value).toBe('Gaji Pokok');
+  expect(ws.getCell('C7').value).toBe('Tunj. Tetap Kehadiran');
+  expect(ws.getCell('D7').value).toBe('Tunjangan Kehadiran');
+  expect(ws.getCell('P7').value).toBe('Pengembalian Employee');
+  expect(ws.getCell('Q7').value).toBe('JKK 0,24%');
+  expect(ws.getCell('C8').value).toBe(0);
+  // Bruto pajak = penghasilan + JKK + JKM + Kesehatan perusahaan; THP = penghasilan − BPJS karyawan − potongan − PPh.
+  expect(ws.getCell('AA8').value).toEqual({ formula: 'SUM(B8:P8)+Q8+R8+U8' });
+  expect(ws.getCell('AD19').value).toEqual({ formula: 'SUM(B19:P19)-V19-W19-X19-Y19-AC19' });
+  expect(ws.getCell('AC19').value.formula).toMatch(/^AH\d+$/);
+});

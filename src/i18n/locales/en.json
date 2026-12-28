@@ -953,7 +953,8 @@
     "pphMonthly": "PPh 21 / month",
     "companyContrib": "Company Contribution",
     "takeHome": "Take Home Pay",
-    "downloadPdf": "Download Pay Slip PDF"
+    "downloadPdf": "Download Pay Slip PDF",
+    "fixedAttendanceAllowance": "Fixed Attendance Allow."
   },
   "empLoan": {
     "title": "My Loans",
@@ -1200,9 +1201,9 @@
       "selectJabatan": "Select Position",
       "selectDepartemen": "Select Department",
       "selectWorkType": "Select Work Type",
-      "wfo": "WFO (Work From Office)",
-      "wfa": "Hybrid (Work From Anywhere)",
-      "hybridHint": "Hybrid: Can check in from anywhere",
+      "wfo": "WFO (office required)",
+      "hybrid": "Hybrid (office/customer visits when assigned)",
+      "hybridHint": "Hybrid: attendance still required, may check in outside the office",
       "address": "Address",
       "cancel": "Cancel",
       "save": "Save",
@@ -1530,7 +1531,8 @@
       "jkk": "JKK (0.24%)",
       "jkm": "JKM (0.3%)",
       "thp": "Take Home Pay",
-      "downloadPdf": "Download Payslip PDF"
+      "downloadPdf": "Download Payslip PDF",
+      "tunjKehadiranTetap": "Fixed Attendance Allow."
     },
     "deductionDialog": {
       "title": "Additional Employee Deductions",
@@ -2027,7 +2029,6 @@
       "listHint": "Separate with commas, e.g. 30, 7",
       "workTypes": {
         "wfo": "WFO (office required)",
-        "wfa": "WFA",
         "hybrid": "Hybrid"
       }
     },
@@ -2241,5 +2242,17 @@
         }
       }
     }
+  },
+  "fixedAttendance": {
+    "label": "Fixed Attendance Allowance (Rp)",
+    "shortLabel": "Fixed Attendance",
+    "hint": "Fixed monthly wage, effective from the January 2027 period. Prorated when payroll is generated.",
+    "warningHybrid": "Hybrid employees do not receive the fixed attendance allowance (Company Regulation Article 21). Make sure this is intentional.",
+    "warningMissing": "Fixed attendance allowance has not been filled in.",
+    "generateWarningTitle": "Check fixed attendance allowance",
+    "generateHybridCount": "{{count}} hybrid employees receive the fixed attendance allowance (Company Regulation Article 21); make sure this is intentional.",
+    "generateMissingCount": "{{count}} WFO employees have no fixed attendance allowance yet.",
+    "legacyStoppedBanner": "The variable attendance allowance stops from the January 2027 period and is replaced by the Fixed Attendance Allowance on the employee profile.",
+    "legacyStoppedDetail": "Applies up to the period ending {{date}}. Late records are still used for warning letters/fines. The cut-off day can still be changed."
   }
 }

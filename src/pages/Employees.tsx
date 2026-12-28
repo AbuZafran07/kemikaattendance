@@ -48,6 +48,10 @@ import { employeeSchema, employeeEditSchema } from "@/lib/validationSchemas";
 import { compressEmployeePhoto, blobToFile } from "@/lib/imageCompression";
 import logger from "@/lib/logger";
 import { exportToExcelFile } from "@/lib/excelExport";
+import { isHybridWorkType, normalizeWorkType, workTypeLabel } from "@/lib/workType";
+import { FixedAttendanceField } from "@/components/FixedAttendanceField";
+import { useFixedAttendancePolicy } from "@/hooks/useFixedAttendancePolicy";
+import { defaultFixedAttendanceFor } from "@/lib/fixedAttendanceAllowance";
 
 const Employees = () => {
   const { departments: DEPARTMENT_OPTIONS, jabatanOptions: JABATAN_OPTIONS } = useDepartmentJabatan();
@@ -88,7 +92,11 @@ const Employees = () => {
     address: "",
     join_date: new Date().toISOString().split('T')[0],
     work_type: "wfo",
+    tunjangan_kehadiran_tetap: "",
   });
+  // Nilai awal tunjangan tetap kehadiran dari parameter; berhenti mengikuti default setelah diubah manual.
+  const fixedAttendancePolicy = useFixedAttendancePolicy();
+  const [fixedAttendanceTouched, setFixedAttendanceTouched] = useState(false);
 
   const [editFormData, setEditFormData] = useState({
     email: "",
@@ -105,6 +113,7 @@ const Employees = () => {
     tunjangan_komunikasi: "",
     tunjangan_jabatan: "",
     tunjangan_operasional: "",
+    tunjangan_kehadiran_tetap: "",
     bpjs_kesehatan_enabled: true,
     bpjs_ketenagakerjaan_enabled: true,
     contract_type: "permanent",
@@ -122,6 +131,13 @@ const Employees = () => {
     fetchEmployees();
     fetchEmployeeRoles();
   }, []);
+
+  useEffect(() => {
+    if (!isDialogOpen || fixedAttendanceTouched || !fixedAttendancePolicy) return;
+    const amount = defaultFixedAttendanceFor(formData.work_type, fixedAttendancePolicy.defaultAmount, fixedAttendancePolicy.excludedWorkTypes);
+    const next = amount > 0 ? String(amount) : "";
+    setFormData((prev) => (prev.tunjangan_kehadiran_tetap === next ? prev : { ...prev, tunjangan_kehadiran_tetap: next }));
+  }, [isDialogOpen, formData.work_type, fixedAttendanceTouched, fixedAttendancePolicy]);
 
   const fetchEmployeeRoles = async () => {
     const { data } = await supabase
@@ -277,6 +293,14 @@ const Employees = () => {
 
       const userId = data?.userId;
 
+      // Tunjangan Tetap Kehadiran disimpan setelah akun dibuat (edge function hanya menerima data dasar).
+      const fixedAttendance = Number(formData.tunjangan_kehadiran_tetap) || 0;
+      if (userId && fixedAttendance > 0) {
+        const { error: faError } = await supabase.from('profiles')
+          .update({ tunjangan_kehadiran_tetap: fixedAttendance }).eq('id', userId);
+        if (faError) throw faError;
+      }
+
       // Upload photo if exists
       if (userId && photoFile) {
         const photoUrl = await uploadPhoto(userId);
@@ -379,6 +403,7 @@ const Employees = () => {
           tunjangan_komunikasi: (result.data.tunjangan_komunikasi ?? (Number(editFormData.tunjangan_komunikasi) || 0)),
           tunjangan_jabatan: (result.data.tunjangan_jabatan ?? (Number(editFormData.tunjangan_jabatan) || 0)),
           tunjangan_operasional: (result.data.tunjangan_operasional ?? (Number(editFormData.tunjangan_operasional) || 0)),
+          tunjangan_kehadiran_tetap: (result.data.tunjangan_kehadiran_tetap ?? (Number(editFormData.tunjangan_kehadiran_tetap) || 0)),
            bpjs_kesehatan_enabled: editFormData.bpjs_kesehatan_enabled,
            bpjs_ketenagakerjaan_enabled: editFormData.bpjs_ketenagakerjaan_enabled,
           contract_type: editFormData.contract_type,
@@ -425,12 +450,13 @@ const Employees = () => {
       phone: employee.phone || "",
       address: employee.address || "",
       status: employee.status || "Active",
-      work_type: employee.work_type || "wfo",
+      work_type: normalizeWorkType(employee.work_type),
       basic_salary: String(employee.basic_salary || ""),
       ptkp_status: employee.ptkp_status || "TK/0",
       tunjangan_komunikasi: String(employee.tunjangan_komunikasi || ""),
       tunjangan_jabatan: String(employee.tunjangan_jabatan || ""),
       tunjangan_operasional: String(employee.tunjangan_operasional || ""),
+      tunjangan_kehadiran_tetap: String(employee.tunjangan_kehadiran_tetap || ""),
       bpjs_kesehatan_enabled: employee.bpjs_kesehatan_enabled !== false,
       bpjs_ketenagakerjaan_enabled: employee.bpjs_ketenagakerjaan_enabled !== false,
       contract_type: employee.contract_type || "permanent",
@@ -466,7 +492,9 @@ const Employees = () => {
       address: "",
       join_date: new Date().toISOString().split('T')[0],
       work_type: "wfo",
+      tunjangan_kehadiran_tetap: "",
     });
+    setFixedAttendanceTouched(false);
     setEditFormData({
       email: "",
       nik: "",
@@ -482,6 +510,7 @@ const Employees = () => {
       tunjangan_komunikasi: "",
       tunjangan_jabatan: "",
       tunjangan_operasional: "",
+      tunjangan_kehadiran_tetap: "",
       bpjs_kesehatan_enabled: true,
       bpjs_ketenagakerjaan_enabled: true,
       contract_type: "permanent",
@@ -682,7 +711,7 @@ const Employees = () => {
         "Telepon": emp.phone || "-",
         "Alamat": emp.address || "-",
         "Status": emp.status || "Active",
-        "Tipe Kerja": emp.work_type === "wfa" ? "WFA" : emp.work_type === "hybrid" ? "Hybrid" : "WFO",
+        "Tipe Kerja": workTypeLabel(emp.work_type),
         "Tanggal Masuk": fmtDate(emp.join_date),
         "Tanggal Resign": emp.resign_date ? fmtDate(emp.resign_date) : "-",
         "Keterangan Resign": emp.resign_notes || "-",
@@ -696,6 +725,7 @@ const Employees = () => {
         "Tunj. Komunikasi": fmtNum(emp.tunjangan_komunikasi),
         "Tunj. Jabatan": fmtNum(emp.tunjangan_jabatan),
         "Tunj. Operasional": fmtNum(emp.tunjangan_operasional),
+        "Tunj. Tetap Kehadiran": fmtNum(emp.tunjangan_kehadiran_tetap),
         "BPJS Kesehatan": fmtBool(emp.bpjs_kesehatan_enabled),
         "BPJS Ketenagakerjaan": fmtBool(emp.bpjs_ketenagakerjaan_enabled),
         "NPWP": emp.npwp || "-",
@@ -908,14 +938,21 @@ const Employees = () => {
                           <SelectValue placeholder="Pilih Tipe Kerja" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="wfo">WFO (Work From Office)</SelectItem>
-                          <SelectItem value="wfa">Hybrid (Work From Anywhere)</SelectItem>
+                          <SelectItem value="wfo">WFO (wajib di kantor)</SelectItem>
+                          <SelectItem value="hybrid">Hybrid (ke kantor/pelanggan bila ditugaskan)</SelectItem>
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground">
-                        Hybrid: Bisa absen dari mana saja
+                        Hybrid: tetap wajib absen, boleh di luar area kantor
                       </p>
                     </div>
+                    <FixedAttendanceField
+                      id="tunjangan_kehadiran_tetap"
+                      value={formData.tunjangan_kehadiran_tetap}
+                      onChange={(v) => { setFixedAttendanceTouched(true); setFormData({ ...formData, tunjangan_kehadiran_tetap: v }); }}
+                      workType={formData.work_type}
+                      departemen={formData.departemen}
+                    />
                     <div className="space-y-2 col-span-2">
                       <Label htmlFor="address">Alamat</Label>
                       <Input
@@ -1127,12 +1164,12 @@ const Employees = () => {
                       <SelectValue placeholder="Pilih Tipe Kerja" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="wfo">WFO (Work From Office)</SelectItem>
-                      <SelectItem value="wfa">Hybrid (Work From Anywhere)</SelectItem>
+                      <SelectItem value="wfo">WFO (wajib di kantor)</SelectItem>
+                      <SelectItem value="hybrid">Hybrid (ke kantor/pelanggan bila ditugaskan)</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Hybrid: Bisa absen dari mana saja
+                    Hybrid: tetap wajib absen, boleh di luar area kantor
                   </p>
                 </div>
 
@@ -1246,6 +1283,14 @@ const Employees = () => {
                     onChange={(e) => setEditFormData({ ...editFormData, tunjangan_operasional: e.target.value })}
                   />
                 </div>
+                <FixedAttendanceField
+                  id="edit_tunjangan_kehadiran_tetap"
+                  value={editFormData.tunjangan_kehadiran_tetap}
+                  onChange={(v) => setEditFormData({ ...editFormData, tunjangan_kehadiran_tetap: v })}
+                  workType={editFormData.work_type}
+                  departemen={editFormData.departemen}
+                  isAdmin={!!editingEmployee && employeeRoles[editingEmployee.id] === 'admin'}
+                />
 
                 <div className="space-y-2 col-span-2">
                   <Label htmlFor="edit_address">Alamat</Label>
@@ -1470,7 +1515,7 @@ const Employees = () => {
                                 Admin
                               </Badge>
                             )}
-                            {employee.work_type === 'wfa' && (
+                            {isHybridWorkType(employee.work_type) && (
                               <Badge variant="secondary" className="text-xs">
                                 <MapPin className="h-3 w-3 mr-1" />
                                 Hybrid

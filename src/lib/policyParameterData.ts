@@ -4,6 +4,7 @@ import {
   type PolicyParameterDefinition,
   type PolicyParameterVersion,
 } from "@/lib/policyParameters";
+import { isFixedAttendanceAllowanceActive, type PolicyEffectiveConfig } from "@/lib/fixedAttendanceAllowance";
 
 // Akses Supabase untuk parameter kebijakan. Logika murni ada di policyParameters.ts.
 
@@ -44,4 +45,29 @@ export async function getPolicyParameter<T = unknown>(key: string, date: string)
   const { data, error } = await supabase.rpc("policy_param", { p_key: key, p_date: date });
   if (error) throw error;
   return (data ?? null) as T | null;
+}
+
+/** system_settings.policy_parameters_config (admin/HR). Melempar error bila belum diisi (migrasi 0027). */
+export async function loadPolicyEffectiveConfig(): Promise<PolicyEffectiveConfig> {
+  const { data, error } = await supabase.from("system_settings").select("value").eq("key", "policy_parameters_config").maybeSingle();
+  if (error) throw error;
+  const value = data?.value as Partial<PolicyEffectiveConfig> | null;
+  if (!value?.pp2027_effective_from) throw new Error("policy_parameters_config.pp2027_effective_from belum diisi");
+  return { pp2027_effective_from: value.pp2027_effective_from, pp2027_first_period: value.pp2027_first_period };
+}
+
+/** Status tunjangan tetap kehadiran pada tanggal tsb + nominal default & pengecualian dari parameter. */
+export async function loadFixedAttendancePolicy(date: string): Promise<{
+  active: boolean;
+  defaultAmount: number;
+  excludedWorkTypes: string[];
+}> {
+  const cfg = await loadPolicyEffectiveConfig();
+  const active = isFixedAttendanceAllowanceActive(date, cfg.pp2027_effective_from);
+  if (!active) return { active, defaultAmount: 0, excludedWorkTypes: [] };
+  const [amount, excluded] = await Promise.all([
+    getPolicyParameter<number>("allowance.fixed_attendance_default", date),
+    getPolicyParameter<string[]>("allowance.fixed_attendance_excluded_work_types", date),
+  ]);
+  return { active, defaultAmount: Number(amount) || 0, excludedWorkTypes: Array.isArray(excluded) ? excluded : [] };
 }

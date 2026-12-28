@@ -26,7 +26,8 @@ import {
   type PolicyParameterVersion,
   type WageEmployee,
 } from "@/lib/policyParameters";
-import type { PolicyParameterSnapshot } from "@/lib/policyParameterData";
+import { loadPolicyEffectiveConfig, type PolicyParameterSnapshot } from "@/lib/policyParameterData";
+import { isFixedAttendanceAllowanceActive, withFixedAttendanceForDate } from "@/lib/fixedAttendanceAllowance";
 import { formatPolicyValue, fromDraft, toDraft, type PolicyDraft } from "@/lib/policyValueDraft";
 import { usePolicyErrorMessage, usePolicyValueLabels } from "@/components/policy/policyText";
 
@@ -55,7 +56,7 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
   const [draft, setDraft] = useState<PolicyDraft | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [umkData, setUmkData] = useState<{ employees: WageEmployee[]; adminIds: Set<string> } | null>(null);
+  const [umkData, setUmkData] = useState<{ employees: WageEmployee[]; adminIds: Set<string>; fixedAttendanceFrom: string | null } | null>(null);
 
   // Isi awal form setiap kali dialog dibuka.
   useEffect(() => {
@@ -80,15 +81,16 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
     Promise.all([
       supabase
         .from("profiles")
-        .select("id, full_name, basic_salary, tunjangan_jabatan, tunjangan_operasional")
+        .select("id, full_name, basic_salary, tunjangan_jabatan, tunjangan_operasional, tunjangan_kehadiran_tetap")
         .eq("status", "Active"),
       getAdminUserIds(),
+      loadPolicyEffectiveConfig().then((c) => c.pp2027_effective_from).catch(() => null),
     ])
-      .then(([{ data }, adminIds]) => {
-        if (!cancelled) setUmkData({ employees: (data ?? []) as WageEmployee[], adminIds });
+      .then(([{ data }, adminIds, fixedAttendanceFrom]) => {
+        if (!cancelled) setUmkData({ employees: (data ?? []) as WageEmployee[], adminIds, fixedAttendanceFrom });
       })
       .catch(() => {
-        if (!cancelled) setUmkData({ employees: [], adminIds: new Set() });
+        if (!cancelled) setUmkData({ employees: [], adminIds: new Set(), fixedAttendanceFrom: null });
       });
     return () => {
       cancelled = true;
@@ -116,7 +118,8 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
   const umkImpact =
     definition.value_kind === "region_amounts" && !validationError && umkData
       ? countEmployeesBelowUmk(umkData.employees, value as Record<string, number>, umkData.adminIds, (emp) =>
-          getFullMonthlyWage(emp, "basic_plus_fixed"),
+          // Tunjangan Tetap Kehadiran ikut upah bila sudah berlaku pada tanggal mulai UMK.
+          getFullMonthlyWage(withFixedAttendanceForDate(emp, isFixedAttendanceAllowanceActive(effectiveFrom, umkData.fixedAttendanceFrom)), "basic_plus_fixed"),
         )
       : null;
 

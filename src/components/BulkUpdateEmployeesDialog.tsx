@@ -50,7 +50,7 @@ const FIELDS: FieldDef[] = [
   { key: "jabatan", label: "Jabatan", type: "string" },
   { key: "departemen", label: "Departemen", type: "string" },
   { key: "status", label: "Status (Active/Inactive)", type: "string" },
-  { key: "work_type", label: "Tipe Kerja (wfo/wfa/hybrid)", type: "string" },
+  { key: "work_type", label: "Tipe Kerja (wfo/hybrid)", type: "string" },
   { key: "contract_type", label: "Kontrak (permanent/contract/probation)", type: "string" },
   { key: "join_date", label: "Tgl Bergabung (YYYY-MM-DD)", type: "date" },
   { key: "resign_date", label: "Tgl Resign (YYYY-MM-DD)", type: "date" },
@@ -61,6 +61,7 @@ const FIELDS: FieldDef[] = [
   // Tunjangan Komunikasi dipindah ke modul Payroll → Tambahan Penghasilan,
   // tidak lagi diekspor/diimpor sebagai Tunjangan Tetap di Detail Karyawan.
   { key: "tunjangan_operasional", label: "Tunjangan Operasional", type: "number", financial: true },
+  { key: "tunjangan_kehadiran_tetap", label: "Tunjangan Tetap Kehadiran", type: "number", financial: true },
   { key: "ptkp_status", label: "Status PTKP", type: "string", financial: true },
   { key: "bpjs_kesehatan_enabled", label: "BPJS Kesehatan (true/false)", type: "boolean", financial: true },
   { key: "bpjs_ketenagakerjaan_enabled", label: "BPJS Ketenagakerjaan (true/false)", type: "boolean", financial: true },
@@ -298,7 +299,8 @@ export const BulkUpdateEmployeesDialog: React.FC<Props> = ({
         const bs = Number(finNew.basic_salary ?? oldEmp.basic_salary ?? 0);
         const tt =
           (facFlags.jabatan ? Number(finNew.tunjangan_jabatan ?? oldEmp.tunjangan_jabatan ?? 0) : 0) +
-          (facFlags.operasional ? Number(finNew.tunjangan_operasional ?? oldEmp.tunjangan_operasional ?? 0) : 0);
+          (facFlags.operasional ? Number(finNew.tunjangan_operasional ?? oldEmp.tunjangan_operasional ?? 0) : 0) +
+          (facFlags.kehadiran_tetap ? Number(finNew.tunjangan_kehadiran_tetap ?? oldEmp.tunjangan_kehadiran_tetap ?? 0) : 0);
         if (bs > 0 && tt > 0 && bs < 0.75 * (bs + tt)) {
           rowError = `Komposisi gaji melanggar UU 13/2003: Gapok harus ≥ 75% dari (Gapok+Tunjangan Tetap). Saat ini ${(
             (bs / (bs + tt)) *

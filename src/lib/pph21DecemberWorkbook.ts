@@ -37,6 +37,8 @@ const fmtRp = (v: number) => new Intl.NumberFormat("id-ID").format(v);
 type Col = { header: string; get?: (m: MonthLine) => number; group: "inc" | "er" | "ee" | "pot" };
 const INCOME_COLS: Col[] = [
   { header: "Gaji Pokok", get: m => m.gajiPokok, group: "inc" },
+  // Upah tetap PP 2027; 0 untuk bulan 2026.
+  { header: "Tunj. Tetap Kehadiran", get: m => m.tunjTetapKehadiran, group: "inc" },
   { header: "Tunjangan Kehadiran", get: m => m.tunjKehadiran, group: "inc" },
   { header: "Tunjangan Operasional", get: m => m.tunjOperasional, group: "inc" },
   { header: "Tunjangan Jabatan", get: m => m.tunjJabatan, group: "inc" },
@@ -61,8 +63,16 @@ const INCOME_COLS: Col[] = [
   { header: "Pinjaman & Potongan Lain", get: m => m.potonganLain, group: "pot" },
   { header: "Bruto Tercatat", get: m => m.brutoTercatat, group: "pot" },
 ];
-// Column numbers (1-based): A=Bulan, B..O income, P..T employer BPJS, U..W employee BPJS, X potongan, Y bruto tercatat.
-const C = { bulan: 1, incFirst: 2, incLast: 15, jkk: 16, jkm: 17, jhtEr: 18, jpEr: 19, kesEr: 20, jhtEe: 21, jpEe: 22, kesEe: 23, pot: 24, brutoTercatat: 25, brutoPajak: 26, ter: 27, pph: 28, thp: 29, gap: 30, pLabel: 31, pAux: 32, pVal: 33 };
+// Column numbers (1-based), diturunkan dari INCOME_COLS: A=Bulan, lalu penghasilan, BPJS perusahaan,
+// BPJS karyawan, potongan, bruto tercatat, kemudian kolom hitungan & panel PPh tahunan.
+const INC_LAST = 1 + INCOME_COLS.filter(c => c.group === "inc").length;
+const C = {
+  bulan: 1, incFirst: 2, incLast: INC_LAST,
+  jkk: INC_LAST + 1, jkm: INC_LAST + 2, jhtEr: INC_LAST + 3, jpEr: INC_LAST + 4, kesEr: INC_LAST + 5,
+  jhtEe: INC_LAST + 6, jpEe: INC_LAST + 7, kesEe: INC_LAST + 8, pot: INC_LAST + 9, brutoTercatat: INC_LAST + 10,
+  brutoPajak: INC_LAST + 11, ter: INC_LAST + 12, pph: INC_LAST + 13, thp: INC_LAST + 14, gap: INC_LAST + 15,
+  pLabel: INC_LAST + 16, pAux: INC_LAST + 17, pVal: INC_LAST + 18,
+};
 const L = (col: number) => {
   let s = "";
   for (let c = col; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s;
@@ -245,14 +255,15 @@ function writeEmployeeSheet(ws: ExcelJS.Worksheet, sheet: EmployeePph21Sheet, ye
       ws.getCell(r, C.jpEe).note = note;
     }
     const bruto = ws.getCell(r, C.brutoPajak);
-    bruto.value = { formula: `SUM(B${r}:O${r})+P${r}+Q${r}+T${r}` };
+    const incRange = `${L(C.incFirst)}${r}:${L(C.incLast)}${r}`;
+    bruto.value = { formula: `SUM(${incRange})+${L(C.jkk)}${r}+${L(C.jkm)}${r}+${L(C.kesEr)}${r}` };
     const ter = ws.getCell(r, C.ter);
     const pph = ws.getCell(r, C.pph);
     const thp = ws.getCell(r, C.thp);
     if (isLast) {
       ter.value = "Pasal 17";
       pph.value = { formula: `${L(C.pVal)}${masaPanelRow}` };
-      thp.value = { formula: `SUM(B${r}:O${r})-U${r}-V${r}-W${r}-X${r}-AB${r}` };
+      thp.value = { formula: `SUM(${incRange})-${L(C.jhtEe)}${r}-${L(C.jpEe)}${r}-${L(C.kesEe)}${r}-${L(C.pot)}${r}-${L(C.pph)}${r}` };
     } else {
       ter.value = line.terRate;
       pph.value = line.pph21Stored;

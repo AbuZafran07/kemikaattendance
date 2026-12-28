@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { getTaxableBruto, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "./payrollCalculation";
+import { getLegacyAttendanceAllowance } from "@/lib/payrollPolicy";
 import autoTable from "jspdf-autotable";
 
 const MONTHS = [
@@ -65,6 +66,7 @@ export interface PayslipData {
   tunjangan_komunikasi: number;
   tunjangan_jabatan: number;
   tunjangan_operasional: number;
+  tunjangan_kehadiran_tetap?: number; // Tunjangan Tetap Kehadiran (PP 2027), 0 untuk 2026
   tunjangan_kesehatan: number;
   overtime_total: number;
   overtime_hours: number;
@@ -156,10 +158,9 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
   const rightAmtX = rightEnd;
 
   // Calculate tunjangan kehadiran (attendance allowance)
-  const fixedTotal = (data.tunjangan_komunikasi || 0) + (data.tunjangan_jabatan || 0) + (data.tunjangan_operasional || 0);
-  const incidentalTotal = (data.tunjangan_kesehatan || 0) + (data.bonus_tahunan || 0) + (data.thr || 0)
-    + (data.insentif_kinerja || 0) + (data.bonus_lainnya || 0) + (data.pengembalian_employee || 0) + (data.insentif_penjualan || 0) + (data.tunjangan_perjalanan_dinas || 0);
-  const tunjanganKehadiran = Math.max(0, data.allowance - fixedTotal - incidentalTotal);
+  // Tunjangan kehadiran lama = sisa allowance; tunjangan tetap kehadiran ikut dikurangkan.
+  const tunjanganKehadiranTetap = data.tunjangan_kehadiran_tetap || 0;
+  const tunjanganKehadiran = Math.max(0, getLegacyAttendanceAllowance(data));
 
   const employeeBpjs = data.bpjs_employee_split ?? splitBpjsKtEmployee(data, bpjsConfig, data.month, data.year);
   const estimateLabel = employeeBpjs.estimated ? " (perkiraan)" : "";
@@ -167,7 +168,9 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
   // Income items
   const incomeItems: [string, number][] = [
     ["Basic Salary", data.basic_salary],
-    ["Tunjangan Kehadiran", tunjanganKehadiran],
+    // Upah tetap PP 2027; baris hanya muncul bila ada nilainya sehingga slip 2026 tidak berubah.
+    ...(tunjanganKehadiranTetap > 0 ? [["Tunj. Tetap Kehadiran", tunjanganKehadiranTetap] as [string, number]] : []),
+    ...(tunjanganKehadiranTetap > 0 && tunjanganKehadiran === 0 ? [] : [["Tunjangan Kehadiran", tunjanganKehadiran] as [string, number]]),
     ["Tunjangan Operasional", data.tunjangan_operasional || 0],
     ["Tunjangan Jabatan", data.tunjangan_jabatan || 0],
     ["Tunjangan Komunikasi", data.tunjangan_komunikasi || 0],
@@ -249,7 +252,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
   doc.line(colLeft, y, rightEnd, y);
   y += 1;
 
-  const totalIncome = data.basic_salary + tunjanganKehadiran + (data.tunjangan_operasional || 0)
+  const totalIncome = data.basic_salary + tunjanganKehadiran + tunjanganKehadiranTetap + (data.tunjangan_operasional || 0)
     + (data.tunjangan_jabatan || 0) + (data.tunjangan_komunikasi || 0) + (data.tunjangan_kesehatan || 0)
     + (data.thr || 0) + (data.overtime_total || 0) + (data.insentif_kinerja || 0)
     + (data.insentif_penjualan || 0) + (data.bonus_tahunan || 0) + (data.bonus_lainnya || 0)

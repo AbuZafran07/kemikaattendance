@@ -19,6 +19,7 @@ import { formatAttendanceStatus } from "@/lib/statusUtils";
 import logger from "@/lib/logger";
 import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
+import { workTypeLabel } from "@/lib/workType";
 
 const loadImageAsBase64 = (src: string): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -318,18 +319,11 @@ async function getAIInsight(
   employeeName: string,
   summary: EmployeeAttendanceData["summary"],
   periode: string,
-  workType?: string,
+  _workType?: string,
   workingDaysInPeriod?: number
 ): Promise<{ insight: string; isGood: boolean }> {
-  // Hybrid (WFA) employees do NOT have attendance obligations.
-  // Skip AI star evaluation entirely so they never receive an unjustified star.
-  if (workType && workType.toLowerCase() === "wfa") {
-    return {
-      insight: "Karyawan dengan tipe kerja Hybrid (WFA) tidak diwajibkan melakukan absensi harian, sehingga penilaian kehadiran tidak diterapkan.",
-      isGood: false,
-    };
-  }
-
+  // Karyawan hybrid tetap wajib absen setiap hari kerja (hanya geofence yang dilonggarkan),
+  // jadi penilaian kehadiran berlaku untuk semua pola kerja.
   // Compute "absent without notice" = working days - (hadir + terlambat + pulangCepat + cutiTahunan + sakit + izin + lupaAbsen + dinas)
   const accountedDays =
     summary.hadir +
@@ -499,7 +493,7 @@ export default function EmployeeReports() {
               "Nama Karyawan": `${isGood ? "⭐ " : ""}${emp.full_name}`,
               NIK: emp.nik,
               Departemen: emp.departemen,
-              "Tipe Kerja": emp.work_type === "wfa" ? "Hybrid (WFA)" : "WFO",
+              "Tipe Kerja": workTypeLabel(emp.work_type),
               "Hadir Tepat Waktu": empData.summary.hadir,
               Terlambat: empData.summary.terlambat,
               "Pulang Cepat": empData.summary.pulangCepat,

@@ -28,6 +28,7 @@ interface PayrollItem {
   bpjs_ketenagakerjaan: number;
   tunjangan_jabatan?: number;
   tunjangan_operasional?: number;
+  tunjangan_kehadiran_tetap?: number;
   bpjs_employee_split?: ReturnType<typeof splitBpjsKtEmployee>;
   bpjs_kes_employer: number;
   bpjs_jht_employer: number;
@@ -137,6 +138,8 @@ const EmployeePayrollHistory = () => {
       tunjangan_komunikasi: tunjanganKomunikasi,
       tunjangan_jabatan: tunjanganJabatan,
       tunjangan_operasional: tunjanganOperasional,
+      // Nilai prorata yang tersimpan di baris payroll (0 untuk 2026).
+      tunjangan_kehadiran_tetap: Number(item.tunjangan_kehadiran_tetap) || 0,
       tunjangan_kesehatan: item.tunjangan_kesehatan || 0,
       tunjangan_perjalanan_dinas: (item as any).tunjangan_perjalanan_dinas || 0,
       overtime_total: item.overtime_total,
@@ -244,7 +247,7 @@ const EmployeePayrollHistory = () => {
                 <span className="text-muted-foreground">{t("empPayroll.basicSalary")}</span>
                 <span className="text-right font-medium">{formatRupiah(detailItem.basic_salary)}</span>
                 <span className="text-muted-foreground">{t("empPayroll.attendanceAllowance")}</span>
-                <span className="text-right">{formatRupiah(Math.max(0, detailItem.allowance - (Number(profile?.tunjangan_komunikasi) || 0) - (Number(profile?.tunjangan_jabatan) || 0) - (Number(profile?.tunjangan_operasional) || 0) - (detailItem.thr || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.insentif_penjualan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0) - ((detailItem as any).tunjangan_perjalanan_dinas || 0)))}</span>
+                <span className="text-right">{formatRupiah(Math.max(0, detailItem.allowance - (Number(profile?.tunjangan_komunikasi) || 0) - (Number(profile?.tunjangan_jabatan) || 0) - (Number(profile?.tunjangan_operasional) || 0) - (Number(detailItem.tunjangan_kehadiran_tetap) || 0) - (detailItem.thr || 0) - (detailItem.tunjangan_kesehatan || 0) - (detailItem.insentif_kinerja || 0) - (detailItem.insentif_penjualan || 0) - (detailItem.bonus_tahunan || 0) - (detailItem.bonus_lainnya || 0) - (detailItem.pengembalian_employee || 0) - ((detailItem as any).tunjangan_perjalanan_dinas || 0)))}</span>
                 {(detailItem.thr || 0) > 0 && <>
                   <span className="text-muted-foreground">{t("empPayroll.thr")}</span>
                   <span className="text-right">{formatRupiah(detailItem.thr)}</span>
@@ -281,7 +284,7 @@ const EmployeePayrollHistory = () => {
                 <span className="text-right">{formatRupiah(detailItem.overtime_total)}</span>
               </div>
               {/* Fixed Allowances Breakdown */}
-              {((Number((profile as any)?.tunjangan_komunikasi) || 0) + (Number((profile as any)?.tunjangan_jabatan) || 0) + (Number((profile as any)?.tunjangan_operasional) || 0)) > 0 && (
+              {((Number((profile as any)?.tunjangan_komunikasi) || 0) + (Number((profile as any)?.tunjangan_jabatan) || 0) + (Number((profile as any)?.tunjangan_operasional) || 0) + (Number(detailItem.tunjangan_kehadiran_tetap) || 0)) > 0 && (
                 <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-muted/30 rounded p-2">
                   <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("empPayroll.fixedAllowances")}</span>
                   {(Number((profile as any)?.tunjangan_komunikasi) || 0) > 0 && <>
@@ -295,6 +298,10 @@ const EmployeePayrollHistory = () => {
                   {(Number((profile as any)?.tunjangan_operasional) || 0) > 0 && <>
                     <span className="text-muted-foreground text-xs">{t("empPayroll.opsAllowance")}</span>
                     <span className="text-right text-xs">{formatRupiah(Number((profile as any)?.tunjangan_operasional))}</span>
+                  </>}
+                  {(Number(detailItem.tunjangan_kehadiran_tetap) || 0) > 0 && <>
+                    <span className="text-muted-foreground text-xs">{t("empPayroll.fixedAttendanceAllowance")}</span>
+                    <span className="text-right text-xs">{formatRupiah(Number(detailItem.tunjangan_kehadiran_tetap))}</span>
                   </>}
                 </div>
               )}

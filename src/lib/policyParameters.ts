@@ -310,6 +310,7 @@ export interface WageEmployee {
   basic_salary?: number | null;
   tunjangan_jabatan?: number | null;
   tunjangan_operasional?: number | null;
+  tunjangan_kehadiran_tetap?: number | null;
 }
 
 /**

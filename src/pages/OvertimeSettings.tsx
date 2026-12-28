@@ -14,9 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { calculateOvertimePayPP35, formatRupiah } from "@/lib/payrollCalculation";
 import { getFullMonthlyWage, type WageBase } from "@/lib/payrollPolicy";
+import { isFixedAttendanceAllowanceActive, withFixedAttendanceForDate } from "@/lib/fixedAttendanceAllowance";
+import { loadPolicyEffectiveConfig } from "@/lib/policyParameterData";
 import { type BPJSRatesConfig } from "@/lib/payrollCalculation";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { format } from "date-fns";
 
 
 interface OvertimePolicyConfig {
@@ -529,7 +532,9 @@ export default function OvertimeSettings() {
 }
 
 function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: number) => string; base: WageBase }) {
-  const [employees, setEmployees] = useState<{ id: string; full_name: string; basic_salary: number; tunjangan_jabatan: number; tunjangan_operasional: number }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; full_name: string; basic_salary: number; tunjangan_jabatan: number; tunjangan_operasional: number; tunjangan_kehadiran_tetap: number }[]>([]);
+  // Simulasi memakai upah hari ini: Tunjangan Tetap Kehadiran ikut bila sudah berlaku.
+  const [fixedAttendanceActive, setFixedAttendanceActive] = useState(false);
   const [bpjsConfig, setBpjsConfig] = useState<BPJSRatesConfig>();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
   const [salary, setSalary] = useState<number>(0);
@@ -541,8 +546,11 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
     const fetchEmployees = async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("id, full_name, basic_salary, tunjangan_jabatan, tunjangan_operasional")
+        .select("id, full_name, basic_salary, tunjangan_jabatan, tunjangan_operasional, tunjangan_kehadiran_tetap")
         .order("full_name");
+      loadPolicyEffectiveConfig()
+        .then((cfg) => setFixedAttendanceActive(isFixedAttendanceAllowanceActive(format(new Date(), "yyyy-MM-dd"), cfg.pp2027_effective_from)))
+        .catch(() => setFixedAttendanceActive(false));
       if (data) setEmployees(data.map(e => ({ ...e, basic_salary: Number(e.basic_salary) || 0 })));
       const { data: bpjs } = await supabase.rpc("get_bpjs_config");
       if (bpjs) setBpjsConfig(bpjs as unknown as BPJSRatesConfig);
@@ -553,12 +561,12 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
   const handleEmployeeChange = (employeeId: string) => {
     setSelectedEmployeeId(employeeId);
     const emp = employees.find(e => e.id === employeeId);
-    if (emp) setSalary(getFullMonthlyWage(emp, base, bpjsConfig));
+    if (emp) setSalary(getFullMonthlyWage(withFixedAttendanceForDate(emp, fixedAttendanceActive), base, bpjsConfig));
   };
   useEffect(() => {
     const emp = employees.find(e => e.id === selectedEmployeeId);
-    if (emp) setSalary(getFullMonthlyWage(emp, base, bpjsConfig));
-  }, [base, bpjsConfig, employees, selectedEmployeeId]);
+    if (emp) setSalary(getFullMonthlyWage(withFixedAttendanceForDate(emp, fixedAttendanceActive), base, bpjsConfig));
+  }, [base, bpjsConfig, employees, selectedEmployeeId, fixedAttendanceActive]);
 
   const result = calculateOvertimePayPP35(salary, hours, dayType, workDays);
   const hourlyRate = salary / 173;

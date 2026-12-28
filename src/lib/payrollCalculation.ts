@@ -475,15 +475,19 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
  * Perhitungan lembur sesuai PP 35 Tahun 2021
  * @param dayType - 'weekday' | 'weekend' | 'holiday'
  * @param workDaysPerWeek - 5 atau 6 hari kerja per minggu (default 5)
+ * @param hourlyDivisor - pembagi upah per jam dari parameter kebijakan `divisor.hourly_wage`
+ *   (versi yang berlaku pada tanggal akhir periode payroll). Default 173 = nilai lama.
  */
 export function calculateOvertimePayPP35(
   monthlySalary: number,
   overtimeHours: number,
   dayType: 'weekday' | 'weekend' | 'holiday' = 'weekday',
-  workDaysPerWeek: 5 | 6 = 5
+  workDaysPerWeek: 5 | 6 = 5,
+  hourlyDivisor: number = 173
 ): { total: number; breakdown: { hour: number; multiplier: number; amount: number }[] } {
   if (overtimeHours <= 0) return { total: 0, breakdown: [] };
-  const hourlyRate = monthlySalary / 173;
+  if (!(hourlyDivisor > 0)) throw new Error('Pembagi upah per jam harus lebih dari 0');
+  const hourlyRate = monthlySalary / hourlyDivisor;
   const breakdown: { hour: number; multiplier: number; amount: number }[] = [];
   let total = 0;
 

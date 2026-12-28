@@ -2240,6 +2240,98 @@ export type Database = {
         }
         Relationships: []
       }
+      policy_parameter_definitions: {
+        Row: {
+          allowed_values: Json | null
+          created_at: string
+          display_order: number
+          group_key: string
+          is_public: boolean
+          key: string
+          max_value: number | null
+          min_value: number | null
+          required_from: string | null
+          value_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_values?: Json | null
+          created_at?: string
+          display_order?: number
+          group_key: string
+          is_public?: boolean
+          key: string
+          max_value?: number | null
+          min_value?: number | null
+          required_from?: string | null
+          value_kind: string
+        }
+        Update: {
+          allowed_values?: Json | null
+          created_at?: string
+          display_order?: number
+          group_key?: string
+          is_public?: boolean
+          key?: string
+          max_value?: number | null
+          min_value?: number | null
+          required_from?: string | null
+          value_kind?: string
+        }
+        Relationships: []
+      }
+      policy_parameters: {
+        Row: {
+          created_at: string
+          effective_from: string
+          effective_until: string | null
+          id: string
+          key: string
+          note: string
+          updated_at: string
+          updated_by: string | null
+          value: Json
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          effective_from: string
+          effective_until?: string | null
+          id?: string
+          key: string
+          note?: string
+          updated_at?: string
+          updated_by?: string | null
+          value: Json
+        }
+        Update: {
+          created_at?: string
+          effective_from?: string
+          effective_until?: string | null
+          id?: string
+          key?: string
+          note?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "policy_parameters_key_fkey"
+            columns: ["key"]
+            isOneToOne: false
+            referencedRelation: "policy_parameter_definitions"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "policy_parameters_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           account_status: string
@@ -3120,6 +3212,11 @@ export type Database = {
         Args: { lat1: number; lat2: number; lon1: number; lon2: number }
         Returns: number
       }
+      can_manage_policy_parameters: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
+      is_admin_account: { Args: { p_user_id: string }; Returns: boolean }
       is_discipline_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -3145,6 +3242,49 @@ export type Database = {
         Returns: undefined
       }
       preview_attendance_status: { Args: { p_action: string }; Returns: Json }
+      payroll_period_end_date: {
+        Args: { p_month: number; p_year: number }
+        Returns: string
+      }
+      policy_param: {
+        Args: { p_date: string; p_key: string }
+        Returns: Json
+      }
+      policy_param_validate: {
+        Args: {
+          p_allowed: Json
+          p_kind: string
+          p_max: number
+          p_min: number
+          p_value: Json
+        }
+        Returns: string
+      }
+      policy_parameter_copy_forward: {
+        Args: { p_effective_from: string; p_note: string }
+        Returns: Json
+      }
+      policy_parameter_create_version: {
+        Args: {
+          p_effective_from: string
+          p_key: string
+          p_note: string
+          p_value: Json
+        }
+        Returns: string
+      }
+      policy_parameter_delete_version: {
+        Args: { p_id: string; p_note: string }
+        Returns: undefined
+      }
+      policy_parameter_update_version: {
+        Args: { p_id: string; p_note: string; p_value: Json }
+        Returns: undefined
+      }
+      policy_range_has_final_payroll: {
+        Args: { p_from: string; p_until: string }
+        Returns: boolean
+      }
       preview_leave_allocation: {
         Args: { p_end: string; p_start: string }
         Returns: Json

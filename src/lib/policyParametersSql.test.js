@@ -203,3 +203,29 @@ test('is_admin_account mengenali akun super admin', async () => {
   const r = (await db.query('SELECT public.is_admin_account($1) a, public.is_admin_account($2) b', [admin, hr])).rows[0];
   expect(r).toEqual({ a: true, b: false });
 });
+
+test('validasi TypeScript sama persis dengan SQL', async () => {
+  const { validatePolicyValue } = await import('./policyParameters.ts');
+  const cases = [
+    ['percent', 150, null, null, null], ['percent', 50, null, null, null], ['integer', 0, 1, 31, null],
+    ['integer', 1.5, 1, 31, null], ['integer', 40, 1, 31, null], ['rupiah', '700000', 0, null, null],
+    ['decimal', 1.75, 0, 10, null], ['boolean', 'ya', null, null, null], ['boolean', false, null, null, null],
+    ['integer_list', [30, 7], 1, 365, null], ['integer_list', [], 1, 365, null], ['integer_list', [7, 7], 1, 365, null],
+    ['string_list', ['wfa'], null, null, ['wfo', 'wfa', 'hybrid']], ['string_list', ['x'], null, null, ['wfo']],
+    ['string_list', [], null, null, ['wfo']], ['region_amounts', { Tangerang: 5000000 }, null, null, null],
+    ['region_amounts', { Tangerang: 0 }, null, null, null], ['region_amounts', {}, null, null, null],
+    ['grade_ranges', [{ grade: 'G1', min: 1, mid: 2, max: 3 }], null, null, null],
+    ['grade_ranges', [{ grade: 'G1', min: 1, mid: 2, max: 3 }, { grade: 'G1', min: 1, mid: 2, max: 3 }], null, null, null],
+    ['grade_ranges', [{ grade: '', min: 1, mid: 2, max: 3 }], null, null, null],
+    ['fine_tiers', [{ from_occurrence: 1, amount: 0 }, { from_occurrence: 3, amount: 5 }], null, null, null],
+    ['fine_tiers', [{ from_occurrence: 0, amount: 5 }], null, null, null],
+    ['severance_table', { efisiensi: { pesangon: 1, upmk: 1, uang_pisah: 0 } }, null, null, null],
+    ['severance_table', { efisiensi: { pesangon: -1, upmk: 1, uang_pisah: 0 } }, null, null, null],
+  ];
+  for (const [kind, value, min, max, allowed] of cases) {
+    const sql = (await db.query('SELECT public.policy_param_validate($1, $2::jsonb, $3, $4, $5::jsonb) AS e',
+      [kind, JSON.stringify(value), min, max, allowed ? JSON.stringify(allowed) : null])).rows[0].e;
+    const ts = validatePolicyValue({ value_kind: kind, min_value: min, max_value: max, allowed_values: allowed }, value);
+    expect({ kind, value, ts }).toEqual({ kind, value, ts: sql });
+  }
+});

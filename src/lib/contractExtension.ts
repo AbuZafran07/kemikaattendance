@@ -3,7 +3,7 @@
 // supaya tidak bergeser karena zona waktu browser.
 //
 // Aturan hitung bulan PKWT HARUS sama dengan fungsi SQL
-// public.extend_employee_contract (drizzle/migrations/0027_contract_extension.sql):
+// public.extend_employee_contract (drizzle/migrations/0024_contract_extension.sql):
 //   d = tanggal_akhir + 1 hari
 //   bulan = (tahun_d - tahun_mulai) * 12 + (bulan_d - bulan_mulai) + (hari_d > hari_mulai ? 1 : 0)
 // Sisa hari dihitung sebagai satu bulan penuh (konservatif terhadap batas 60 bulan).

@@ -44,6 +44,7 @@ import BusinessTravel from "./pages/BusinessTravel";
 import AttendanceAllowanceSettings from "./pages/AttendanceAllowanceSettings";
 import AttendanceDisciplineSettings from "./pages/AttendanceDisciplineSettings";
 import SpecialLeaveTypesSettings from "./pages/SpecialLeaveTypesSettings";
+import PolicyParameters from "./pages/PolicyParameters";
 import AttendanceAllowanceReport from "./pages/AttendanceAllowanceReport";
 import BusinessTravelAllowanceSettings from "./pages/BusinessTravelAllowanceSettings";
 import AttendanceAuditLog from "./pages/AttendanceAuditLog";
@@ -115,6 +116,7 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/dashboard/settings/business-travel-allowance" element={<ProtectedRoute requireAdmin><BusinessTravelAllowanceSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/attendance-discipline" element={<ProtectedRoute requireAdmin><AttendanceDisciplineSettings /></ProtectedRoute>} />
             <Route path="/dashboard/settings/special-leave-types" element={<ProtectedRoute requireAdmin><SpecialLeaveTypesSettings /></ProtectedRoute>} />
+            <Route path="/dashboard/settings/policy-parameters" element={<ProtectedRoute requireAdmin><PolicyParameters /></ProtectedRoute>} />
             <Route path="/dashboard/reports/attendance-allowance" element={<ProtectedRoute requireAdmin><AttendanceAllowanceReport /></ProtectedRoute>} />
             <Route path="/dashboard/attendance/audit-log" element={<ProtectedRoute requireAdmin><AttendanceAuditLog /></ProtectedRoute>} />
             <Route path="/dashboard/attendance/security-review" element={<ProtectedRoute requireAdmin><AttendanceSecurityReview /></ProtectedRoute>} />

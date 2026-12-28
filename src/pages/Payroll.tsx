@@ -19,6 +19,9 @@ import { Calculator, FileText, Loader2, DollarSign, Users, TrendingUp, Lock, Dow
 import { exportToExcelFile } from "@/lib/excelExport";
 import BusinessTravelVoucherExportDialog from "@/components/BusinessTravelVoucherExportDialog";
 import { usePph21DecemberExport } from "@/hooks/usePph21DecemberExport";
+import { PolicyParameterWarning } from "@/components/PolicyParameterWarning";
+import { loadPolicyParameterSnapshot } from "@/lib/policyParameterData";
+import { getMissingRequiredParameters, getPayrollPeriodEndDate, requirePolicyNumber } from "@/lib/policyParameters";
 import {
   calculatePayroll,
   getTaxableBruto, getEmployerBpjs, getPphLabel, isResignTaxPeriod, splitBpjsKtEmployee,
@@ -1131,6 +1134,20 @@ const Payroll = () => {
       // Cutoff already fetched above; reuse cutoffDayPre
       const cutoffDay = cutoffDayPre;
 
+      // Parameter kebijakan berversi: pakai versi yang berlaku pada tanggal akhir periode.
+      const policySnapshot = await loadPolicyParameterSnapshot();
+      const policyDate = getPayrollPeriodEndDate(selectedYear, selectedMonth, cutoffDay);
+      const hourlyDivisor = requirePolicyNumber(policySnapshot.versions, "divisor.hourly_wage", policyDate);
+      const missingPolicy = getMissingRequiredParameters(policySnapshot.definitions, policySnapshot.versions, policyDate);
+      if (missingPolicy.length > 0) {
+        toast({
+          title: t("policyParams.payrollWarning.title"),
+          description: t("policyParams.payrollWarning.desc", {
+            list: missingPolicy.map((d) => t(`policyParams.params.${d.key}.label`)).join(", "),
+          }),
+        });
+      }
+
       const payrollRecords = emps.map((emp: any) => {
         // Calculate prorate factor for employees joining mid-period AND/OR resigning mid-period
         const joinDate = emp.join_date ? parseLocalDate(emp.join_date) : new Date(2000, 0, 1);
@@ -1150,7 +1167,7 @@ const Payroll = () => {
         } else {
           const entries = overtimeEntriesMap.get(emp.id) || [];
           for (const entry of entries) {
-            overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek).total;
+            overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek, hourlyDivisor).total;
           }
         }
         const ptkpStatus = emp.ptkp_status || "TK/0";
@@ -2244,6 +2261,7 @@ const Payroll = () => {
         </div>
 
         <TabsContent value="payroll" className="space-y-6 mt-0">
+        <PolicyParameterWarning month={selectedMonth} year={selectedYear} />
         {period && (
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{t("payrollPage.status.label")}</span>

@@ -1,13 +1,19 @@
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Clock, Calendar, FileText, Bell, CalendarClock, Coins, Landmark, Shield, Receipt, Briefcase, Layers, DatabaseBackup, Users, Palmtree, ShieldAlert, HeartHandshake, Plane } from "lucide-react";
+import { Building2, Clock, Calendar, FileText, Bell, CalendarClock, Coins, Landmark, Shield, Receipt, Briefcase, Layers, DatabaseBackup, Users, Palmtree, ShieldAlert, HeartHandshake, Plane, SlidersHorizontal } from "lucide-react";
 
 export default function Settings() {
   const navigate = useNavigate();
 
   // ✅ Daftar menu pengaturan sistem
   const settingsMenu = [
+    {
+      title: "Pengaturan Kebijakan",
+      description: "UMK, grade, tunjangan, pembagi upah, cuti, denda, kontrak, dan kompensasi berversi per tanggal berlaku",
+      icon: SlidersHorizontal,
+      path: "/dashboard/settings/policy-parameters",
+    },
     {
       title: "Lokasi Kantor",
       description: "Kelola lokasi dan koordinat GPS kantor",

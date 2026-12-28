@@ -1961,5 +1961,285 @@
     "notSet": "Belum diatur",
     "detail": "Detail",
     "loadFail": "Gagal memuat data"
+  },
+  "policyParams": {
+    "title": "Pengaturan Kebijakan",
+    "subtitle": "Angka kebijakan berversi per tanggal berlaku. Payroll memakai versi yang berlaku pada tanggal akhir periode, sehingga payroll lama tetap memakai angka lama.",
+    "menuDesc": "UMK, grade, tunjangan, pembagi upah, cuti, denda, kontrak, dan kompensasi berversi per tanggal berlaku",
+    "loading": "Memuat parameter...",
+    "loadFailed": "Gagal memuat parameter kebijakan",
+    "notMigrated": "Tabel parameter belum tersedia. Jalankan migrasi 0027_policy_parameters.sql terlebih dahulu.",
+    "current": "Berlaku hari ini",
+    "notSet": "Belum diisi",
+    "required": "Wajib",
+    "requiredFrom": "Wajib mulai {{date}}",
+    "effectiveFrom": "Berlaku mulai",
+    "effectiveUntil": "Berlaku sampai",
+    "openEnded": "seterusnya",
+    "history": "Riwayat versi ({{count}})",
+    "note": "Catatan / dasar",
+    "notePlaceholder": "Mis. Kepgub Banten 7xx/2027 atau SK Direksi No. ...",
+    "noteRequired": "Catatan / dasar wajib diisi",
+    "newVersion": "Buat versi baru",
+    "editVersion": "Ubah versi",
+    "deleteVersion": "Hapus versi",
+    "deleteReason": "Alasan penghapusan",
+    "deleteConfirm": "Hapus versi mulai {{date}}? Versi sebelumnya akan disambung agar tidak ada celah tanggal.",
+    "locked": "Terkunci",
+    "lockedHint": "Dipakai payroll final. Tidak bisa diubah atau dihapus, hanya bisa ditutup dengan versi baru.",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "saving": "Menyimpan...",
+    "saved": "Parameter tersimpan",
+    "deleted": "Versi dihapus",
+    "copyAll": "Salin semua dari tahun lalu",
+    "copyAllDesc": "Salin nilai yang berlaku sehari sebelum tanggal ini menjadi versi baru. Parameter yang sudah punya versi pada/sesudah tanggal itu dilewati.",
+    "copyAllDone": "{{created}} parameter disalin, {{skipped}} dilewati",
+    "managedElsewhere": "Dikelola di menu yang sudah ada:",
+    "preview": {
+      "title": "Pratinjau dampak",
+      "change": "Nilai saat ini: {{old}} → baru: {{new}}",
+      "noPrevious": "Belum ada nilai sebelumnya",
+      "closes": "Versi mulai {{from}} akan ditutup pada {{until}}.",
+      "until": "Versi baru berlaku sampai {{until}} (sebelum versi berikutnya).",
+      "firstPeriod": "Pertama dipakai payroll periode {{period}} (akhir cut-off {{end}}).",
+      "belowUmk": "{{region}}: {{count}} karyawan upah tetapnya di bawah UMK baru ({{names}})",
+      "noneBelowUmk": "{{region}}: tidak ada karyawan di bawah UMK baru",
+      "umkNote": "Upah tetap = gaji pokok + tunjangan jabatan + tunjangan operasional. Akun super admin dikecualikan."
+    },
+    "editor": {
+      "yes": "Ya",
+      "no": "Tidak",
+      "addRow": "Tambah baris",
+      "removeRow": "Hapus",
+      "region": "Wilayah",
+      "amount": "Nominal (Rp)",
+      "grade": "Grade",
+      "min": "Minimum",
+      "mid": "Titik tengah",
+      "max": "Maksimum",
+      "fromOccurrence": "Mulai kejadian ke-",
+      "fineAmount": "Denda (Rp)",
+      "reason": "Alasan PHK",
+      "pesangon": "Pengali pesangon",
+      "upmk": "Pengali UPMK",
+      "uangPisah": "Uang pisah",
+      "listHint": "Pisahkan dengan koma, mis. 30, 7",
+      "workTypes": {
+        "wfo": "WFO (wajib ke kantor)",
+        "wfa": "WFA",
+        "hybrid": "Hybrid"
+      }
+    },
+    "errors": {
+      "AKSES_DITOLAK": "Hanya admin atau HR yang boleh mengubah parameter kebijakan.",
+      "PARAMETER_TIDAK_DIKENAL": "Parameter tidak dikenal.",
+      "TANGGAL_BERLAKU_WAJIB": "Tanggal berlaku wajib diisi.",
+      "CATATAN_WAJIB": "Catatan / dasar wajib diisi.",
+      "NILAI_TIDAK_VALID": "Nilai tidak valid.",
+      "VERSI_SUDAH_ADA": "Sudah ada versi dengan tanggal berlaku yang sama. Ubah versi itu atau pilih tanggal lain.",
+      "MENGUBAH_PAYROLL_FINAL": "Tanggal berlaku ini akan mengubah payroll yang sudah final. Pilih tanggal setelah periode final terakhir.",
+      "VERSI_TERKUNCI_PAYROLL_FINAL": "Versi ini dipakai payroll final dan tidak bisa diubah atau dihapus. Tutup dengan versi baru.",
+      "VERSI_TIDAK_DITEMUKAN": "Versi tidak ditemukan. Muat ulang halaman.",
+      "TANGGAL_TUMPANG_TINDIH": "Tanggal berlaku tumpang tindih dengan versi lain.",
+      "NILAI_KOSONG": "Nilai wajib diisi.",
+      "HARUS_ANGKA": "Harus berupa angka.",
+      "HARUS_BILANGAN_BULAT": "Harus bilangan bulat.",
+      "PERSEN_0_100": "Persen harus antara 0 dan 100.",
+      "DI_BAWAH_MINIMUM": "Nilai di bawah batas minimum.",
+      "DI_ATAS_MAKSIMUM": "Nilai di atas batas maksimum.",
+      "HARUS_YA_TIDAK": "Pilih ya atau tidak.",
+      "DAFTAR_KOSONG": "Isi minimal satu baris.",
+      "NILAI_GANDA": "Ada nilai ganda.",
+      "HARUS_DAFTAR": "Harus berupa daftar.",
+      "HARUS_TEKS": "Harus berupa teks.",
+      "PILIHAN_TIDAK_DIKENAL": "Ada pilihan yang tidak dikenal.",
+      "NAMA_WAJIB": "Nama wajib diisi.",
+      "RENTANG_TIDAK_URUT": "Urutan tidak benar (minimum ≤ titik tengah ≤ maksimum, kejadian naik).",
+      "JENIS_TIDAK_DIKENAL": "Jenis nilai tidak dikenal.",
+      "unknown": "Gagal menyimpan parameter."
+    },
+    "payrollWarning": {
+      "title": "Parameter kebijakan belum lengkap untuk periode ini",
+      "desc": "Belum ada nilai untuk: {{list}}. Isi dulu sebelum generate payroll.",
+      "link": "Buka Pengaturan Kebijakan"
+    },
+    "links": {
+      "/dashboard/settings/special-leave-types": "Jenis Izin Khusus (durasi tiap izin khusus)",
+      "/dashboard/settings/leave": "Kebijakan Cuti",
+      "/dashboard/settings/work-hours": "Jam Kerja & toleransi telat",
+      "/dashboard/settings/attendance-discipline": "Disiplin Absensi (ambang SP1/SP2/kunci akun)",
+      "/dashboard/settings/bpjs": "Pengaturan BPJS",
+      "/dashboard/settings/ptkp": "Pengaturan PTKP",
+      "/dashboard/settings/pph21-brackets": "Tarif PPh 21 Progresif",
+      "/dashboard/settings/biaya-jabatan": "Biaya Jabatan",
+      "/dashboard/settings/holidays": "Hari Libur & Event Kantor"
+    },
+    "groups": {
+      "wage": {
+        "title": "Upah",
+        "desc": "UMK, rentang grade, dan porsi gaji pokok"
+      },
+      "allowance": {
+        "title": "Tunjangan",
+        "desc": "Tunjangan tetap kehadiran"
+      },
+      "divisor": {
+        "title": "Pembagi",
+        "desc": "Pembagi upah harian, per jam, dan sisa cuti"
+      },
+      "leave": {
+        "title": "Cuti & izin",
+        "desc": "Kuota dan batas pengajuan"
+      },
+      "attendance": {
+        "title": "Kehadiran",
+        "desc": "Jam kerja, toleransi telat, dan ambang SP tetap di menunya masing-masing"
+      },
+      "fine": {
+        "title": "Denda",
+        "desc": "Denda disiplin bertingkat (nonaktif sampai diaktifkan)"
+      },
+      "contract": {
+        "title": "Kontrak",
+        "desc": "PKWT dan masa percobaan"
+      },
+      "compensation": {
+        "title": "Kompensasi",
+        "desc": "Uang kompensasi PKWT dan pesangon"
+      },
+      "bpjs_tax": {
+        "title": "BPJS & pajak",
+        "desc": "Tarif BPJS, PTKP, dan tarif PPh 21 dikelola di menunya masing-masing"
+      },
+      "holiday": {
+        "title": "Libur",
+        "desc": "Libur nasional & cuti bersama per tahun"
+      }
+    },
+    "params": {
+      "wage": {
+        "umk_by_region": {
+          "label": "UMK per wilayah",
+          "desc": "Upah minimum kabupaten/kota yang berlaku"
+        },
+        "grade_ranges": {
+          "label": "Rentang grade",
+          "desc": "Minimum, titik tengah, dan maksimum upah per grade (G1–G6)"
+        },
+        "basic_salary_min_percent": {
+          "label": "Minimal porsi gaji pokok (%)",
+          "desc": "Gaji pokok minimal sekian persen dari upah tetap"
+        }
+      },
+      "allowance": {
+        "fixed_attendance_default": {
+          "label": "Nominal default tunjangan tetap kehadiran (Rp)",
+          "desc": "Nilai awal di profil karyawan; nilai per karyawan tetap di profil"
+        },
+        "fixed_attendance_excluded_work_types": {
+          "label": "Pola kerja yang tidak mendapat tunjangan tetap kehadiran",
+          "desc": "Dipakai untuk peringatan; nilai di profil tetap sumber kebenaran"
+        }
+      },
+      "divisor": {
+        "daily_wage": {
+          "label": "Pembagi upah harian",
+          "desc": "Upah harian = upah tetap ÷ angka ini"
+        },
+        "hourly_wage": {
+          "label": "Pembagi upah per jam",
+          "desc": "Upah per jam (lembur) = upah ÷ angka ini"
+        },
+        "leave_payout": {
+          "label": "Pembagi sisa cuti saat resign",
+          "desc": "Nilai sisa cuti per hari = upah tetap ÷ angka ini"
+        }
+      },
+      "leave": {
+        "annual_quota": {
+          "label": "Kuota cuti tahunan (hari)",
+          "desc": "Hak cuti tahunan per tahun"
+        },
+        "first_entitlement_months": {
+          "label": "Masa kerja untuk hak cuti pertama (bulan)",
+          "desc": "Hak cuti pertama setelah genap sekian bulan kerja"
+        },
+        "request_notice_days": {
+          "label": "Batas pengajuan cuti (hari kalender)",
+          "desc": "Cuti diajukan paling lambat sekian hari sebelumnya"
+        },
+        "sick_without_letter_times": {
+          "label": "Sakit tanpa surat dokter (kali/tahun)",
+          "desc": "Berapa kali per tahun sakit boleh tanpa surat dokter"
+        },
+        "sick_without_letter_max_days": {
+          "label": "Sakit tanpa surat dokter (maks. hari per kejadian)",
+          "desc": "Lama maksimal setiap sakit tanpa surat dokter"
+        },
+        "unpaid_leave_quota_days": {
+          "label": "Kuota izin tanpa upah (hari/tahun)",
+          "desc": "Batas hari izin tanpa upah per tahun"
+        }
+      },
+      "fine": {
+        "enabled": {
+          "label": "Denda aktif",
+          "desc": "Denda disiplin hanya dihitung bila aktif"
+        },
+        "tiers": {
+          "label": "Tingkatan kejadian & nominal",
+          "desc": "Nominal denda mulai kejadian ke-n"
+        },
+        "max_per_period": {
+          "label": "Batas denda per periode (Rp)",
+          "desc": "Total denda maksimal dalam satu periode payroll"
+        },
+        "max_total_deduction_percent": {
+          "label": "Batas total potongan (% upah)",
+          "desc": "Total potongan maksimal terhadap upah"
+        },
+        "objection_days": {
+          "label": "Hari keberatan",
+          "desc": "Waktu karyawan mengajukan keberatan atas denda"
+        }
+      },
+      "contract": {
+        "pkwt_max_total_months": {
+          "label": "Batas total PKWT (bulan)",
+          "desc": "Total masa PKWT termasuk perpanjangan"
+        },
+        "pkwt_first_max_months": {
+          "label": "Batas kontrak pertama (bulan)",
+          "desc": "Lama maksimal PKWT pertama"
+        },
+        "pkwt_max_extensions": {
+          "label": "Jumlah perpanjangan PKWT",
+          "desc": "Berapa kali PKWT boleh diperpanjang"
+        },
+        "reminder_days": {
+          "label": "Pengingat kontrak berakhir (hari sebelumnya)",
+          "desc": "Mis. 30 dan 7 hari sebelum kontrak berakhir"
+        },
+        "probation_max_months": {
+          "label": "Batas masa percobaan (bulan)",
+          "desc": "Hanya untuk PKWTT"
+        },
+        "probation_min_wage_percent": {
+          "label": "Minimal upah masa percobaan (% upah jabatan)",
+          "desc": "Dan tidak boleh di bawah upah minimum"
+        }
+      },
+      "compensation": {
+        "pkwt_multiplier": {
+          "label": "Pengali uang kompensasi PKWT",
+          "desc": "Kelipatan upah sebulan per 12 bulan masa kerja PKWT"
+        },
+        "severance_table": {
+          "label": "Tabel pengali pesangon, UPMK, dan uang pisah per alasan PHK",
+          "desc": "Dipakai laporan cadangan pesangon & final settlement"
+        }
+      }
+    }
   }
 }

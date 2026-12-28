@@ -17,6 +17,7 @@ const parseLocalDate = (s: string): Date => {
 import { getCutoffPeriodBounds } from "@/lib/tenureCalculation";
 import { format } from "date-fns";
 import { getFullMonthlyWage, getLeaveShortfall } from "@/lib/payrollPolicy";
+import { getPolicyParameter } from "@/lib/policyParameterData";
 import { BPJSRatesConfig } from "@/lib/payrollCalculation";
 
 interface Props {
@@ -128,7 +129,17 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
     }
     return days;
   }, [lastWorkDate, employee?.resign_date, holidayDates]);
-  const leaveShortfall = availableLeaveDays === null ? null : getLeaveShortfall(remainingLeaveDays, availableLeaveDays, getFullMonthlyWage(employee || {}, "basic_plus_fixed", bpjsConfig));
+  // Pembagi sisa cuti mengikuti parameter kebijakan yang berlaku pada tanggal resign.
+  const [leaveDivisor, setLeaveDivisor] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open || !employee?.resign_date) { setLeaveDivisor(null); return; }
+    let cancelled = false;
+    getPolicyParameter<number>("divisor.leave_payout", employee.resign_date)
+      .then((value) => { if (!cancelled) setLeaveDivisor(typeof value === "number" && value > 0 ? value : null); })
+      .catch(() => { if (!cancelled) setLeaveDivisor(null); });
+    return () => { cancelled = true; };
+  }, [open, employee?.resign_date]);
+  const leaveShortfall = availableLeaveDays === null || leaveDivisor === null ? null : getLeaveShortfall(remainingLeaveDays, availableLeaveDays, getFullMonthlyWage(employee || {}, "basic_plus_fixed", bpjsConfig), leaveDivisor);
 
   const handleSave = async () => {
     if (!employee?.id) return;
@@ -261,7 +272,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
               <Input id="last-work-date" type="date" max={employee.resign_date || undefined} value={lastWorkDate} onChange={e => setLastWorkDate(e.target.value)} />
               <p className="text-xs text-muted-foreground">Harus ada persetujuan tertulis karyawan bahwa cuti diambil sebelum tanggal resign.</p>
               {availableLeaveDays !== null && <p className="text-sm">Hari kerja tersedia setelah tanggal terakhir masuk: {availableLeaveDays} hari.</p>}
-              {leaveShortfall && leaveShortfall.days > 0 && <Alert><AlertDescription>Sisa cuti {leaveShortfall.days} hari belum tertampung sebelum tanggal resign; selisihnya perlu dibayar tunai (upah per hari = (gaji pokok + tunjangan tetap) / 25). Nominal catatan: <strong>{formatRp(leaveShortfall.amount)}</strong>. Tidak ditambahkan ke pembayaran otomatis.</AlertDescription></Alert>}
+              {leaveShortfall && leaveShortfall.days > 0 && <Alert><AlertDescription>Sisa cuti {leaveShortfall.days} hari belum tertampung sebelum tanggal resign; selisihnya perlu dibayar tunai (upah per hari = (gaji pokok + tunjangan tetap) / {leaveDivisor}). Nominal catatan: <strong>{formatRp(leaveShortfall.amount)}</strong>. Tidak ditambahkan ke pembayaran otomatis.</AlertDescription></Alert>}
             </div>
             <Separator />
 

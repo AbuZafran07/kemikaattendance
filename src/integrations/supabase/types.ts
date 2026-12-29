@@ -1621,6 +1621,7 @@ export type Database = {
           to_year: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1702,16 +1703,16 @@ export type Database = {
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           reason: string
+          rejection_reason: string | null
           sick_letter: string | null
           sick_letter_due: string | null
-          rejection_reason: string | null
           special_leave_extension_days: number
           special_leave_type_id: string | null
           start_date: string
           status: Database["public"]["Enums"]["leave_status"]
           total_days: number
-          unpaid_hours: number | null
           unpaid_days: number
+          unpaid_hours: number | null
           updated_at: string
           user_id: string
         }
@@ -1728,16 +1729,16 @@ export type Database = {
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           reason: string
+          rejection_reason?: string | null
           sick_letter?: string | null
           sick_letter_due?: string | null
-          rejection_reason?: string | null
           special_leave_extension_days?: number
           special_leave_type_id?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days: number
-          unpaid_hours?: number | null
           unpaid_days?: number
+          unpaid_hours?: number | null
           updated_at?: string
           user_id: string
         }
@@ -1753,16 +1754,16 @@ export type Database = {
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
           reason?: string
+          rejection_reason?: string | null
           sick_letter?: string | null
           sick_letter_due?: string | null
-          rejection_reason?: string | null
           special_leave_extension_days?: number
           special_leave_type_id?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days?: number
-          unpaid_hours?: number | null
           unpaid_days?: number
+          unpaid_hours?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -1913,14 +1914,12 @@ export type Database = {
           hari_izin_tanpa_upah: number
           hari_koreksi_mangkir: number
           hari_mangkir: number
-          jam_izin_tanpa_upah: number
-          koreksi_mangkir: number
-          koreksi_mangkir_periode: string | null
-          potongan_izin_tanpa_upah: number
-          potongan_mangkir: number
           id: string
           insentif_kinerja: number
           insentif_penjualan: number
+          jam_izin_tanpa_upah: number
+          koreksi_mangkir: number
+          koreksi_mangkir_periode: string | null
           loan_deduction: number
           netto_income: number
           other_deduction: number
@@ -1929,6 +1928,8 @@ export type Database = {
           pengembalian_employee: number
           period_id: string
           pkp: number
+          potongan_izin_tanpa_upah: number
+          potongan_mangkir: number
           pph21_mode: string
           pph21_monthly: number
           pph21_ter_rate: number | null
@@ -1936,8 +1937,8 @@ export type Database = {
           ptkp_value: number
           take_home_pay: number
           thr: number
-          tunjangan_kehadiran_tetap: number
           tunjangan_jabatan: number
+          tunjangan_kehadiran_tetap: number
           tunjangan_kesehatan: number
           tunjangan_komunikasi: number
           tunjangan_operasional: number
@@ -1964,14 +1965,12 @@ export type Database = {
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
-          jam_izin_tanpa_upah?: number
-          koreksi_mangkir?: number
-          koreksi_mangkir_periode?: string | null
-          potongan_izin_tanpa_upah?: number
-          potongan_mangkir?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
+          jam_izin_tanpa_upah?: number
+          koreksi_mangkir?: number
+          koreksi_mangkir_periode?: string | null
           loan_deduction?: number
           netto_income?: number
           other_deduction?: number
@@ -1980,6 +1979,8 @@ export type Database = {
           pengembalian_employee?: number
           period_id: string
           pkp?: number
+          potongan_izin_tanpa_upah?: number
+          potongan_mangkir?: number
           pph21_mode?: string
           pph21_monthly?: number
           pph21_ter_rate?: number | null
@@ -1987,8 +1988,8 @@ export type Database = {
           ptkp_value?: number
           take_home_pay?: number
           thr?: number
-          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number
+          tunjangan_kehadiran_tetap?: number
           tunjangan_kesehatan?: number
           tunjangan_komunikasi?: number
           tunjangan_operasional?: number
@@ -2014,14 +2015,12 @@ export type Database = {
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
-          jam_izin_tanpa_upah?: number
-          koreksi_mangkir?: number
-          koreksi_mangkir_periode?: string | null
-          potongan_izin_tanpa_upah?: number
-          potongan_mangkir?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
+          jam_izin_tanpa_upah?: number
+          koreksi_mangkir?: number
+          koreksi_mangkir_periode?: string | null
           loan_deduction?: number
           netto_income?: number
           other_deduction?: number
@@ -2030,6 +2029,8 @@ export type Database = {
           pengembalian_employee?: number
           period_id?: string
           pkp?: number
+          potongan_izin_tanpa_upah?: number
+          potongan_mangkir?: number
           pph21_mode?: string
           pph21_monthly?: number
           pph21_ter_rate?: number | null
@@ -2037,8 +2038,8 @@ export type Database = {
           ptkp_value?: number
           take_home_pay?: number
           thr?: number
-          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number
+          tunjangan_kehadiran_tetap?: number
           tunjangan_kesehatan?: number
           tunjangan_komunikasi?: number
           tunjangan_operasional?: number
@@ -2193,6 +2194,98 @@ export type Database = {
         }
         Relationships: []
       }
+      policy_parameter_definitions: {
+        Row: {
+          allowed_values: Json | null
+          created_at: string
+          display_order: number
+          group_key: string
+          is_public: boolean
+          key: string
+          max_value: number | null
+          min_value: number | null
+          required_from: string | null
+          value_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_values?: Json | null
+          created_at?: string
+          display_order?: number
+          group_key: string
+          is_public?: boolean
+          key: string
+          max_value?: number | null
+          min_value?: number | null
+          required_from?: string | null
+          value_kind: string
+        }
+        Update: {
+          allowed_values?: Json | null
+          created_at?: string
+          display_order?: number
+          group_key?: string
+          is_public?: boolean
+          key?: string
+          max_value?: number | null
+          min_value?: number | null
+          required_from?: string | null
+          value_kind?: string
+        }
+        Relationships: []
+      }
+      policy_parameters: {
+        Row: {
+          created_at: string
+          effective_from: string
+          effective_until: string | null
+          id: string
+          key: string
+          note: string
+          updated_at: string
+          updated_by: string | null
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          effective_from: string
+          effective_until?: string | null
+          id?: string
+          key: string
+          note?: string
+          updated_at?: string
+          updated_by?: string | null
+          value: NonNullable<Json>
+        }
+        Update: {
+          created_at?: string
+          effective_from?: string
+          effective_until?: string | null
+          id?: string
+          key?: string
+          note?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "policy_parameters_key_fkey"
+            columns: ["key"]
+            isOneToOne: false
+            referencedRelation: "policy_parameter_definitions"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "policy_parameters_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pph21_resign_reconciliations: {
         Row: {
           approved_by: string | null
@@ -2326,98 +2419,6 @@ export type Database = {
         }
         Relationships: []
       }
-      policy_parameter_definitions: {
-        Row: {
-          allowed_values: Json | null
-          created_at: string
-          display_order: number
-          group_key: string
-          is_public: boolean
-          key: string
-          max_value: number | null
-          min_value: number | null
-          required_from: string | null
-          value_kind: string
-        }
-        ComputedFields: never
-        Insert: {
-          allowed_values?: Json | null
-          created_at?: string
-          display_order?: number
-          group_key: string
-          is_public?: boolean
-          key: string
-          max_value?: number | null
-          min_value?: number | null
-          required_from?: string | null
-          value_kind: string
-        }
-        Update: {
-          allowed_values?: Json | null
-          created_at?: string
-          display_order?: number
-          group_key?: string
-          is_public?: boolean
-          key?: string
-          max_value?: number | null
-          min_value?: number | null
-          required_from?: string | null
-          value_kind?: string
-        }
-        Relationships: []
-      }
-      policy_parameters: {
-        Row: {
-          created_at: string
-          effective_from: string
-          effective_until: string | null
-          id: string
-          key: string
-          note: string
-          updated_at: string
-          updated_by: string | null
-          value: Json
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          effective_from: string
-          effective_until?: string | null
-          id?: string
-          key: string
-          note?: string
-          updated_at?: string
-          updated_by?: string | null
-          value: Json
-        }
-        Update: {
-          created_at?: string
-          effective_from?: string
-          effective_until?: string | null
-          id?: string
-          key?: string
-          note?: string
-          updated_at?: string
-          updated_by?: string | null
-          value?: Json
-        }
-        Relationships: [
-          {
-            foreignKeyName: "policy_parameters_key_fkey"
-            columns: ["key"]
-            isOneToOne: false
-            referencedRelation: "policy_parameter_definitions"
-            referencedColumns: ["key"]
-          },
-          {
-            foreignKeyName: "policy_parameters_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       profiles: {
         Row: {
           account_status: string
@@ -2451,8 +2452,8 @@ export type Database = {
           resign_date: string | null
           resign_notes: string | null
           status: string | null
-          tunjangan_kehadiran_tetap: number
           tunjangan_jabatan: number | null
+          tunjangan_kehadiran_tetap: number
           tunjangan_komunikasi: number | null
           tunjangan_operasional: number | null
           updated_at: string
@@ -2491,8 +2492,8 @@ export type Database = {
           resign_date?: string | null
           resign_notes?: string | null
           status?: string | null
-          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number | null
+          tunjangan_kehadiran_tetap?: number
           tunjangan_komunikasi?: number | null
           tunjangan_operasional?: number | null
           updated_at?: string
@@ -2530,8 +2531,8 @@ export type Database = {
           resign_date?: string | null
           resign_notes?: string | null
           status?: string | null
-          tunjangan_kehadiran_tetap?: number
           tunjangan_jabatan?: number | null
+          tunjangan_kehadiran_tetap?: number
           tunjangan_komunikasi?: number | null
           tunjangan_operasional?: number | null
           updated_at?: string
@@ -3162,9 +3163,17 @@ export type Database = {
         Args: { p_hr_signature_data?: string; p_letter_id: string }
         Returns: undefined
       }
+      attach_sick_letter: {
+        Args: { p_path: string; p_request_id: string }
+        Returns: undefined
+      }
       attendance_notification_date: {
         Args: { p_date: string }
         Returns: string
+      }
+      can_manage_policy_parameters: {
+        Args: { p_user_id: string }
+        Returns: boolean
       }
       check_attendance_thresholds: {
         Args: { p_reference_date: string; p_user_id: string }
@@ -3304,28 +3313,14 @@ export type Database = {
         Args: { p_reference_date: string; p_user_id: string }
         Returns: number
       }
+      get_sick_leave_status: { Args: { p_year: number }; Returns: Json }
       get_tax_withholder_config: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_unpaid_leave_status: { Args: { p_year: number }; Returns: Json }
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
-      get_sick_leave_status: {
-        Args: { p_year: number }
-        Returns: Json
-      }
-      get_unpaid_leave_status: {
-        Args: { p_year: number }
-        Returns: Json
-      }
-      attach_sick_letter: {
-        Args: { p_path: string; p_request_id: string }
-        Returns: undefined
-      }
-      mark_sick_leave_without_letter: {
-        Args: { p_request_id: string }
-        Returns: undefined
-      }
       grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {
         Args: {
@@ -3337,10 +3332,6 @@ export type Database = {
       haversine_distance_meters: {
         Args: { lat1: number; lat2: number; lon1: number; lon2: number }
         Returns: number
-      }
-      can_manage_policy_parameters: {
-        Args: { p_user_id: string }
-        Returns: boolean
       }
       is_admin_account: { Args: { p_user_id: string }; Returns: boolean }
       is_discipline_admin: {
@@ -3363,16 +3354,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      mark_sick_leave_without_letter: {
+        Args: { p_request_id: string }
+        Returns: undefined
+      }
       notify_late_reason_decision: {
         Args: { p_reason_id: string }
         Returns: undefined
       }
-      preview_attendance_status: { Args: { p_action: string }; Returns: Json }
       payroll_period_end_date: {
         Args: { p_month: number; p_year: number }
         Returns: string
       }
-      policy_param: {
+      policy_param: { Args: { p_date: string; p_key: string }; Returns: Json }
+      policy_param_internal: {
         Args: { p_date: string; p_key: string }
         Returns: Json
       }
@@ -3411,6 +3406,7 @@ export type Database = {
         Args: { p_from: string; p_until: string }
         Returns: boolean
       }
+      preview_attendance_status: { Args: { p_action: string }; Returns: Json }
       preview_leave_allocation: {
         Args: { p_end: string; p_start: string }
         Returns: Json
@@ -3474,6 +3470,10 @@ export type Database = {
       }
       send_leave_expiry_reminders: {
         Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      send_policy_parameter_reminders: {
+        Args: { p_today?: string }
         Returns: number
       }
       send_vehicle_reminders: {

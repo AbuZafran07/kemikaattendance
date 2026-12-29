@@ -2305,6 +2305,34 @@
     "collectiveLeave": "Collective leave days do not reduce annual leave (Law 27/2026 Art. 118(6)).",
     "notice": "Requests must be submitted at least {{days}} calendar days before the leave date.",
     "fromParameters": "Managed in the Policy Parameter Center (from the 2027 regulation).",
-    "openParameters": "Open Policy Parameter Center"
+    "openParameters": "Open Policy Parameter Center",
+    "sickQuotaInactive": "Not used from the 2027 regulation: sick leave with a doctor's note is unlimited; limits without a note are set in the Policy Parameter Center.",
+    "sickWithLetter": "Sick leave with a doctor's/telemedicine note is unlimited and does not reduce annual leave. The note may follow at most 1 working day after returning.",
+    "sickWithoutLetter": "Sick leave without a note: at most {{days}} consecutive working days and {{times}} times per year, deducted from annual leave; if no annual leave remains, it becomes unpaid leave.",
+    "unpaidLeave": "Unpaid leave: at most {{days}} working days per year (per day or per hour), requires supervisor approval.",
+    "absence": "Working days without attendance and without an approved request count as unexcused absence and are deducted from the fixed wage."
+  },
+  "unpaidWage": {
+    "sectionTitle": "Unpaid wage (no work no pay)",
+    "line": {
+      "mangkir": "Unexcused absence deduction ({{days}} days)",
+      "izin_tanpa_upah": "Unpaid leave ({{days}} days, {{hours}} hours)",
+      "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)"
+    },
+    "preview": {
+      "button": "Preview absences",
+      "title": "Unexcused absences this period",
+      "description": "Working days without check-in and without an approved request. Deduction = days × fixed wage ÷ daily wage divisor.",
+      "loading": "Calculating absences...",
+      "inactive": "Absence deductions do not apply to this period yet (starting with the 2027 Company Regulation period).",
+      "range": "Evaluated from {{start}} to {{end}}. Today and later dates are not evaluated yet.",
+      "empty": "No unexcused absences or unpaid leave in this period.",
+      "employee": "Employee",
+      "absentDays": "Absent days",
+      "dates": "Dates",
+      "unpaidLeave": "Unpaid leave",
+      "unpaidValue": "{{days}} days, {{hours}} hours",
+      "howToFix": "If something is wrong, create a request for that employee (leave, permission, sick, or missed check-in) in the Leave menu, then regenerate. Absences found after a period is final are deducted in the next period as a correction."
+    }
   }
 }

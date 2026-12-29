@@ -258,8 +258,19 @@ export function splitBpjsKtEmployee(
   return { jht, jp, estimated: false };
 }
 
-export function getPayrollEmployerCost(row: TaxablePayrollRow & Parameters<typeof getEmployerBpjs>[0] & { basic_salary: number; allowance: number; overtime_total: number }): number {
-  return row.basic_salary + row.allowance + row.overtime_total + getEmployerBpjs(row);
+/** Upah tidak dibayar yang tersimpan di baris payroll (0 untuk payroll sebelum PP 2027). */
+export interface UnpaidWageRow {
+  potongan_mangkir?: number | null;
+  potongan_izin_tanpa_upah?: number | null;
+  koreksi_mangkir?: number | null;
+}
+
+export function getUnpaidWageTotal(row: UnpaidWageRow): number {
+  return (Number(row.potongan_mangkir) || 0) + (Number(row.potongan_izin_tanpa_upah) || 0) + (Number(row.koreksi_mangkir) || 0);
+}
+
+export function getPayrollEmployerCost(row: TaxablePayrollRow & Parameters<typeof getEmployerBpjs>[0] & UnpaidWageRow & { basic_salary: number; allowance: number; overtime_total: number }): number {
+  return row.basic_salary + row.allowance + row.overtime_total - getUnpaidWageTotal(row) + getEmployerBpjs(row);
 }
 
 export function getPphLabel(amount: number): string {
@@ -290,6 +301,9 @@ export interface PayrollInput {
   loanDeduction?: number;
   otherDeduction?: number;
   deductionNotes?: string;
+  // Upah tidak dibayar (PP 2027): potongan mangkir + izin tanpa upah + koreksi mangkir.
+  // Mengurangi bruto & netto (dasar PPh 21), TIDAK mengurangi dasar BPJS. Lihat src/lib/absence.ts.
+  unpaidWageDeduction?: number;
   // TER support
   month?: number; // 1-12
   year?: number;
@@ -347,6 +361,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     basicSalary, allowance, overtimeTotal, ptkpStatus, overtimeHours,
     fixedAllowance = 0,
     loanDeduction = 0, otherDeduction = 0, deductionNotes = "",
+    unpaidWageDeduction = 0,
     month, year, monthsWorked = 12, lastTaxPeriod = false, terRates, totalPphJanNov = 0,
     bpjsKesehatanEnabled = true,
     bpjsKetenagakerjaanEnabled = true,
@@ -393,10 +408,11 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   const bpjsJkmEmployer = bpjsKetenagakerjaanEnabled ? Math.round(bpjsBase * jkmEmployerRate) : 0;
 
   // Taxable bruto includes employer health/JKK/JKM, but not employer JHT/JP.
-  const brutoIncome = basicSalary + allowance + overtimeTotal + bpjsKesEmployer + bpjsJkkEmployer + bpjsJkmEmployer;
+  // Upah tidak dibayar (mangkir/izin tanpa upah) mengurangi bruto; BPJS di atas tetap dari upah tetap.
+  const brutoIncome = basicSalary + allowance + overtimeTotal - unpaidWageDeduction + bpjsKesEmployer + bpjsJkkEmployer + bpjsJkmEmployer;
 
   const totalBpjsEmployee = bpjsKesehatan + bpjsKetenagakerjaan;
-  const nettoIncome = basicSalary + allowance + overtimeTotal - totalBpjsEmployee;
+  const nettoIncome = basicSalary + allowance + overtimeTotal - unpaidWageDeduction - totalBpjsEmployee;
 
   // Use dynamic PTKP config if available, fallback to hardcoded defaults
   const effectivePtkp = ptkpConfig || PTKP_VALUES;

@@ -51,14 +51,32 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * Sama dengan SQL split_leave_days_by_year. Berbasis string tanggal, tidak terpengaruh zona waktu.
  */
 export function countLeaveWorkingDays(start: string, end: string, holidays: readonly Pick<Holiday, "date">[]): number {
-  if (!ISO_DATE.test(start) || !ISO_DATE.test(end) || end < start) return 0;
+  return listWorkingDates(start, end, holidays).length;
+}
+
+/** Daftar tanggal hari kerja (aturan sama dengan countLeaveWorkingDays), urut naik. */
+export function listWorkingDates(start: string, end: string, holidays: readonly Pick<Holiday, "date">[]): string[] {
+  if (!ISO_DATE.test(start) || !ISO_DATE.test(end) || end < start) return [];
   const off = new Set(holidays.map((h) => h.date));
-  let days = 0;
+  const dates: string[] = [];
   for (let d = start; d <= end; d = nextIso(d)) {
     const dow = isoDow(d);
-    if (dow !== 0 && dow !== 6 && !off.has(d)) days++;
+    if (dow !== 0 && dow !== 6 && !off.has(d)) dates.push(d);
   }
-  return days;
+  return dates;
+}
+
+/** Hari kerja ke-n setelah `date` (n ≥ 1). Dipakai batas unggah surat dokter. */
+export function addWorkingDays(date: string, n: number, holidays: readonly Pick<Holiday, "date">[]): string {
+  const off = new Set(holidays.map((h) => h.date));
+  let d = date;
+  let left = n;
+  while (left > 0) {
+    d = nextIso(d);
+    const dow = isoDow(d);
+    if (dow !== 0 && dow !== 6 && !off.has(d)) left--;
+  }
+  return d;
 }
 
 /** Jenis hari untuk tarif lembur PP 35. Cuti bersama di hari kerja = weekday. */

@@ -219,12 +219,15 @@ export default function LeaveSettings() {
                       type="number"
                       min="0"
                       max="30"
+                      disabled={paramsActive}
                       value={config.sick_leave_quota}
                       onChange={(e) =>
                         setConfig({ ...config, sick_leave_quota: parseInt(e.target.value) || 0 })
                       }
                     />
-                    <p className="text-xs text-muted-foreground">Kuota maksimal cuti sakit per tahun</p>
+                    <p className="text-xs text-muted-foreground">
+                      {paramsActive ? t("leaveRules.sickQuotaInactive") : "Kuota maksimal cuti sakit per tahun"}
+                    </p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="permission_quota">Izin (hari)</Label>
@@ -318,6 +321,10 @@ export default function LeaveSettings() {
                   <li>{t("leaveRules.deferral")}</li>
                   <li>{t("leaveRules.collectiveLeave")}</li>
                   <li>{t("leaveRules.notice", { days: leaveRules.noticeDays })}</li>
+                  <li>{t("leaveRules.sickWithLetter")}</li>
+                  <li>{t("leaveRules.sickWithoutLetter", { days: leaveRules.sickWithoutLetterMaxDays, times: leaveRules.sickWithoutLetterTimes })}</li>
+                  <li>{t("leaveRules.unpaidLeave", { days: leaveRules.unpaidLeaveQuotaDays })}</li>
+                  <li>{t("leaveRules.absence")}</li>
                 </ul>
                 <Button variant="outline" size="sm" onClick={() => navigate("/dashboard/settings/policy-parameters")}>
                   {t("leaveRules.openParameters")}

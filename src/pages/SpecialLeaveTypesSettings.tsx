@@ -18,6 +18,8 @@ interface SpecialLeaveType {
   name: string;
   default_duration_days: number;
   requires_document: boolean;
+  max_extension_days: number;
+  manual_duration: boolean;
   is_active: boolean;
   display_order: number;
 }
@@ -30,7 +32,7 @@ const slugify = (name: string) =>
     .replace(/^_+|_+$/g, "")
     .slice(0, 40) || "izin_khusus";
 
-const emptyForm = { name: "", default_duration_days: 1, requires_document: true };
+const emptyForm = { name: "", default_duration_days: 1, requires_document: true, max_extension_days: 0, manual_duration: false };
 
 export default function SpecialLeaveTypesSettings() {
   const navigate = useNavigate();
@@ -52,7 +54,7 @@ export default function SpecialLeaveTypesSettings() {
     setIsLoading(true);
     const { data, error } = await supabase
       .from("special_leave_types")
-      .select("id, code, name, default_duration_days, requires_document, is_active, display_order")
+      .select("id, code, name, default_duration_days, requires_document, max_extension_days, manual_duration, is_active, display_order")
       .order("display_order");
     if (error) {
       toast({ title: "Gagal Memuat Data", description: error.message, variant: "destructive" });
@@ -77,7 +79,9 @@ export default function SpecialLeaveTypesSettings() {
       code: `${slugify(newForm.name)}_${Date.now().toString(36)}`,
       name: newForm.name.trim(),
       default_duration_days: newForm.default_duration_days,
-      requires_document: newForm.requires_document,
+      requires_document: newForm.requires_document || newForm.manual_duration,
+      max_extension_days: newForm.max_extension_days,
+      manual_duration: newForm.manual_duration,
       display_order: nextOrder,
     });
     setIsSaving(false);
@@ -96,6 +100,8 @@ export default function SpecialLeaveTypesSettings() {
       name: t.name,
       default_duration_days: t.default_duration_days,
       requires_document: t.requires_document,
+      max_extension_days: t.max_extension_days,
+      manual_duration: t.manual_duration,
     });
   };
 
@@ -111,7 +117,9 @@ export default function SpecialLeaveTypesSettings() {
       .update({
         name: editForm.name.trim(),
         default_duration_days: editForm.default_duration_days,
-        requires_document: editForm.requires_document,
+        requires_document: editForm.requires_document || editForm.manual_duration,
+        max_extension_days: editForm.max_extension_days,
+        manual_duration: editForm.manual_duration,
       })
       .eq("id", editingId);
     if (error) {
@@ -156,7 +164,7 @@ export default function SpecialLeaveTypesSettings() {
             <CardDescription>Durasi bisa disesuaikan kapan saja tanpa perlu ubah kode aplikasi</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 sm:grid-cols-[1fr_140px_160px_auto] items-end">
+            <div className="grid gap-4 sm:grid-cols-[1fr_120px_150px_170px_150px_auto] items-end">
               <div className="space-y-2">
                 <Label>Nama Jenis Izin</Label>
                 <Input
@@ -173,6 +181,22 @@ export default function SpecialLeaveTypesSettings() {
                   value={newForm.default_duration_days}
                   onChange={(e) => setNewForm({ ...newForm, default_duration_days: Number(e.target.value) || 1 })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Perpanjangan maks (hari)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={newForm.max_extension_days}
+                  onChange={(e) => setNewForm({ ...newForm, max_extension_days: Math.max(0, Number(e.target.value) || 0) })}
+                />
+              </div>
+              <div className="flex items-center gap-2 pb-2">
+                <Switch
+                  checked={newForm.manual_duration}
+                  onCheckedChange={(checked) => setNewForm({ ...newForm, manual_duration: checked })}
+                />
+                <Label className="text-sm">Durasi sesuai surat</Label>
               </div>
               <div className="flex items-center gap-2 pb-2">
                 <Switch
@@ -233,6 +257,23 @@ export default function SpecialLeaveTypesSettings() {
                                 onChange={(e) => setEditForm({ ...editForm, default_duration_days: Number(e.target.value) || 1 })}
                                 className="h-8 w-20"
                               />
+                              <div className="mt-1 flex items-center gap-1 text-xs">
+                                <span>+maks</span>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  value={editForm.max_extension_days}
+                                  onChange={(e) => setEditForm({ ...editForm, max_extension_days: Math.max(0, Number(e.target.value) || 0) })}
+                                  className="h-7 w-16"
+                                />
+                              </div>
+                              <div className="mt-1 flex items-center gap-1 text-xs">
+                                <Switch
+                                  checked={editForm.manual_duration}
+                                  onCheckedChange={(checked) => setEditForm({ ...editForm, manual_duration: checked })}
+                                />
+                                <span>Sesuai surat</span>
+                              </div>
                             </TableCell>
                             <TableCell>
                               <Switch
@@ -257,7 +298,10 @@ export default function SpecialLeaveTypesSettings() {
                         ) : (
                           <>
                             <TableCell className="font-medium">{t.name}</TableCell>
-                            <TableCell>{t.default_duration_days} hari</TableCell>
+                            <TableCell>
+                              {t.manual_duration ? "Sesuai surat" : `${t.default_duration_days} hari`}
+                              {t.max_extension_days > 0 && <span className="text-xs text-muted-foreground"> (+maks {t.max_extension_days} hari)</span>}
+                            </TableCell>
                             <TableCell>{t.requires_document ? "Ya" : "Tidak"}</TableCell>
                             <TableCell>
                               <button onClick={() => toggleActive(t)} className="cursor-pointer">

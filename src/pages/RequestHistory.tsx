@@ -29,6 +29,7 @@ import { EditLeaveRequestDialog } from "@/components/EditLeaveRequestDialog";
 import { EditOvertimeRequestDialog } from "@/components/EditOvertimeRequestDialog";
 import { EditBusinessTravelDialog } from "@/components/EditBusinessTravelDialog";
 import logger from "@/lib/logger";
+import { SickLetterUpload } from "@/components/SickLetterUpload";
 
 interface LeaveRequest {
   id: string;
@@ -41,6 +42,8 @@ interface LeaveRequest {
   created_at: string;
   approval_notes: string | null;
   rejection_reason: string | null;
+  sick_letter?: string | null;
+  sick_letter_due?: string | null;
 }
 
 interface OvertimeRequest {
@@ -224,6 +227,7 @@ const RequestHistory = () => {
       sakit: "Sakit",
       lupa_absen: "Lupa Absen",
       izin_khusus: "Izin Khusus",
+      izin_tanpa_upah: "Izin Tanpa Upah",
     };
     return typeMap[type] || type;
   };
@@ -371,6 +375,9 @@ const RequestHistory = () => {
                       </div>
                     </div>
                     <p className="text-sm text-muted-foreground mb-2">{request.reason}</p>
+                    {request.status === "pending" && request.sick_letter === "letter_pending" && profile?.id && (
+                      <SickLetterUpload requestId={request.id} userId={profile.id} dueDate={request.sick_letter_due ?? null} onUploaded={fetchRequests} />
+                    )}
                     {/* Show approval notes or rejection reason */}
                     {request.status === "approved" && request.approval_notes && (
                       <p className="text-sm text-green-600 mb-2 italic">

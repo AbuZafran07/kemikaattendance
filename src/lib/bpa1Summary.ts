@@ -1,4 +1,4 @@
-import { calculateBiayaJabatan, roundDownPkp, calculatePPh21Annual, getTaxableBruto, type TaxBracketConfig } from "./payrollCalculation";
+import { calculateBiayaJabatan, roundDownPkp, calculatePPh21Annual, getTaxableBruto, getUnpaidWageTotal, type TaxBracketConfig } from "./payrollCalculation";
 
 // Label baris diambil dari ringkasan Lampiran PER-11/PJ/2025 (BPA1, pegawai tetap).
 // Sesuaikan di sini saja bila nomenklatur resmi berubah.
@@ -54,6 +54,10 @@ export interface BpaPayrollRow {
   insentif_kinerja: number;
   insentif_penjualan: number;
   bonus_lainnya: number;
+  // Upah tidak dibayar PP 2027 (mangkir/izin tanpa upah); 0/kosong untuk payroll sebelumnya.
+  potongan_mangkir?: number | null;
+  potongan_izin_tanpa_upah?: number | null;
+  koreksi_mangkir?: number | null;
 }
 
 export interface BpaProfile {
@@ -141,7 +145,8 @@ export function buildBpa1Summary(
   const lastRow = sorted.find((r) => r.month === lastMonth)!;
 
   // Baris 1-7: komposisi penghasilan (selalu dari data payroll, tidak terpengaruh resignRecon).
-  const line1 = sorted.reduce((sum, r) => sum + r.basic_salary, 0);
+  // Upah yang tidak dibayar (mangkir/izin tanpa upah) mengurangi gaji, sama seperti bruto_income.
+  const line1 = sorted.reduce((sum, r) => sum + r.basic_salary - getUnpaidWageTotal(r), 0);
   const line2 = 0; // Tidak gross-up
   const line7 = sorted.reduce((sum, r) => sum + line7Components(r), 0);
   const line3 = sorted.reduce((sum, r) => sum + r.allowance - line7Components(r) + r.overtime_total, 0);

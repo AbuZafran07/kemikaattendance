@@ -1702,11 +1702,16 @@ export type Database = {
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           reason: string
+          sick_letter: string | null
+          sick_letter_due: string | null
           rejection_reason: string | null
+          special_leave_extension_days: number
           special_leave_type_id: string | null
           start_date: string
           status: Database["public"]["Enums"]["leave_status"]
           total_days: number
+          unpaid_hours: number | null
+          unpaid_days: number
           updated_at: string
           user_id: string
         }
@@ -1723,11 +1728,16 @@ export type Database = {
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           reason: string
+          sick_letter?: string | null
+          sick_letter_due?: string | null
           rejection_reason?: string | null
+          special_leave_extension_days?: number
           special_leave_type_id?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days: number
+          unpaid_hours?: number | null
+          unpaid_days?: number
           updated_at?: string
           user_id: string
         }
@@ -1743,11 +1753,16 @@ export type Database = {
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
           reason?: string
+          sick_letter?: string | null
+          sick_letter_due?: string | null
           rejection_reason?: string | null
+          special_leave_extension_days?: number
           special_leave_type_id?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days?: number
+          unpaid_hours?: number | null
+          unpaid_days?: number
           updated_at?: string
           user_id?: string
         }
@@ -1895,6 +1910,14 @@ export type Database = {
           bruto_income: number
           created_at: string
           deduction_notes: string | null
+          hari_izin_tanpa_upah: number
+          hari_koreksi_mangkir: number
+          hari_mangkir: number
+          jam_izin_tanpa_upah: number
+          koreksi_mangkir: number
+          koreksi_mangkir_periode: string | null
+          potongan_izin_tanpa_upah: number
+          potongan_mangkir: number
           id: string
           insentif_kinerja: number
           insentif_penjualan: number
@@ -1938,6 +1961,14 @@ export type Database = {
           bruto_income?: number
           created_at?: string
           deduction_notes?: string | null
+          hari_izin_tanpa_upah?: number
+          hari_koreksi_mangkir?: number
+          hari_mangkir?: number
+          jam_izin_tanpa_upah?: number
+          koreksi_mangkir?: number
+          koreksi_mangkir_periode?: string | null
+          potongan_izin_tanpa_upah?: number
+          potongan_mangkir?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -1980,6 +2011,14 @@ export type Database = {
           bruto_income?: number
           created_at?: string
           deduction_notes?: string | null
+          hari_izin_tanpa_upah?: number
+          hari_koreksi_mangkir?: number
+          hari_mangkir?: number
+          jam_izin_tanpa_upah?: number
+          koreksi_mangkir?: number
+          koreksi_mangkir_periode?: string | null
+          potongan_izin_tanpa_upah?: number
+          potongan_mangkir?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -2553,6 +2592,8 @@ export type Database = {
           display_order: number
           id: string
           is_active: boolean
+          manual_duration: boolean
+          max_extension_days: number
           name: string
           requires_document: boolean
           updated_at: string
@@ -2565,6 +2606,8 @@ export type Database = {
           display_order?: number
           id?: string
           is_active?: boolean
+          manual_duration?: boolean
+          max_extension_days?: number
           name: string
           requires_document?: boolean
           updated_at?: string
@@ -2576,6 +2619,8 @@ export type Database = {
           display_order?: number
           id?: string
           is_active?: boolean
+          manual_duration?: boolean
+          max_extension_days?: number
           name?: string
           requires_document?: boolean
           updated_at?: string
@@ -3084,6 +3129,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_working_days: {
+        Args: { p_date: string; p_n: number }
+        Returns: string
+      }
       adjust_leave_balance: {
         Args: {
           p_delta: number
@@ -3261,6 +3310,22 @@ export type Database = {
       }
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
+      get_sick_leave_status: {
+        Args: { p_year: number }
+        Returns: Json
+      }
+      get_unpaid_leave_status: {
+        Args: { p_year: number }
+        Returns: Json
+      }
+      attach_sick_letter: {
+        Args: { p_path: string; p_request_id: string }
+        Returns: undefined
+      }
+      mark_sick_leave_without_letter: {
+        Args: { p_request_id: string }
+        Returns: undefined
+      }
       grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {
         Args: {
@@ -3566,6 +3631,7 @@ export type Database = {
         | "sakit"
         | "lupa_absen"
         | "izin_khusus"
+        | "izin_tanpa_upah"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -3702,6 +3768,7 @@ export const Constants = {
         "sakit",
         "lupa_absen",
         "izin_khusus",
+        "izin_tanpa_upah",
       ],
     },
   },

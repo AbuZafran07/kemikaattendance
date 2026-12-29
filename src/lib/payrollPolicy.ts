@@ -64,8 +64,10 @@ export function getThrWage(profile: WageProfile, year: number, base: WageBase, c
 }
 
 /**
- * Sisa cuti yang belum tertampung saat resign. `divisor` = parameter kebijakan
- * `divisor.leave_payout` yang berlaku pada tanggal resign (default 25 = nilai lama).
+ * Sisa cuti yang belum tertampung saat resign = hari × upah tetap ÷ `divisor`.
+ * `divisor` = parameter kebijakan `divisor.leave_payout` yang berlaku pada TANGGAL RESIGN
+ * (FinalSettlementDialog): 25 untuk resign 2026, 21 mulai periode Januari 2027
+ * (policy_parameters_config.pp2027_effective_from). Default 25 = nilai lama, untuk pemanggil lama.
  */
 export function getLeaveShortfall(remainingDays: number, availableDays: number, monthlyWage: number, divisor = 25) {
   if (!(divisor > 0)) throw new Error('Pembagi sisa cuti harus lebih dari 0');

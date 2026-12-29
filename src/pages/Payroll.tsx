@@ -5,6 +5,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import DecemberReconciliationDialog from "@/components/DecemberReconciliationDialog";
 import { getFullMonthlyWage, getThrWage, getLegacyAttendanceAllowance, preservePaidComponents, type WageBase } from "@/lib/payrollPolicy";
 import { overtimeDayType, type Holiday } from "@/lib/holidays";
+import { computeUnpaidWageRecord, previousPayrollMonth, type UnpaidWageStoredRow } from "@/lib/absence";
+import { UnpaidWageDetailLines } from "@/components/payroll/UnpaidWageDetailLines";
+import { AbsencePreviewDialog } from "@/components/payroll/AbsencePreviewDialog";
+import { loadMangkirCorrections, loadPeriodAbsence, type EmployeeAbsence, type MangkirCorrection } from "@/lib/absenceData";
 import {
   getFixedAttendanceWarning, isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive,
   proratedFixedAttendance, withFixedAttendanceForDate,
@@ -60,7 +64,18 @@ const parseLocalDate = (s: string): Date => {
   return new Date(y, m - 1, d);
 };
 
-interface PayrollData {
+const pickUnpaidWage = (row: UnpaidWageStoredRow): UnpaidWageStoredRow => ({
+  hari_mangkir: row.hari_mangkir ?? 0,
+  potongan_mangkir: row.potongan_mangkir ?? 0,
+  hari_izin_tanpa_upah: row.hari_izin_tanpa_upah ?? 0,
+  jam_izin_tanpa_upah: row.jam_izin_tanpa_upah ?? 0,
+  potongan_izin_tanpa_upah: row.potongan_izin_tanpa_upah ?? 0,
+  hari_koreksi_mangkir: row.hari_koreksi_mangkir ?? 0,
+  koreksi_mangkir: row.koreksi_mangkir ?? 0,
+  koreksi_mangkir_periode: row.koreksi_mangkir_periode ?? null,
+});
+
+interface PayrollData extends UnpaidWageStoredRow {
   id: string;
   user_id: string;
   basic_salary: number;
@@ -160,6 +175,7 @@ const Payroll = () => {
   const pph21Export = usePph21DecemberExport(selectedMonth, selectedYear);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [absencePreviewOpen, setAbsencePreviewOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<PayrollData | null>(null);
   const [showDeductionDialog, setShowDeductionDialog] = useState(false);
   const [showIncomeDialog, setShowIncomeDialog] = useState(false);
@@ -1185,6 +1201,31 @@ const Payroll = () => {
         }
       }
 
+      // Mangkir & izin tanpa upah (PP 2027, no work no pay): hanya untuk periode yang memakai aturan baru,
+      // sehingga payroll 2026 tidak berubah. Rumus & contoh di src/lib/absence.ts.
+      const unpaidRulesActive = fixedAttendanceActive;
+      let absenceMap = new Map<string, EmployeeAbsence>();
+      let mangkirCorrections = new Map<string, MangkirCorrection>();
+      const dailyDivisor = unpaidRulesActive ? requirePolicyNumber(policySnapshot.versions, "divisor.daily_wage", policyDate) : 0;
+      if (unpaidRulesActive) {
+        absenceMap = await loadPeriodAbsence(emps, periodStartStr, periodEndStr, holidaysList);
+        const prev = previousPayrollMonth(selectedMonth, selectedYear);
+        const prevBounds = getCutoffPeriodBounds(prev.month, prev.year, cutoffDay);
+        const prevPolicyDate = getPayrollPeriodEndDate(prev.year, prev.month, cutoffDay);
+        const prevActive = isFixedAttendanceAllowanceActive(prevPolicyDate, policyEffective.pp2027_effective_from);
+        mangkirCorrections = await loadMangkirCorrections({
+          employees: emps,
+          previous: {
+            ...prev,
+            start: format(prevBounds.start, "yyyy-MM-dd"),
+            end: format(prevBounds.end, "yyyy-MM-dd"),
+            rulesActive: prevActive,
+            dailyDivisor: prevActive ? requirePolicyNumber(policySnapshot.versions, "divisor.daily_wage", prevPolicyDate) : null,
+          },
+          holidays: holidaysList,
+        });
+      }
+
       const payrollRecords = emps.map((empRaw: any) => {
         const emp = withFixedAttendanceForDate(empRaw, fixedAttendanceActive);
         // Calculate prorate factor for employees joining mid-period AND/OR resigning mid-period
@@ -1226,6 +1267,21 @@ const Payroll = () => {
         const tunjanganOperasional = Math.round((Number(emp.tunjangan_operasional) || 0) * prorateFactor);
         const tunjanganKehadiranTetap = proratedFixedAttendance(emp.tunjangan_kehadiran_tetap, prorateFactor);
         const fixedAllowances = tunjanganKomunikasi + tunjanganJabatan + tunjanganOperasional + tunjanganKehadiranTetap;
+
+        // Upah tidak dibayar dihitung dari upah tetap PENUH (sebelum prorata), dibatasi upah tetap yang dibayar.
+        const absence = absenceMap.get(emp.id);
+        const mangkirCorrection = mangkirCorrections.get(emp.id);
+        const unpaidWage = unpaidRulesActive ? computeUnpaidWageRecord({
+          fullFixedWage: getFullMonthlyWage(emp, "basic_plus_fixed"),
+          paidFixedWage: basicSalary + tunjanganJabatan + tunjanganOperasional + tunjanganKehadiranTetap,
+          absentDays: absence?.absentDates.length ?? 0,
+          unpaidDays: absence?.unpaid.days ?? 0,
+          unpaidHours: absence?.unpaid.hours ?? 0,
+          correctionDays: mangkirCorrection?.days ?? 0,
+          dailyDivisor,
+          hourlyDivisor,
+          correctionDailyDivisor: mangkirCorrection?.dailyDivisor,
+        }) : null;
 
         // Komponen tunjangan tetap untuk DPP BPJS (hormati flag fixed_allowance_components dari BPJS Settings).
         // Default: Jabatan & Operasional = tetap; Komunikasi = tidak tetap (Tambahan Penghasilan).
@@ -1283,6 +1339,7 @@ const Payroll = () => {
           loanDeduction: finalLoanDeduction,
           otherDeduction: finalOtherDeduction,
           deductionNotes: mergedNotes,
+          unpaidWageDeduction: unpaidWage?.total ?? 0,
           month: selectedMonth, year: selectedYear,
           monthsWorked: (previousMonthCounts.get(emp.id)?.size || 0) + 1,
           lastTaxPeriod: isResignTaxPeriod(resignDate, taxPeriodStart, taxPeriodEnd),
@@ -1314,6 +1371,14 @@ const Payroll = () => {
           pengembalian_employee: pengembalianEmployee,
           insentif_penjualan: insentifPenjualan,
           tunjangan_perjalanan_dinas: tunjanganPerjalananDinas,
+          hari_mangkir: unpaidWage?.hari_mangkir ?? 0,
+          potongan_mangkir: unpaidWage?.potongan_mangkir ?? 0,
+          hari_izin_tanpa_upah: unpaidWage?.hari_izin_tanpa_upah ?? 0,
+          jam_izin_tanpa_upah: unpaidWage?.jam_izin_tanpa_upah ?? 0,
+          potongan_izin_tanpa_upah: unpaidWage?.potongan_izin_tanpa_upah ?? 0,
+          hari_koreksi_mangkir: unpaidWage?.hari_koreksi_mangkir ?? 0,
+          koreksi_mangkir: unpaidWage?.koreksi_mangkir ?? 0,
+          koreksi_mangkir_periode: unpaidWage && unpaidWage.koreksi_mangkir !== 0 ? mangkirCorrection?.period ?? null : null,
         };
       });
 
@@ -1611,6 +1676,7 @@ const Payroll = () => {
       tunjangan_jabatan: item.tunjangan_jabatan || 0,
       tunjangan_operasional: item.tunjangan_operasional || 0,
       tunjangan_kehadiran_tetap: item.tunjangan_kehadiran_tetap || 0,
+      ...pickUnpaidWage(item),
       tunjangan_kesehatan: item.tunjangan_kesehatan || 0,
       overtime_total: item.overtime_total,
       overtime_hours: item.overtime_hours,
@@ -1675,6 +1741,12 @@ const Payroll = () => {
       "Tunj. Jabatan": item.tunjangan_jabatan || 0,
       "Tunj. Operasional": item.tunjangan_operasional || 0,
       "Tunj. Tetap Kehadiran": item.tunjangan_kehadiran_tetap || 0,
+      "Hari Mangkir": item.hari_mangkir || 0,
+      "Potongan Mangkir": -(item.potongan_mangkir || 0),
+      "Izin Tanpa Upah (Hari)": item.hari_izin_tanpa_upah || 0,
+      "Izin Tanpa Upah (Jam)": item.jam_izin_tanpa_upah || 0,
+      "Potongan Izin Tanpa Upah": -(item.potongan_izin_tanpa_upah || 0),
+      "Koreksi Mangkir": -(item.koreksi_mangkir || 0),
       "Tunj. Kehadiran": getLegacyAttendanceAllowance(item),
       "Tunj. Kesehatan": item.tunjangan_kesehatan || 0,
       "Tunj. Perjalanan Dinas": item.tunjangan_perjalanan_dinas || 0,
@@ -2234,6 +2306,10 @@ const Payroll = () => {
               {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Calculator className="h-3.5 w-3.5" />}
               {t("payrollPage.actions.generate")}
             </Button>
+            <Button variant="outline" size="sm" onClick={() => setAbsencePreviewOpen(true)} disabled={period?.status === "finalized"} className="gap-1.5">
+              <Users className="h-3.5 w-3.5" />
+              {t("unpaidWage.preview.button")}
+            </Button>
             <Button variant="outline" size="sm" onClick={openDeductionDialog} disabled={period?.status === "finalized"} className="gap-1.5">
               <FileText className="h-3.5 w-3.5" /> {t("payrollPage.actions.deductions")}
             </Button>
@@ -2525,6 +2601,7 @@ const Payroll = () => {
                     </>
                   );
                 })()}
+                <UnpaidWageDetailLines row={detailItem} />
                 {((detailItem.tunjangan_kesehatan || 0) + (detailItem.bonus_tahunan || 0) + (detailItem.thr || 0) + (detailItem.insentif_kinerja || 0) + (detailItem.bonus_lainnya || 0) + (detailItem.pengembalian_employee || 0) + (detailItem.insentif_penjualan || 0) + (detailItem.tunjangan_perjalanan_dinas || 0)) > 0 && (
                   <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-primary/5 rounded p-2">
                     <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("payrollPage.detail.incidentalIncome")}</span>
@@ -3388,6 +3465,7 @@ const Payroll = () => {
         </TabsContent>
       </Tabs>
 
+      <AbsencePreviewDialog open={absencePreviewOpen} onOpenChange={setAbsencePreviewOpen} month={selectedMonth} year={selectedYear} />
       <UnlockPayrollDialog
         open={showUnlockDialog}
         onOpenChange={setShowUnlockDialog}

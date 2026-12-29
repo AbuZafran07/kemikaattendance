@@ -52,6 +52,7 @@ const INCOME_COLS: Col[] = [
   { header: "Bonus Tahunan", get: m => m.bonusTahunan, group: "inc" },
   { header: "Bonus Lainnya", get: m => m.bonusLainnya, group: "inc" },
   { header: "Pengembalian Employee", get: m => m.pengembalianEmployee, group: "inc" },
+  { header: "Kompensasi PKWT", get: m => m.kompensasiPkwt, group: "inc" },
   { header: "JKK 0,24%", get: m => m.jkk, group: "er" },
   { header: "JKM 0,30%", get: m => m.jkm, group: "er" },
   { header: "JHT 3,7%", get: m => m.jhtEmployer, group: "er" },

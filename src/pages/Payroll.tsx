@@ -121,6 +121,7 @@ interface PayrollData extends UnpaidWageStoredRow {
   pengembalian_employee?: number;
   insentif_penjualan?: number;
   tunjangan_perjalanan_dinas?: number;
+  kompensasi_pkwt?: number;
 }
 
 interface PayrollPeriod {
@@ -150,6 +151,8 @@ interface IncomeAddition {
   insentif_penjualan: number;
   overtime_override: number;
   tunjangan_perjalanan_dinas: number;
+  /** Uang kompensasi PKWT (dari dialog kontrak / Final Settlement). Masuk bruto PPh 21. */
+  kompensasi_pkwt: number;
 }
 
 const MONTHS = [
@@ -261,6 +264,7 @@ const Payroll = () => {
           insentif_penjualan: Number(row.insentif_penjualan) || 0,
           overtime_override: Number((row as any).overtime_override) || 0,
           tunjangan_perjalanan_dinas: Number((row as any).tunjangan_perjalanan_dinas) || 0,
+          kompensasi_pkwt: Number(row.kompensasi_pkwt) || 0,
         });
         newDeductions.set(row.user_id, {
           loan_deduction: Number(row.loan_deduction) || 0,
@@ -287,8 +291,19 @@ const Payroll = () => {
         deductionOverrides.forEach((_, uid) => allUserIds.add(uid));
       }
 
+      // Kompensasi PKWT dikelola server (record_pkwt_compensation / perpanjangan kontrak):
+      // selalu pakai nilai terbaru di database agar tidak tertimpa state halaman yang lama.
+      const { data: storedComp } = await supabase
+        .from("payroll_overrides")
+        .select("user_id, kompensasi_pkwt")
+        .eq("period_month", selectedMonth)
+        .eq("period_year", selectedYear)
+        .gt("kompensasi_pkwt", 0);
+      const compByUser = new Map((storedComp || []).map((r) => [r.user_id, Number(r.kompensasi_pkwt) || 0]));
+      compByUser.forEach((_, uid) => allUserIds.add(uid));
+
       const records = Array.from(allUserIds).map(userId => {
-        const inc = incomeAdditions.get(userId) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 };
+        const inc = { ...(incomeAdditions.get(userId) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0 }), kompensasi_pkwt: compByUser.get(userId) ?? 0 };
         const ded = deductionOverrides.get(userId) || { loan_deduction: 0, other_deduction: 0, deduction_notes: "" };
         // Only save if there's any non-zero value
         const hasData = Object.values(inc).some(v => Number(v) > 0) || ded.loan_deduction > 0 || ded.other_deduction > 0 || ded.deduction_notes.trim().length > 0;
@@ -330,7 +345,7 @@ const Payroll = () => {
             const inc = incomeAdditions.get(userId) || {
               tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
               thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-              pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
+              pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0,
             };
             const updatePayload: Record<string, number> = {
               tunjangan_komunikasi: Number(inc.tunjangan_komunikasi) || 0,
@@ -415,6 +430,7 @@ const Payroll = () => {
         // Tunjangan Tetap Kehadiran: nilai prorata yang tersimpan di baris payroll (0 untuk 2026).
         tunjangan_kehadiran_tetap: Number(p.tunjangan_kehadiran_tetap) || 0,
         tunjangan_perjalanan_dinas: Number((p as any).tunjangan_perjalanan_dinas) || 0,
+        kompensasi_pkwt: Number(p.kompensasi_pkwt) || 0,
       }));
 
       enriched.sort((a, b) => (a.employee_name || "").localeCompare(b.employee_name || ""));
@@ -639,7 +655,7 @@ const Payroll = () => {
     const additions = new Map<string, IncomeAddition>(incomeAdditions);
     for (const emp of emps || []) {
       if (!additions.has(emp.id)) {
-        additions.set(emp.id, { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 });
+        additions.set(emp.id, { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0 });
       }
     }
     setIncomeAdditions(additions);
@@ -649,7 +665,7 @@ const Payroll = () => {
   const updateIncome = (userId: string, field: keyof IncomeAddition, value: string) => {
     setIncomeAdditions(prev => {
       const next = new Map(prev);
-      const current = next.get(userId) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 };
+      const current = next.get(userId) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0 };
       next.set(userId, { ...current, [field]: Number(value) || 0 });
       return next;
     });
@@ -775,7 +791,7 @@ const Payroll = () => {
           const current = next.get(profile.id) || {
             tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
             thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-            pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
+            pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0,
           };
           next.set(profile.id, { ...current, thr: thrAmount });
           updatedCount++;
@@ -997,7 +1013,7 @@ const Payroll = () => {
                 const cur = next.get(uid) || {
                   tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
                   thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-                  pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
+                  pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0,
                 };
                 // REPLACE: nilai sync = single source of truth untuk periode ini
                 cur.tunjangan_kesehatan = info.total;
@@ -1012,7 +1028,7 @@ const Payroll = () => {
               const cur = incomeAdditions.get(uid) || {
                 tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
                 thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
-                pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0,
+                pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0,
               };
               cur.tunjangan_kesehatan = info.total;
               incomeAdditions.set(uid, cur);
@@ -1050,6 +1066,29 @@ const Payroll = () => {
         }
       } catch (e) {
         console.warn("Medical reimbursement integration error:", e);
+      }
+
+      // Kompensasi PKWT dicatat dari dialog kontrak / Final Settlement (server). Baca ulang saat
+      // generate agar nilai yang dicatat setelah halaman dibuka tetap ikut (REPLACE, idempoten).
+      {
+        const { data: compRows } = await supabase
+          .from("payroll_overrides")
+          .select("user_id, kompensasi_pkwt")
+          .eq("period_month", selectedMonth)
+          .eq("period_year", selectedYear);
+        const blank: IncomeAddition = {
+          tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0,
+          thr: 0, insentif_kinerja: 0, bonus_lainnya: 0,
+          pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0,
+        };
+        const compByUser = new Map((compRows || []).map((r) => [r.user_id, Number(r.kompensasi_pkwt) || 0]));
+        for (const uid of new Set([...compByUser.keys(), ...incomeAdditions.keys()])) {
+          const amount = compByUser.get(uid) ?? 0;
+          const cur = incomeAdditions.get(uid);
+          if (!cur && amount === 0) continue;
+          incomeAdditions.set(uid, { ...(cur || blank), kompensasi_pkwt: amount });
+        }
+        setIncomeAdditions(new Map(incomeAdditions));
       }
 
 
@@ -1308,7 +1347,9 @@ const Payroll = () => {
         const pengembalianEmployee = inc?.pengembalian_employee || 0;
         const insentifPenjualan = inc?.insentif_penjualan || 0;
         const tunjanganPerjalananDinas = (inc as any)?.tunjangan_perjalanan_dinas || 0;
-        const incidentalIncome = tunjanganKesehatan + bonusTahunan + thr + insentifKinerja + bonusLainnya + pengembalianEmployee + insentifPenjualan + tunjanganPerjalananDinas;
+        // Uang kompensasi PKWT: penghasilan tidak tetap → bruto PPh 21, bukan dasar BPJS/THR/lembur.
+        const kompensasiPkwt = Number(inc?.kompensasi_pkwt) || 0;
+        const incidentalIncome = tunjanganKesehatan + bonusTahunan + thr + insentifKinerja + bonusLainnya + pengembalianEmployee + insentifPenjualan + tunjanganPerjalananDinas + kompensasiPkwt;
 
         // Total allowance = attendance + fixed + incidental
         const totalAllowance = attendanceAllowance + fixedAllowances + incidentalIncome;
@@ -1371,6 +1412,7 @@ const Payroll = () => {
           pengembalian_employee: pengembalianEmployee,
           insentif_penjualan: insentifPenjualan,
           tunjangan_perjalanan_dinas: tunjanganPerjalananDinas,
+          kompensasi_pkwt: kompensasiPkwt,
           hari_mangkir: unpaidWage?.hari_mangkir ?? 0,
           potongan_mangkir: unpaidWage?.potongan_mangkir ?? 0,
           hari_izin_tanpa_upah: unpaidWage?.hari_izin_tanpa_upah ?? 0,
@@ -1687,6 +1729,7 @@ const Payroll = () => {
       bonus_lainnya: item.bonus_lainnya || 0,
       pengembalian_employee: item.pengembalian_employee || 0,
       tunjangan_perjalanan_dinas: item.tunjangan_perjalanan_dinas || 0,
+      kompensasi_pkwt: item.kompensasi_pkwt || 0,
       bpjs_ketenagakerjaan: item.bpjs_ketenagakerjaan,
       bpjs_employee_split: item.bpjs_employee_split,
       bpjs_kesehatan: item.bpjs_kesehatan,
@@ -1750,6 +1793,7 @@ const Payroll = () => {
       "Tunj. Kehadiran": getLegacyAttendanceAllowance(item),
       "Tunj. Kesehatan": item.tunjangan_kesehatan || 0,
       "Tunj. Perjalanan Dinas": item.tunjangan_perjalanan_dinas || 0,
+      "Kompensasi PKWT": item.kompensasi_pkwt || 0,
       "Bonus Tahunan": item.bonus_tahunan || 0,
       "THR": item.thr || 0,
       "Insentif Kinerja": item.insentif_kinerja || 0,
@@ -2242,6 +2286,7 @@ const Payroll = () => {
           bonus_lainnya: item.bonus_lainnya || 0,
           pengembalian_employee: item.pengembalian_employee || 0,
           tunjangan_perjalanan_dinas: item.tunjangan_perjalanan_dinas || 0,
+          kompensasi_pkwt: item.kompensasi_pkwt || 0,
           bpjs_ketenagakerjaan: item.bpjs_ketenagakerjaan,
           bpjs_employee_split: item.bpjs_employee_split,
           bpjs_kesehatan: item.bpjs_kesehatan,
@@ -2602,7 +2647,7 @@ const Payroll = () => {
                   );
                 })()}
                 <UnpaidWageDetailLines row={detailItem} />
-                {((detailItem.tunjangan_kesehatan || 0) + (detailItem.bonus_tahunan || 0) + (detailItem.thr || 0) + (detailItem.insentif_kinerja || 0) + (detailItem.bonus_lainnya || 0) + (detailItem.pengembalian_employee || 0) + (detailItem.insentif_penjualan || 0) + (detailItem.tunjangan_perjalanan_dinas || 0)) > 0 && (
+                {((detailItem.tunjangan_kesehatan || 0) + (detailItem.bonus_tahunan || 0) + (detailItem.thr || 0) + (detailItem.insentif_kinerja || 0) + (detailItem.bonus_lainnya || 0) + (detailItem.pengembalian_employee || 0) + (detailItem.insentif_penjualan || 0) + (detailItem.tunjangan_perjalanan_dinas || 0) + (detailItem.kompensasi_pkwt || 0)) > 0 && (
                   <div className="grid grid-cols-2 gap-2 border-b border-border pb-3 bg-primary/5 rounded p-2">
                     <span className="col-span-2 text-xs font-semibold text-muted-foreground mb-1">{t("payrollPage.detail.incidentalIncome")}</span>
                     {(detailItem.tunjangan_kesehatan || 0) > 0 && <>
@@ -2636,6 +2681,10 @@ const Payroll = () => {
                     {(detailItem.tunjangan_perjalanan_dinas || 0) > 0 && <>
                       <span className="text-muted-foreground text-xs">Tunj. Perjalanan Dinas</span>
                       <span className="text-right text-xs">{formatRupiah(detailItem.tunjangan_perjalanan_dinas!)}</span>
+                    </>}
+                    {(detailItem.kompensasi_pkwt || 0) > 0 && <>
+                      <span className="text-muted-foreground text-xs">{t("payrollPage.detail.kompensasiPkwt")}</span>
+                      <span className="text-right text-xs">{formatRupiah(detailItem.kompensasi_pkwt!)}</span>
                     </>}
                   </div>
                 )}
@@ -2844,7 +2893,7 @@ const Payroll = () => {
               {employees
                 .filter(emp => emp.full_name.toLowerCase().includes(incomeSearch.toLowerCase()))
                 .map((emp) => {
-                  const inc = incomeAdditions.get(emp.id) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0 };
+                  const inc = incomeAdditions.get(emp.id) || { tunjangan_kehadiran: 0, tunjangan_komunikasi: 0, tunjangan_kesehatan: 0, bonus_tahunan: 0, thr: 0, insentif_kinerja: 0, bonus_lainnya: 0, pengembalian_employee: 0, insentif_penjualan: 0, overtime_override: 0, tunjangan_perjalanan_dinas: 0, kompensasi_pkwt: 0 };
                   const totalInc = Object.values(inc).reduce((s, v) => s + (Number(v) || 0), 0);
                   const hasValue = totalInc > 0;
                   const isExpanded = selectedIncomeEmp === emp.id;
@@ -2949,6 +2998,11 @@ const Payroll = () => {
                               <Input type="number" value={(inc as any).tunjangan_perjalanan_dinas || ""} placeholder="0 (otomatis dari approval dinas)"
                                 onChange={(e) => updateIncome(emp.id, "tunjangan_perjalanan_dinas" as any, e.target.value)} />
                               <span className="text-[10px] text-muted-foreground">Terisi otomatis saat approve perjalanan dinas</span>
+                            </div>
+                            <div>
+                              <Label className="text-xs">{t("payrollPage.detail.kompensasiPkwt")}</Label>
+                              <Input type="number" value={inc.kompensasi_pkwt || ""} placeholder="0" readOnly disabled />
+                              <span className="text-[10px] text-muted-foreground">{t("payrollPage.detail.kompensasiPkwtHint")}</span>
                             </div>
                             <div>
                               <Label className="text-xs">Override Lembur</Label>

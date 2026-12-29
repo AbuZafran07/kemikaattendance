@@ -1532,7 +1532,9 @@
       "jkm": "JKM (0.3%)",
       "thp": "Take Home Pay",
       "downloadPdf": "Download Payslip PDF",
-      "tunjKehadiranTetap": "Fixed Attendance Allow."
+      "tunjKehadiranTetap": "Fixed Attendance Allow.",
+      "kompensasiPkwt": "PKWT compensation",
+      "kompensasiPkwtHint": "Recorded from Extend Contract / Final Settlement"
     },
     "deductionDialog": {
       "title": "Additional Employee Deductions",
@@ -2229,6 +2231,10 @@
         "probation_min_wage_percent": {
           "label": "Minimum probation wage (% of position wage)",
           "desc": "And never below the minimum wage"
+        },
+        "disnaker_deadline_working_days": {
+          "label": "PKWT registration deadline at Disnaker (working days)",
+          "desc": "Counted from contract signing; used by the contract history checklist"
         }
       },
       "compensation": {
@@ -2333,6 +2339,79 @@
       "unpaidLeave": "Unpaid leave",
       "unpaidValue": "{{days}} days, {{hours}} hours",
       "howToFix": "If something is wrong, create a request for that employee (leave, permission, sick, or missed check-in) in the Leave menu, then regenerate. Absences found after a period is final are deducted in the next period as a correction."
+    }
+  },
+  "contract": {
+    "errors": {
+      "startRequired": "Start date is required",
+      "numberRequired": "Contract number is required",
+      "endRequired": "End date is required",
+      "endBeforeStart": "End date must be after the start date",
+      "startNotConnected": "Start date must be exactly 1 day after the previous contract ends",
+      "limitsMissing": "PKWT limits could not be read from Policy Settings",
+      "totalExceeded": "Total PKWT exceeds {{max}} months (Law No. 27 of 2026). Choose Make permanent.",
+      "extensionsExceeded": "A PKWT may only be extended {{max}} times after the first contract. Choose Make permanent.",
+      "firstExceeded": "The first PKWT contract may be at most {{max}} months.",
+      "probationTooLong": "Probation may be at most {{max}} months from the join date.",
+      "probationOnlyPermanent": "Probation only applies to permanent employees (PKWTT).",
+      "probationInvalid": "Probation end date must be after the join date.",
+      "parameterMissing": "Parameter {{key}} has not been set in Policy Settings.",
+      "disnakerDateInvalid": "The Disnaker registration date cannot be in the future.",
+      "compensationReasonRequired": "A reason is required when the compensation differs from the recommendation.",
+      "compensationInvalid": "Invalid PKWT compensation data.",
+      "periodFinalized": "That payroll period is already final. Choose a later period.",
+      "adminAccount": "Super admin accounts are not employees.",
+      "incomplete": "Contract number, start date and end date are required.",
+      "alreadyPermanent": "This employee is already permanent.",
+      "accessDenied": "Only admin or HR can change employee contracts.",
+      "raw": "{{message}}",
+      "unknown": "Something went wrong while saving the contract."
+    },
+    "limit": {
+      "summary": "Total PKWT after extension: {{months}} months of the {{max}}-month limit (Law No. 27 of 2026)",
+      "extension": "Extension {{n}} of at most {{max}}",
+      "suggestPermanent": "PKWT limit exceeded – choose Make permanent"
+    },
+    "disnaker": {
+      "label": "PKWT registered at Disnaker",
+      "hint": "No later than {{days}} working days after signing (deadline {{due}}).",
+      "date": "Registration date",
+      "markDone": "Mark as registered",
+      "registered": "Registered at Disnaker {{date}}",
+      "pending": "Not yet registered at Disnaker · deadline {{due}}",
+      "overdue": "Late Disnaker registration · deadline {{due}}",
+      "saved": "Disnaker registration date saved",
+      "saveFailed": "Could not save the Disnaker registration date"
+    },
+    "compensation": {
+      "title": "PKWT compensation",
+      "enable": "Record compensation for the ending contract",
+      "formula": "({{months}} months ÷ 12) × {{multiplier}} × fixed wage {{wage}}",
+      "recommended": "Recommended",
+      "amount": "Amount paid",
+      "reason": "Correction reason",
+      "reasonPlaceholder": "Required when the amount differs from the recommendation",
+      "period": "Paid in payroll period",
+      "notEligible": "Contract shorter than 1 full month: no compensation.",
+      "multiplierMissing": "The compensation multiplier has not been set in Policy Settings.",
+      "note": "Added to Income Additions (kompensasi_pkwt) and included in PPh 21 gross income. Regenerate that period's payroll if it was already generated.",
+      "contract": "Contract {{number}} · {{start}} – {{end}}",
+      "recorded": "Compensation {{amount}} recorded in payroll {{period}}",
+      "history": "PKWT compensation {{amount}} · payroll {{period}}",
+      "historyCorrected": "PKWT compensation {{amount}} (recommended {{recommended}}) · payroll {{period}} · {{reason}}"
+    },
+    "probation": {
+      "label": "Probation end date",
+      "hint": "Permanent employees (PKWTT) only, at most {{max}} months from the join date (until {{date}}). Leave empty if there is no probation.",
+      "badge": "Probation",
+      "badgeUntil": "Probation until {{date}}",
+      "belowGrade": "Fixed wage is below {{percent}}% of the position grade minimum ({{amount}}).",
+      "belowUmk": "Fixed wage is below the {{region}} regional minimum wage ({{amount}})."
+    },
+    "settlement": {
+      "title": "PKWT compensation",
+      "hint": "The PKWT ends early due to resignation/termination: compensation is counted up to the resign date.",
+      "saveFailed": "Final Settlement saved, but the PKWT compensation could not be recorded"
     }
   }
 }

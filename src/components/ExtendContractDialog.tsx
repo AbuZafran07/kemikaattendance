@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -14,16 +16,35 @@ import { toast } from "sonner";
 import { Loader2, FileUp } from "lucide-react";
 import {
   CONTRACT_DURATION_OPTIONS,
-  PKWT_MAX_MONTHS,
+  addDays,
+  computePkwtCompensation,
+  countCompletedMonths,
   countPkwtMonths,
   getContractEndDateForDuration,
   getExtensionStartDate,
-  getPkwtLimitLevel,
   isValidIsoDate,
+  mustBecomePermanent,
   translateContractRpcError,
   validateContractExtension,
   type ContractExtensionMode,
+  type ContractMessage,
+  type PkwtLimits,
 } from "@/lib/contractExtension";
+import {
+  loadContractStarts,
+  loadPkwtCompensationContext,
+  loadPkwtLimits,
+  todayWib,
+  type PkwtCompensationContext,
+} from "@/lib/contractPolicyData";
+import { getPolicyParameter } from "@/lib/policyParameterData";
+import { addWorkingDays, type Holiday } from "@/lib/holidays";
+import {
+  PkwtCompensationFields,
+  compensationSubmitError,
+  formatRupiah,
+  type PkwtCompensationValue,
+} from "@/components/PkwtCompensationFields";
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
@@ -44,10 +65,7 @@ interface ExtendContractDialogProps {
   onSuccess?: () => void;
 }
 
-const todayIso = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-};
+const todayIso = todayWib;
 
 const formatDate = (value: string | null | undefined) =>
   isValidIsoDate(value)
@@ -62,6 +80,16 @@ const levelStyles = {
 
 export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }: ExtendContractDialogProps) => {
   const { profile } = useAuth();
+  const { t } = useTranslation();
+  const msg = (m: ContractMessage) => t(m.key, m.values);
+  const [limits, setLimits] = useState<PkwtLimits | null>(null);
+  const [knownStarts, setKnownStarts] = useState<string[]>([]);
+  const [compCtx, setCompCtx] = useState<PkwtCompensationContext | null>(null);
+  const [comp, setComp] = useState<PkwtCompensationValue>({ enabled: true, amount: 0, reason: "", month: 1, year: 2000 });
+  const [disnakerDone, setDisnakerDone] = useState(false);
+  const [disnakerDate, setDisnakerDate] = useState("");
+  const [disnakerDays, setDisnakerDays] = useState<number | null>(null);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [mode, setMode] = useState<ContractExtensionMode>("extend");
   const [contractNumber, setContractNumber] = useState("");
   const [numberEdited, setNumberEdited] = useState(false);
@@ -86,7 +114,32 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
     setEndDate("");
     setNotes("");
     setFile(null);
+    setDisnakerDone(false);
+    setDisnakerDate(todayIso());
     if (fileInputRef.current) fileInputRef.current.value = "";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, employee?.id]);
+
+  // Batas PKWT, riwayat kontrak, batas Disnaker & libur (untuk tanggal batas pencatatan).
+  useEffect(() => {
+    if (!open || !employee) return;
+    let cancelled = false;
+    const today = todayIso();
+    Promise.all([
+      loadPkwtLimits(today).catch(() => null),
+      loadContractStarts(employee.id).catch(() => [] as string[]),
+      getPolicyParameter<number>("contract.disnaker_deadline_working_days", today).catch(() => null),
+      supabase.from("system_settings").select("value").eq("key", "overtime_policy").maybeSingle(),
+    ]).then(([lim, starts, days, hol]) => {
+      if (cancelled) return;
+      setLimits(lim);
+      setKnownStarts(starts);
+      setDisnakerDays(typeof days === "number" ? days : null);
+      setHolidays(((hol.data?.value as { holidays?: Holiday[] } | null)?.holidays ?? []) as Holiday[]);
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, employee?.id]);
 
@@ -112,6 +165,42 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
     if (value === "extend") setStartDate(autoStart ?? startDate);
   };
 
+  // Kontrak PKWT yang berakhir (dasar kompensasi). Mode pengangkatan: berakhir sehari sebelum tanggal mulai tetap.
+  const endingContract = useMemo(() => {
+    if (employee?.contract_type !== "contract") return null;
+    const start = employee.contract_start_date;
+    const end = employee.contract_end_date;
+    if (!isValidIsoDate(start) || !isValidIsoDate(end)) return null;
+    const cut = mode === "permanent" && isValidIsoDate(startDate) && addDays(startDate, -1) < end ? addDays(startDate, -1) : end;
+    return cut >= start ? { start, end: cut } : null;
+  }, [employee?.contract_type, employee?.contract_start_date, employee?.contract_end_date, mode, startDate]);
+
+  useEffect(() => {
+    if (!open || !employee || !endingContract) {
+      setCompCtx(null);
+      return;
+    }
+    let cancelled = false;
+    loadPkwtCompensationContext(employee.id, endingContract.end)
+      .then((ctx) => {
+        if (cancelled) return;
+        setCompCtx(ctx);
+        const rec = computePkwtCompensation(endingContract.start, endingContract.end, ctx.monthlyWage, ctx.multiplier ?? 0);
+        setComp({ enabled: true, amount: rec.amount, reason: "", month: ctx.period.month, year: ctx.period.year });
+      })
+      .catch(() => {
+        if (!cancelled) setCompCtx(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, employee?.id, endingContract]);
+
+  const recommendation = endingContract && compCtx
+    ? computePkwtCompensation(endingContract.start, endingContract.end, compCtx.monthlyWage, compCtx.multiplier ?? 0)
+    : null;
+
   const pkwtSoFar = useMemo(() => {
     if (!joinDate) return null;
     const until = isValidIsoDate(previousEnd) ? previousEnd : todayIso();
@@ -125,10 +214,15 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
     contractNumber,
     startDate: startDate || null,
     endDate: mode === "extend" ? endDate || null : null,
+    limits,
+    knownContractStarts: [...knownStarts, employee?.contract_type === "contract" ? employee.contract_start_date : null],
   });
 
-  const level = validation.totalMonths != null ? getPkwtLimitLevel(validation.totalMonths) : null;
-  const exceeded = level === "exceeded";
+  const level = validation.level;
+  const exceeded = mode === "extend" && mustBecomePermanent(validation);
+  const compensationError = recommendation ? compensationSubmitError(comp, recommendation.amount) : null;
+  const disnakerDue = disnakerDays != null && isValidIsoDate(todayIso()) ? addWorkingDays(todayIso(), disnakerDays, holidays) : null;
+  const canSubmit = validation.canSubmit && !compensationError && (!disnakerDone || isValidIsoDate(disnakerDate));
 
   const applyDuration = (months: number) => {
     if (!isValidIsoDate(startDate)) {
@@ -182,9 +276,10 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
   };
 
   const handleSubmit = async () => {
-    if (!employee || !validation.canSubmit) return;
+    if (!employee || !canSubmit) return;
     setSaving(true);
     try {
+      const withComp = !!(recommendation && compCtx && comp.enabled);
       const { error } = await supabase.rpc("extend_employee_contract", {
         p_employee_id: employee.id,
         p_mode: mode,
@@ -192,10 +287,24 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
         p_start_date: startDate,
         p_end_date: (mode === "extend" ? endDate : null) as string,
         p_notes: notes.trim(),
+        p_disnaker_registered_date: mode === "extend" && disnakerDone ? disnakerDate : undefined,
+        ...(withComp
+          ? {
+              p_compensation_wage: compCtx!.monthlyWage,
+              p_compensation_recommended: recommendation!.amount,
+              p_compensation_amount: comp.amount,
+              p_compensation_reason: comp.reason.trim(),
+              p_compensation_month: comp.month,
+              p_compensation_year: comp.year,
+            }
+          : {}),
       });
       if (error) {
-        toast.error(translateContractRpcError(error.message));
+        toast.error(msg(translateContractRpcError(error.message)));
         return;
+      }
+      if (withComp && comp.amount > 0) {
+        toast.info(t("contract.compensation.recorded", { amount: formatRupiah(comp.amount), period: `${comp.month}/${comp.year}` }));
       }
 
       const title = contractNumber.trim() || (mode === "permanent" ? "SK Pengangkatan Karyawan Tetap" : "Kontrak Kerja");
@@ -309,14 +418,57 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
             </div>
           )}
 
-          {mode === "extend" && validation.totalMonths != null && level && (
-            <div className={cn("rounded-lg border p-3 text-sm", levelStyles[level])}>
-              Total masa PKWT setelah perpanjangan: <strong>{validation.totalMonths} bulan</strong> dari batas{" "}
-              {PKWT_MAX_MONTHS} bulan (PP 35/2021)
-              {exceeded && (
-                <p className="mt-1 font-medium">Batas PKWT terlampaui – pilih Angkat jadi karyawan tetap</p>
+          {mode === "extend" && validation.totalMonths != null && level && limits && (
+            <div className={cn("rounded-lg border p-3 text-sm space-y-1", levelStyles[exceeded ? "exceeded" : level])}>
+              <p>{t("contract.limit.summary", { months: validation.totalMonths, max: limits.maxTotalMonths })}</p>
+              {validation.extensionNumber != null && validation.extensionNumber > 0 && (
+                <p>{t("contract.limit.extension", { n: validation.extensionNumber, max: limits.maxExtensions })}</p>
+              )}
+              {exceeded && <p className="font-medium">{t("contract.limit.suggestPermanent")}</p>}
+            </div>
+          )}
+
+          {mode === "extend" && (
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <label className="flex items-center gap-2 text-sm" htmlFor="contract-disnaker">
+                <Checkbox id="contract-disnaker" checked={disnakerDone} onCheckedChange={(c) => setDisnakerDone(c === true)} />
+                {t("contract.disnaker.label")}
+              </label>
+              {disnakerDays != null && disnakerDue && (
+                <p className="text-xs text-muted-foreground">
+                  {t("contract.disnaker.hint", { days: disnakerDays, due: formatDate(disnakerDue) })}
+                </p>
+              )}
+              {disnakerDone && (
+                <div className="space-y-1">
+                  <Label htmlFor="contract-disnaker-date">{t("contract.disnaker.date")}</Label>
+                  <Input
+                    id="contract-disnaker-date"
+                    type="date"
+                    max={todayIso()}
+                    value={disnakerDate}
+                    onChange={(e) => setDisnakerDate(e.target.value)}
+                  />
+                </div>
               )}
             </div>
+          )}
+
+          {endingContract && recommendation && compCtx && (
+            <PkwtCompensationFields
+              idPrefix="extend-comp"
+              contractLabel={t("contract.compensation.contract", {
+                number: employee.contract_number || "—",
+                start: formatDate(endingContract.start),
+                end: formatDate(endingContract.end),
+              })}
+              recommendation={recommendation}
+              eligible={countCompletedMonths(endingContract.start, endingContract.end) >= 1}
+              monthlyWage={compCtx.monthlyWage}
+              multiplier={compCtx.multiplier}
+              value={comp}
+              onChange={setComp}
+            />
           )}
 
           <div className="space-y-1.5">
@@ -344,11 +496,12 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
             />
           </div>
 
-          {!exceeded && validation.errors.length > 0 && (startDate || endDate) && (
+          {!exceeded && (validation.errors.length > 0 || compensationError) && (startDate || endDate) && (
             <ul className="text-xs text-destructive list-disc pl-4 space-y-0.5">
               {validation.errors.map((e) => (
-                <li key={e}>{e}</li>
+                <li key={e.key}>{msg(e)}</li>
               ))}
+              {compensationError && <li>{t(compensationError)}</li>}
             </ul>
           )}
         </div>
@@ -357,11 +510,11 @@ export const ExtendContractDialog = ({ open, onOpenChange, employee, onSuccess }
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Batal
           </Button>
-          <Button onClick={handleSubmit} disabled={saving || !validation.canSubmit} className="h-auto whitespace-normal">
+          <Button onClick={handleSubmit} disabled={saving || !canSubmit} className="h-auto whitespace-normal">
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {mode === "extend"
               ? exceeded
-                ? "Batas PKWT terlampaui – pilih Angkat jadi karyawan tetap"
+                ? t("contract.limit.suggestPermanent")
                 : "Simpan perpanjangan"
               : "Simpan pengangkatan"}
           </Button>

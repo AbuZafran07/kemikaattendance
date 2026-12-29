@@ -34,6 +34,7 @@ export interface PayrollIncomeRow {
   pengembalian_employee?: number | null;
   insentif_penjualan?: number | null;
   tunjangan_perjalanan_dinas?: number | null;
+  kompensasi_pkwt?: number | null;
 }
 
 const num = (v: unknown) => Number(v) || 0;
@@ -46,7 +47,8 @@ export function getProfileAllowanceTotal(row: PayrollIncomeRow): number {
 /** Tambahan penghasilan tidak tetap yang tersimpan per kolom. */
 export function getIncidentalIncomeTotal(row: PayrollIncomeRow): number {
   return num(row.tunjangan_kesehatan) + num(row.bonus_tahunan) + num(row.thr) + num(row.insentif_kinerja)
-    + num(row.bonus_lainnya) + num(row.pengembalian_employee) + num(row.insentif_penjualan) + num(row.tunjangan_perjalanan_dinas);
+    + num(row.bonus_lainnya) + num(row.pengembalian_employee) + num(row.insentif_penjualan) + num(row.tunjangan_perjalanan_dinas)
+    + num(row.kompensasi_pkwt);
 }
 
 /**

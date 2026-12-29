@@ -10,16 +10,19 @@ import { RefreshCw, Bell, PlayCircle, FilePlus2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { ExtendContractDialog, type ExtendContractEmployee } from "@/components/ExtendContractDialog";
+import { getPolicyParameter } from "@/lib/policyParameterData";
+import { todayWib } from "@/lib/contractPolicyData";
 
-const statusFor = (endDate: string | null) => {
+// Hari pengingat dari parameter contract.reminder_days (mis. [30, 7]), urut naik.
+const statusFor = (endDate: string | null, reminderDays: number[]) => {
   if (!endDate) return { label: "—", variant: "outline" as const };
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const end = new Date(endDate);
   const diff = Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   if (diff < 0) return { label: `Expired (${Math.abs(diff)}h lalu)`, variant: "destructive" as const };
-  if (diff <= 7) return { label: `H-${diff}`, variant: "destructive" as const };
-  if (diff <= 30) return { label: `H-${diff}`, variant: "default" as const };
+  if (reminderDays.length && diff <= reminderDays[0]) return { label: `H-${diff}`, variant: "destructive" as const };
+  if (reminderDays.length && diff <= reminderDays[reminderDays.length - 1]) return { label: `H-${diff}`, variant: "default" as const };
   return { label: `${diff} hari lagi`, variant: "secondary" as const };
 };
 
@@ -29,6 +32,12 @@ export default function ContractNotifications() {
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [extending, setExtending] = useState<ExtendContractEmployee | null>(null);
+  const [reminderDays, setReminderDays] = useState<number[]>([]);
+  useEffect(() => {
+    getPolicyParameter<number[]>("contract.reminder_days", todayWib())
+      .then((v) => setReminderDays(Array.isArray(v) ? [...v].map(Number).sort((a, b) => a - b) : []))
+      .catch(() => setReminderDays([]));
+  }, []);
   const { userRole } = useAuth();
   const canManageContract = userRole === "admin" || userRole === "hr";
 
@@ -96,7 +105,7 @@ export default function ContractNotifications() {
               <Bell className="h-6 w-6" /> Notifikasi Kontrak
             </h1>
             <p className="text-sm text-muted-foreground">
-              Reminder otomatis H-30 & H-7 untuk kontrak karyawan yang akan berakhir.
+              Reminder otomatis {reminderDays.length ? [...reminderDays].reverse().map((d) => `H-${d}`).join(" & ") : "—"} untuk kontrak karyawan yang akan berakhir (Pengaturan Kebijakan).
             </p>
           </div>
           <div className="flex gap-2">
@@ -144,7 +153,7 @@ export default function ContractNotifications() {
                       </TableRow>
                     )}
                     {active.map((e) => {
-                      const s = statusFor(e.contract_end_date);
+                      const s = statusFor(e.contract_end_date, reminderDays);
                       return (
                         <TableRow key={e.id}>
                           <TableCell className="font-medium">{e.full_name}</TableCell>

@@ -134,7 +134,7 @@ test('Tunj. Tetap Kehadiran: kolom tersendiri, tidak ikut terhitung di Tunj. Keh
   expect(getAttendanceAllowance(budiRows[2])).toBe(400000);
 });
 
-test('workbook: kolom & rumus mengikuti INCOME_COLS (Tunj. Tetap Kehadiran setelah Gaji Pokok)', async () => {
+test('workbook: kolom & rumus mengikuti INCOME_COLS (Tunj. Tetap Kehadiran setelah Gaji Pokok, Kompensasi PKWT terakhir)', async () => {
   const { buildPph21Workbook } = await import('./pph21DecemberWorkbook');
   const sheet = buildEmployeePph21Sheet({ userId: 'b', name: 'Budi Santoso', year: 2026, rows: budiRows, bpjsConfig }, config);
   const wb = await buildPph21Workbook([sheet], { month: 12, year: 2026, config });
@@ -143,10 +143,11 @@ test('workbook: kolom & rumus mengikuti INCOME_COLS (Tunj. Tetap Kehadiran setel
   expect(ws.getCell('C7').value).toBe('Tunj. Tetap Kehadiran');
   expect(ws.getCell('D7').value).toBe('Tunjangan Kehadiran');
   expect(ws.getCell('P7').value).toBe('Pengembalian Employee');
-  expect(ws.getCell('Q7').value).toBe('JKK 0,24%');
+  expect(ws.getCell('Q7').value).toBe('Kompensasi PKWT');
+  expect(ws.getCell('R7').value).toBe('JKK 0,24%');
   expect(ws.getCell('C8').value).toBe(0);
   // Bruto pajak = penghasilan + JKK + JKM + Kesehatan perusahaan; THP = penghasilan − BPJS karyawan − potongan − PPh.
-  expect(ws.getCell('AA8').value).toEqual({ formula: 'SUM(B8:P8)+Q8+R8+U8' });
-  expect(ws.getCell('AD19').value).toEqual({ formula: 'SUM(B19:P19)-V19-W19-X19-Y19-AC19' });
-  expect(ws.getCell('AC19').value.formula).toMatch(/^AH\d+$/);
+  expect(ws.getCell('AB8').value).toEqual({ formula: 'SUM(B8:Q8)+R8+S8+V8' });
+  expect(ws.getCell('AE19').value).toEqual({ formula: 'SUM(B19:Q19)-W19-X19-Y19-Z19-AD19' });
+  expect(ws.getCell('AD19').value.formula).toMatch(/^AI\d+$/);
 });

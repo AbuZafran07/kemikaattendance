@@ -52,6 +52,12 @@ import { isHybridWorkType, normalizeWorkType, workTypeLabel } from "@/lib/workTy
 import { FixedAttendanceField } from "@/components/FixedAttendanceField";
 import { useFixedAttendancePolicy } from "@/hooks/useFixedAttendancePolicy";
 import { defaultFixedAttendanceFor } from "@/lib/fixedAttendanceAllowance";
+import { useTranslation } from "react-i18next";
+import {
+  getMaxProbationEndDate, getProbationWageWarnings, isOnProbation, translateContractRpcError, validateProbation,
+} from "@/lib/contractExtension";
+import { loadProbationPolicy, todayWib } from "@/lib/contractPolicyData";
+import { getFullMonthlyWage } from "@/lib/payrollPolicy";
 
 const Employees = () => {
   const { departments: DEPARTMENT_OPTIONS, jabatanOptions: JABATAN_OPTIONS } = useDepartmentJabatan();
@@ -80,6 +86,10 @@ const Employees = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const { t } = useTranslation();
+  const [probationPolicy, setProbationPolicy] = useState<Awaited<ReturnType<typeof loadProbationPolicy>>>({
+    maxMonths: null, minPercent: null, umkByRegion: null,
+  });
 
   const [formData, setFormData] = useState({
     email: "",
@@ -117,6 +127,7 @@ const Employees = () => {
     bpjs_kesehatan_enabled: true,
     bpjs_ketenagakerjaan_enabled: true,
     contract_type: "permanent",
+    probation_end_date: "",
     npwp: "",
     bank_name: "",
     bank_account_number: "",
@@ -131,6 +142,17 @@ const Employees = () => {
     fetchEmployees();
     fetchEmployeeRoles();
   }, []);
+
+  // Parameter masa percobaan & UMK pada tanggal masuk (fallback hari ini).
+  useEffect(() => {
+    if (!isEditDialogOpen) return;
+    let cancelled = false;
+    loadProbationPolicy(editFormData.join_date || todayWib())
+      .then(async (policy) => (policy.maxMonths == null ? loadProbationPolicy(todayWib()) : policy))
+      .then((policy) => { if (!cancelled) setProbationPolicy(policy); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isEditDialogOpen, editFormData.join_date]);
 
   useEffect(() => {
     if (!isDialogOpen || fixedAttendanceTouched || !fixedAttendancePolicy) return;
@@ -354,6 +376,19 @@ const Employees = () => {
       return;
     }
 
+    const probationError = validateProbation({
+      contractType: editFormData.contract_type,
+      joinDate: editFormData.join_date || editingEmployee.join_date,
+      probationEndDate: editFormData.contract_type === "contract" ? null : editFormData.probation_end_date || null,
+      maxMonths: probationPolicy.maxMonths,
+    });
+    if (probationError) {
+      const message = t(probationError.key, probationError.values);
+      setEditFormErrors({ probation_end_date: message });
+      toast({ title: "Validasi Gagal", description: message, variant: "destructive" });
+      return;
+    }
+
     // Extra validation: resign_date wajib jika status Resigned
     if (editFormData.status === "Resigned" && !editFormData.resign_date) {
       setEditFormErrors({ resign_date: "Tanggal resign wajib diisi untuk status Resigned" });
@@ -407,6 +442,7 @@ const Employees = () => {
            bpjs_kesehatan_enabled: editFormData.bpjs_kesehatan_enabled,
            bpjs_ketenagakerjaan_enabled: editFormData.bpjs_ketenagakerjaan_enabled,
           contract_type: editFormData.contract_type,
+          probation_end_date: editFormData.contract_type === "contract" ? null : editFormData.probation_end_date || null,
           annual_leave_quota: editFormData.leave_active ? (Number(editFormData.annual_leave_quota) || 12) : 0,
           remaining_leave: editFormData.leave_active ? (Number(editFormData.remaining_leave) || 0) : 0,
           npwp: result.data.npwp || null,
@@ -431,7 +467,10 @@ const Employees = () => {
     } catch (error: any) {
       toast({
         title: "Gagal Memperbarui",
-        description: error.message,
+        description: (() => {
+          const m = translateContractRpcError(error.message);
+          return m.key === "contract.errors.raw" || m.key === "contract.errors.unknown" ? error.message : t(m.key, m.values);
+        })(),
         variant: "destructive",
       });
     } finally {
@@ -460,6 +499,7 @@ const Employees = () => {
       bpjs_kesehatan_enabled: employee.bpjs_kesehatan_enabled !== false,
       bpjs_ketenagakerjaan_enabled: employee.bpjs_ketenagakerjaan_enabled !== false,
       contract_type: employee.contract_type || "permanent",
+      probation_end_date: employee.probation_end_date || "",
       npwp: employee.npwp || "",
       bank_name: employee.bank_name || "",
       bank_account_number: employee.bank_account_number || "",
@@ -514,6 +554,7 @@ const Employees = () => {
       bpjs_kesehatan_enabled: true,
       bpjs_ketenagakerjaan_enabled: true,
       contract_type: "permanent",
+      probation_end_date: "",
       npwp: "",
       bank_name: "",
       bank_account_number: "",
@@ -720,6 +761,7 @@ const Employees = () => {
         "No. Kontrak": emp.contract_number || "-",
         "Mulai Kontrak": emp.contract_start_date ? fmtDate(emp.contract_start_date) : "-",
         "Akhir Kontrak": emp.contract_end_date ? fmtDate(emp.contract_end_date) : "-",
+        "Akhir Masa Percobaan": emp.probation_end_date ? fmtDate(emp.probation_end_date) : "-",
         "Gaji Pokok": fmtNum(emp.basic_salary),
         "Status PTKP": emp.ptkp_status || "-",
         "Tunj. Komunikasi": fmtNum(emp.tunjangan_komunikasi),
@@ -1320,6 +1362,47 @@ const Employees = () => {
                     </SelectContent>
                   </Select>
                 </div>
+                {editFormData.contract_type !== "contract" && (() => {
+                  const joinDate = editFormData.join_date || editingEmployee?.join_date;
+                  const maxDate = joinDate && probationPolicy.maxMonths != null ? getMaxProbationEndDate(joinDate, probationPolicy.maxMonths) : undefined;
+                  const wageWarnings = editFormData.probation_end_date
+                    ? getProbationWageWarnings({
+                        fixedWage: getFullMonthlyWage({
+                          basic_salary: Number(editFormData.basic_salary) || 0,
+                          tunjangan_jabatan: Number(editFormData.tunjangan_jabatan) || 0,
+                          tunjangan_operasional: Number(editFormData.tunjangan_operasional) || 0,
+                          tunjangan_kehadiran_tetap: Number(editFormData.tunjangan_kehadiran_tetap) || 0,
+                        }, "basic_plus_fixed"),
+                        positionMinWage: null,
+                        minPercent: probationPolicy.minPercent,
+                        umkByRegion: probationPolicy.umkByRegion,
+                      })
+                    : [];
+                  return (
+                    <div className="space-y-2">
+                      <Label htmlFor="edit_probation_end_date">{t("contract.probation.label")}</Label>
+                      <Input
+                        id="edit_probation_end_date"
+                        type="date"
+                        min={joinDate || undefined}
+                        max={maxDate}
+                        value={editFormData.probation_end_date}
+                        onChange={(e) => setEditFormData({ ...editFormData, probation_end_date: e.target.value })}
+                      />
+                      {probationPolicy.maxMonths != null && maxDate && (
+                        <p className="text-xs text-muted-foreground">
+                          {t("contract.probation.hint", { max: probationPolicy.maxMonths, date: new Date(`${maxDate}T00:00:00`).toLocaleDateString("id-ID") })}
+                        </p>
+                      )}
+                      {editFormErrors.probation_end_date && <p className="text-xs text-destructive">{editFormErrors.probation_end_date}</p>}
+                      {wageWarnings.map((w) => (
+                        <p key={w.key + String(w.values?.region ?? "")} className="text-xs text-amber-700 dark:text-amber-300">
+                          {t(w.key, { ...w.values, amount: new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(w.values?.amount) || 0) })}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()}
                 <div className="space-y-2">
                   <Label htmlFor="edit_npwp">NPWP</Label>
                   <Input
@@ -1519,6 +1602,12 @@ const Employees = () => {
                               <Badge variant="secondary" className="text-xs">
                                 <MapPin className="h-3 w-3 mr-1" />
                                 Hybrid
+                              </Badge>
+                            )}
+                            {employee.contract_type !== "contract" && isOnProbation(employee.probation_end_date, todayWib()) && (
+                              <Badge variant="outline" className="text-xs border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-300"
+                                title={t("contract.probation.badgeUntil", { date: new Date(`${employee.probation_end_date}T00:00:00`).toLocaleDateString("id-ID") })}>
+                                {t("contract.probation.badge")}
                               </Badge>
                             )}
                           </div>

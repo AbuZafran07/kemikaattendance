@@ -20,6 +20,10 @@ import { getFullMonthlyWage, getLeaveShortfall } from "@/lib/payrollPolicy";
 import { isFixedAttendanceAllowanceActive, withFixedAttendanceForDate } from "@/lib/fixedAttendanceAllowance";
 import { getPolicyParameter, loadPolicyEffectiveConfig } from "@/lib/policyParameterData";
 import { BPJSRatesConfig } from "@/lib/payrollCalculation";
+import { useTranslation } from "react-i18next";
+import { computePkwtCompensation, countCompletedMonths, isValidIsoDate, translateContractRpcError } from "@/lib/contractExtension";
+import { loadPkwtCompensationContext, type PkwtCompensationContext } from "@/lib/contractPolicyData";
+import { PkwtCompensationFields, compensationSubmitError, type PkwtCompensationValue } from "@/components/PkwtCompensationFields";
 
 interface Props {
   open: boolean;
@@ -34,6 +38,33 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "
 
 export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) => {
   const { toast } = useToast();
+  const { t } = useTranslation();
+  const [compCtx, setCompCtx] = useState<PkwtCompensationContext | null>(null);
+  const [comp, setComp] = useState<PkwtCompensationValue>({ enabled: true, amount: 0, reason: "", month: 1, year: 2000 });
+  // PKWT yang berakhir karena resign: dari mulai kontrak berjalan s.d. tanggal resign (atau akhir kontrak).
+  const endingContract = useMemo(() => {
+    if (employee?.contract_type !== "contract" || !isValidIsoDate(employee?.contract_start_date) || !isValidIsoDate(employee?.resign_date)) return null;
+    const end = isValidIsoDate(employee.contract_end_date) && employee.contract_end_date < employee.resign_date
+      ? employee.contract_end_date : employee.resign_date;
+    return end >= employee.contract_start_date ? { start: employee.contract_start_date as string, end: end as string } : null;
+  }, [employee?.contract_type, employee?.contract_start_date, employee?.contract_end_date, employee?.resign_date]);
+  useEffect(() => {
+    if (!open || !employee?.id || !endingContract) { setCompCtx(null); return; }
+    let cancelled = false;
+    loadPkwtCompensationContext(employee.id, endingContract.end)
+      .then((ctx) => {
+        if (cancelled) return;
+        setCompCtx(ctx);
+        const rec = computePkwtCompensation(endingContract.start, endingContract.end, ctx.monthlyWage, ctx.multiplier ?? 0);
+        setComp((c) => ({ ...c, enabled: true, amount: rec.amount, reason: "" }));
+      })
+      .catch(() => { if (!cancelled) setCompCtx(null); });
+    return () => { cancelled = true; };
+  }, [open, employee?.id, endingContract]);
+  const compRecommendation = endingContract && compCtx
+    ? computePkwtCompensation(endingContract.start, endingContract.end, compCtx.monthlyWage, compCtx.multiplier ?? 0)
+    : null;
+  const compError = compRecommendation ? compensationSubmitError(comp, compRecommendation.amount) : null;
   const [cutoffDay, setCutoffDay] = useState(21);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -153,6 +184,10 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
       toast({ title: "Resign date belum diisi", description: "Edit profil & isi tanggal resign terlebih dahulu.", variant: "destructive" });
       return;
     }
+    if (compError) {
+      toast({ title: t(compError), variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const breakdown: string[] = [
@@ -193,6 +228,25 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
       } else {
         const { error } = await supabase.from("final_settlements" as any).insert(payload);
         if (error) throw error;
+      }
+
+      if (endingContract && compRecommendation && compCtx && comp.enabled) {
+        const { error: compErr } = await supabase.rpc("record_pkwt_compensation", {
+          p_employee_id: employee.id,
+          p_contract_number: employee.contract_number ?? "",
+          p_start: endingContract.start,
+          p_end: endingContract.end,
+          p_monthly_wage: compCtx.monthlyWage,
+          p_recommended: compRecommendation.amount,
+          p_amount: comp.amount,
+          p_reason: comp.reason.trim(),
+          p_period_month: month,
+          p_period_year: year,
+        });
+        if (compErr) {
+          const m = translateContractRpcError(compErr.message);
+          toast({ title: t("contract.settlement.saveFailed"), description: t(m.key, m.values), variant: "destructive" });
+        }
       }
 
       toast({
@@ -292,6 +346,24 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
               />
               <p className="text-xs text-muted-foreground">Isi sesuai perhitungan HR (kosongkan = 0 bila tidak ada).</p>
             </div>
+
+            {endingContract && compRecommendation && compCtx && (
+              <PkwtCompensationFields
+                idPrefix="settlement-comp"
+                contractLabel={t("contract.compensation.contract", {
+                  number: employee.contract_number || "—",
+                  start: format(parseLocalDate(endingContract.start), "dd MMM yyyy"),
+                  end: format(parseLocalDate(endingContract.end), "dd MMM yyyy"),
+                })}
+                hint={t("contract.settlement.hint")}
+                recommendation={compRecommendation}
+                eligible={countCompletedMonths(endingContract.start, endingContract.end) >= 1}
+                monthlyWage={compCtx.monthlyWage}
+                multiplier={compCtx.multiplier}
+                value={{ ...comp, month, year }}
+                onChange={(next) => { setComp(next); setMonth(next.month); setYear(next.year); }}
+              />
+            )}
 
             {/* Loan Payoff */}
             <div className="space-y-1">

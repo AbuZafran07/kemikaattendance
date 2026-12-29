@@ -176,6 +176,13 @@
       "when": 1797219636643,
       "tag": "0024_contract_extension",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798508944223,
+      "tag": "0025_restrict_policy_definition_read",
+      "breakpoints": true
     }
   ]
 }

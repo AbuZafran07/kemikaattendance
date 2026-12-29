@@ -78,6 +78,7 @@ export interface PayslipData extends UnpaidWageStoredRow {
   bonus_lainnya: number;
   pengembalian_employee: number;
   tunjangan_perjalanan_dinas?: number;
+  kompensasi_pkwt?: number;
   // Deductions
   bpjs_ketenagakerjaan: number; // JHT + JP employee
   bpjs_employee_split?: ReturnType<typeof splitBpjsKtEmployee>;
@@ -187,6 +188,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     ["Bonus Tahunan", data.bonus_tahunan || 0],
     ["Bonus Lainnya", data.bonus_lainnya || 0],
     ["Tunjangan Perjalanan Dinas", data.tunjangan_perjalanan_dinas || 0],
+    ["Kompensasi PKWT", data.kompensasi_pkwt || 0],
     ["Pengembalian Employee", data.pengembalian_employee || 0],
   ];
 
@@ -261,7 +263,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     + (data.tunjangan_jabatan || 0) + (data.tunjangan_komunikasi || 0) + (data.tunjangan_kesehatan || 0)
     + (data.thr || 0) + (data.overtime_total || 0) + (data.insentif_kinerja || 0)
     + (data.insentif_penjualan || 0) + (data.bonus_tahunan || 0) + (data.bonus_lainnya || 0)
-    + (data.pengembalian_employee || 0) + (data.tunjangan_perjalanan_dinas || 0)
+    + (data.pengembalian_employee || 0) + (data.tunjangan_perjalanan_dinas || 0) + (data.kompensasi_pkwt || 0)
     + unpaidLines.reduce((sum, l) => sum + l.amount, 0);
 
   const totalDeduction = data.bpjs_ketenagakerjaan + data.bpjs_kesehatan

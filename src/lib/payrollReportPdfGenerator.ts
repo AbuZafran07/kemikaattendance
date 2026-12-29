@@ -67,6 +67,7 @@ export interface PayrollReportItem {
   bonus_tahunan: number;
   bonus_lainnya: number;
   pengembalian_employee: number;
+  kompensasi_pkwt?: number;
   tunjangan_perjalanan_dinas?: number;
   bpjs_ketenagakerjaan: number;
   bpjs_employee_split?: ReturnType<typeof splitBpjsKtEmployee>;
@@ -268,7 +269,7 @@ export async function generatePayrollReportPDF(
       fmtRp(item.tunjangan_perjalanan_dinas || 0),
       fmtRp(item.overtime_total || 0),
       fmtRp(item.thr || 0),
-      fmtRp((item.insentif_kinerja || 0) + (item.insentif_penjualan || 0) + (item.bonus_tahunan || 0) + (item.bonus_lainnya || 0) + (item.pengembalian_employee || 0)),
+      fmtRp((item.insentif_kinerja || 0) + (item.insentif_penjualan || 0) + (item.bonus_tahunan || 0) + (item.bonus_lainnya || 0) + (item.pengembalian_employee || 0) + (item.kompensasi_pkwt || 0)),
       fmtRp(getTaxableBruto(item)),
     ];
   });
@@ -286,7 +287,7 @@ export async function generatePayrollReportPDF(
     fmtRp(items.reduce((s, i) => s + (i.tunjangan_perjalanan_dinas || 0), 0)),
     fmtRp(items.reduce((s, i) => s + (i.overtime_total || 0), 0)),
     fmtRp(items.reduce((s, i) => s + (i.thr || 0), 0)),
-    fmtRp(items.reduce((s, i) => s + (i.insentif_kinerja || 0) + (i.insentif_penjualan || 0) + (i.bonus_tahunan || 0) + (i.bonus_lainnya || 0) + (i.pengembalian_employee || 0), 0)),
+    fmtRp(items.reduce((s, i) => s + (i.insentif_kinerja || 0) + (i.insentif_penjualan || 0) + (i.bonus_tahunan || 0) + (i.bonus_lainnya || 0) + (i.pengembalian_employee || 0) + (i.kompensasi_pkwt || 0), 0)),
     fmtRp(totalBruto),
   ];
 

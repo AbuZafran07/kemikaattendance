@@ -786,6 +786,7 @@ export type Database = {
           contract_type: string | null
           created_at: string
           created_by: string | null
+          disnaker_registered_date: string | null
           employee_id: string
           end_date: string | null
           id: string
@@ -799,6 +800,7 @@ export type Database = {
           contract_type?: string | null
           created_at?: string
           created_by?: string | null
+          disnaker_registered_date?: string | null
           employee_id: string
           end_date?: string | null
           id?: string
@@ -811,6 +813,7 @@ export type Database = {
           contract_type?: string | null
           created_at?: string
           created_by?: string | null
+          disnaker_registered_date?: string | null
           employee_id?: string
           end_date?: string | null
           id?: string
@@ -1918,6 +1921,7 @@ export type Database = {
           insentif_kinerja: number
           insentif_penjualan: number
           jam_izin_tanpa_upah: number
+          kompensasi_pkwt: number
           koreksi_mangkir: number
           koreksi_mangkir_periode: string | null
           loan_deduction: number
@@ -1969,6 +1973,7 @@ export type Database = {
           insentif_kinerja?: number
           insentif_penjualan?: number
           jam_izin_tanpa_upah?: number
+          kompensasi_pkwt?: number
           koreksi_mangkir?: number
           koreksi_mangkir_periode?: string | null
           loan_deduction?: number
@@ -2019,6 +2024,7 @@ export type Database = {
           insentif_kinerja?: number
           insentif_penjualan?: number
           jam_izin_tanpa_upah?: number
+          kompensasi_pkwt?: number
           koreksi_mangkir?: number
           koreksi_mangkir_periode?: string | null
           loan_deduction?: number
@@ -2108,6 +2114,7 @@ export type Database = {
           id: string
           insentif_kinerja: number
           insentif_penjualan: number
+          kompensasi_pkwt: number
           loan_deduction: number
           other_deduction: number
           overtime_override: number
@@ -2131,6 +2138,7 @@ export type Database = {
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
+          kompensasi_pkwt?: number
           loan_deduction?: number
           other_deduction?: number
           overtime_override?: number
@@ -2153,6 +2161,7 @@ export type Database = {
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
+          kompensasi_pkwt?: number
           loan_deduction?: number
           other_deduction?: number
           overtime_override?: number
@@ -2193,6 +2202,85 @@ export type Database = {
           year?: number
         }
         Relationships: []
+      }
+      pkwt_compensations: {
+        Row: {
+          amount: number
+          contract_end_date: string
+          contract_history_id: string | null
+          contract_number: string | null
+          contract_start_date: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          id: string
+          monthly_wage: number
+          months: number
+          multiplier: number
+          period_month: number
+          period_year: number
+          reason: string
+          recommended_amount: number
+          source: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          contract_end_date: string
+          contract_history_id?: string | null
+          contract_number?: string | null
+          contract_start_date: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          id?: string
+          monthly_wage: number
+          months: number
+          multiplier: number
+          period_month: number
+          period_year: number
+          reason?: string
+          recommended_amount: number
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          contract_end_date?: string
+          contract_history_id?: string | null
+          contract_number?: string | null
+          contract_start_date?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          id?: string
+          monthly_wage?: number
+          months?: number
+          multiplier?: number
+          period_month?: number
+          period_year?: number
+          reason?: string
+          recommended_amount?: number
+          source?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pkwt_compensations_contract_history_id_fkey"
+            columns: ["contract_history_id"]
+            isOneToOne: false
+            referencedRelation: "contract_history"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pkwt_compensations_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       policy_parameter_definitions: {
         Row: {
@@ -2446,6 +2534,7 @@ export type Database = {
           npwp: string | null
           phone: string | null
           photo_url: string | null
+          probation_end_date: string | null
           ptkp_status: string | null
           remaining_leave: number | null
           reports_to: string | null
@@ -2486,6 +2575,7 @@ export type Database = {
           npwp?: string | null
           phone?: string | null
           photo_url?: string | null
+          probation_end_date?: string | null
           ptkp_status?: string | null
           remaining_leave?: number | null
           reports_to?: string | null
@@ -2525,6 +2615,7 @@ export type Database = {
           npwp?: string | null
           phone?: string | null
           photo_url?: string | null
+          probation_end_date?: string | null
           ptkp_status?: string | null
           remaining_leave?: number | null
           reports_to?: string | null
@@ -3224,7 +3315,14 @@ export type Database = {
       }
       extend_employee_contract: {
         Args: {
+          p_compensation_amount?: number
+          p_compensation_month?: number
+          p_compensation_reason?: string
+          p_compensation_recommended?: number
+          p_compensation_wage?: number
+          p_compensation_year?: number
           p_contract_number: string
+          p_disnaker_registered_date?: string
           p_employee_id: string
           p_end_date: string
           p_mode: string
@@ -3366,6 +3464,10 @@ export type Database = {
         Args: { p_month: number; p_year: number }
         Returns: string
       }
+      pkwt_months: {
+        Args: { p_end: string; p_start: string }
+        Returns: number
+      }
       policy_param: { Args: { p_date: string; p_key: string }; Returns: Json }
       policy_param_internal: {
         Args: { p_date: string; p_key: string }
@@ -3415,6 +3517,21 @@ export type Database = {
         Args: { p_attendance_id: string; p_month: string; p_user_id: string }
         Returns: undefined
       }
+      record_pkwt_compensation: {
+        Args: {
+          p_amount: number
+          p_contract_number: string
+          p_employee_id: string
+          p_end: string
+          p_monthly_wage: number
+          p_period_month: number
+          p_period_year: number
+          p_reason: string
+          p_recommended: number
+          p_start: string
+        }
+        Returns: Json
+      }
       record_vehicle_block_days: {
         Args: {
           p_booking: Omit<
@@ -3463,6 +3580,16 @@ export type Database = {
       scan_missing_late_reasons: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      send_contract_reminders: {
+        Args: { p_today?: string }
+        Returns: {
+          contract_end_date: string
+          days_left: number
+          employee_id: string
+          notify_employee: boolean
+          reminder_type: string
+        }[]
       }
       send_late_reason_reminders: {
         Args: Record<PropertyKey, never>

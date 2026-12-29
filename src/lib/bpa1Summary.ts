@@ -54,6 +54,8 @@ export interface BpaPayrollRow {
   insentif_kinerja: number;
   insentif_penjualan: number;
   bonus_lainnya: number;
+  // Uang kompensasi PKWT (0035): penghasilan tidak teratur, dilaporkan bersama baris 7.
+  kompensasi_pkwt?: number | null;
   // Upah tidak dibayar PP 2027 (mangkir/izin tanpa upah); 0/kosong untuk payroll sebelumnya.
   potongan_mangkir?: number | null;
   potongan_izin_tanpa_upah?: number | null;
@@ -118,7 +120,8 @@ export interface Bpa1Summary {
   };
 }
 
-const line7Components = (r: BpaPayrollRow) => r.thr + r.bonus_tahunan + r.insentif_kinerja + r.insentif_penjualan + r.bonus_lainnya;
+const line7Components = (r: BpaPayrollRow) =>
+  r.thr + r.bonus_tahunan + r.insentif_kinerja + r.insentif_penjualan + r.bonus_lainnya + (Number(r.kompensasi_pkwt) || 0);
 
 const parseTanggungan = (ptkpStatus: string): number => {
   const match = ptkpStatus.match(/(\d+)\s*$/);

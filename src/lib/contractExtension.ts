@@ -6,14 +6,29 @@
 // public.extend_employee_contract (drizzle/migrations/0024_contract_extension.sql):
 //   d = tanggal_akhir + 1 hari
 //   bulan = (tahun_d - tahun_mulai) * 12 + (bulan_d - bulan_mulai) + (hari_d > hari_mulai ? 1 : 0)
-// Sisa hari dihitung sebagai satu bulan penuh (konservatif terhadap batas 60 bulan).
+// Sisa hari dihitung sebagai satu bulan penuh (konservatif terhadap batas PKWT).
+// Fungsi SQL yang sama: public.pkwt_months (drizzle/migrations/0035_pkwt_probation.sql).
+//
+// Batas PKWT mengikuti UU No. 27 Tahun 2026: total 4 tahun (48 bulan) = kontrak pertama 2 tahun
+// + perpanjangan 1 + 1. Angkanya TIDAK ditulis di sini: dibaca dari parameter kebijakan
+// contract.pkwt_max_total_months, contract.pkwt_first_max_months, contract.pkwt_max_extensions.
 
-export const PKWT_MAX_MONTHS = 60;
-export const PKWT_WARNING_MONTHS = 48;
 export const CONTRACT_DURATION_OPTIONS = [3, 6, 12] as const;
 
 export type PkwtLimitLevel = "safe" | "warning" | "exceeded";
 export type ContractExtensionMode = "extend" | "permanent";
+
+export interface PkwtLimits {
+  maxTotalMonths: number;
+  firstMaxMonths: number;
+  maxExtensions: number;
+}
+
+/** Pesan untuk UI: kunci i18n + nilai sisipan. */
+export interface ContractMessage {
+  key: string;
+  values?: Record<string, string | number>;
+}
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -88,10 +103,60 @@ export function countPkwtMonths(joinDate: string, endDate: string): number {
   return Math.max(0, months);
 }
 
-export function getPkwtLimitLevel(totalMonths: number): PkwtLimitLevel {
-  if (totalMonths > PKWT_MAX_MONTHS) return "exceeded";
-  if (totalMonths > PKWT_WARNING_MONTHS) return "warning";
+/** Bulan penuh (tanpa pembulatan ke atas), untuk syarat kompensasi "masa kontrak ≥ 1 bulan". */
+export function countCompletedMonths(startDate: string, endDate: string): number {
+  const start = parseIsoDate(startDate);
+  const after = parseIsoDate(addDays(endDate, 1));
+  const months = (after.year - start.year) * 12 + (after.month - start.month) - (after.day < start.day ? 1 : 0);
+  return Math.max(0, months);
+}
+
+/**
+ * Ambang kuning = masuk ke perpanjangan terakhir: batas total − rata-rata lama satu perpanjangan
+ * (48 − (48 − 24) ÷ 2 = 36 bulan).
+ */
+export function getPkwtWarningMonths(limits: PkwtLimits): number {
+  const perExtension = limits.maxExtensions > 0 ? (limits.maxTotalMonths - limits.firstMaxMonths) / limits.maxExtensions : 0;
+  return Math.max(0, Math.round(limits.maxTotalMonths - perExtension));
+}
+
+export function getPkwtLimitLevel(totalMonths: number, limits: PkwtLimits): PkwtLimitLevel {
+  if (totalMonths > limits.maxTotalMonths) return "exceeded";
+  if (totalMonths > getPkwtWarningMonths(limits)) return "warning";
   return "safe";
+}
+
+/**
+ * Jumlah kontrak PKWT = tanggal mulai berbeda sejak tanggal masuk (kontrak pertama dimulai di
+ * join_date), termasuk kontrak baru. Sama dengan hitungan di extend_employee_contract.
+ */
+export function countPkwtContracts(joinDate: string | null, knownStartDates: readonly (string | null | undefined)[], newStartDate: string): number {
+  const basis = isValidIsoDate(joinDate) ? joinDate : newStartDate;
+  const starts = new Set<string>([basis, newStartDate]);
+  for (const d of knownStartDates) if (isValidIsoDate(d) && d >= basis && d <= newStartDate) starts.add(d);
+  return starts.size;
+}
+
+export interface PkwtCompensation {
+  months: number;
+  amount: number;
+}
+
+/**
+ * Uang kompensasi PKWT (PP 35/2021 Ps 16, dipertahankan UU 27/2026):
+ *   round((bulan_kontrak ÷ 12) × pengali × upah_tetap_bulan_terakhir), bila masa kontrak ≥ 1 bulan penuh.
+ * Satu-satunya tempat rumus ini; ubah di sini bila peraturan pelaksana mengubahnya.
+ */
+export function computePkwtCompensation(startDate: string, endDate: string, monthlyWage: number, multiplier: number): PkwtCompensation {
+  if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || endDate < startDate) return { months: 0, amount: 0 };
+  const months = countPkwtMonths(startDate, endDate);
+  if (countCompletedMonths(startDate, endDate) < 1 || !(monthlyWage > 0) || !(multiplier > 0)) return { months, amount: 0 };
+  return { months, amount: Math.round((months / 12) * multiplier * monthlyWage) };
+}
+
+/** Koreksi HR atas rekomendasi wajib beralasan. */
+export function compensationNeedsReason(recommended: number, amount: number): boolean {
+  return Math.round(recommended) !== Math.round(amount);
 }
 
 export interface ExtensionValidationInput {
@@ -101,64 +166,160 @@ export interface ExtensionValidationInput {
   contractNumber: string;
   startDate: string | null;
   endDate: string | null;
+  limits: PkwtLimits | null;
+  /** Tanggal mulai kontrak PKWT yang sudah ada (riwayat + kontrak berjalan). */
+  knownContractStarts?: readonly (string | null | undefined)[];
 }
 
 export interface ExtensionValidationResult {
   totalMonths: number | null;
+  extensionNumber: number | null;
   level: PkwtLimitLevel | null;
-  errors: string[];
+  errors: ContractMessage[];
   canSubmit: boolean;
 }
 
 export function validateContractExtension(input: ExtensionValidationInput): ExtensionValidationResult {
-  const errors: string[] = [];
-  const { mode, joinDate, previousEndDate, contractNumber, startDate, endDate } = input;
+  const errors: ContractMessage[] = [];
+  const { mode, joinDate, previousEndDate, contractNumber, startDate, endDate, limits } = input;
 
-  if (!isValidIsoDate(startDate)) errors.push("Tanggal mulai wajib diisi");
+  if (!isValidIsoDate(startDate)) errors.push({ key: "contract.errors.startRequired" });
 
   if (mode === "permanent") {
-    return { totalMonths: null, level: null, errors, canSubmit: errors.length === 0 };
+    return { totalMonths: null, extensionNumber: null, level: null, errors, canSubmit: errors.length === 0 };
   }
 
-  if (!contractNumber.trim()) errors.push("Nomor kontrak wajib diisi");
-  if (!isValidIsoDate(endDate)) errors.push("Tanggal berakhir wajib diisi");
+  if (!contractNumber.trim()) errors.push({ key: "contract.errors.numberRequired" });
+  if (!isValidIsoDate(endDate)) errors.push({ key: "contract.errors.endRequired" });
 
   if (isValidIsoDate(startDate) && isValidIsoDate(endDate) && endDate <= startDate) {
-    errors.push("Tanggal berakhir harus setelah tanggal mulai");
+    errors.push({ key: "contract.errors.endBeforeStart" });
   }
   const expectedStart = getExtensionStartDate(previousEndDate);
   if (expectedStart && isValidIsoDate(startDate) && startDate !== expectedStart) {
-    errors.push("Tanggal mulai harus 1 hari setelah kontrak lama berakhir");
+    errors.push({ key: "contract.errors.startNotConnected" });
   }
+  if (!limits) errors.push({ key: "contract.errors.limitsMissing" });
 
   let totalMonths: number | null = null;
   let level: PkwtLimitLevel | null = null;
+  let extensionNumber: number | null = null;
   const basis = isValidIsoDate(joinDate) ? joinDate : startDate;
   if (isValidIsoDate(basis) && isValidIsoDate(endDate) && endDate >= basis) {
     totalMonths = countPkwtMonths(basis, endDate);
-    level = getPkwtLimitLevel(totalMonths);
-    if (level === "exceeded") errors.push("Batas PKWT terlampaui – pilih Angkat jadi karyawan tetap");
+    if (limits) {
+      level = getPkwtLimitLevel(totalMonths, limits);
+      if (level === "exceeded") errors.push({ key: "contract.errors.totalExceeded", values: { max: limits.maxTotalMonths } });
+    }
+  }
+  if (isValidIsoDate(startDate)) {
+    extensionNumber = countPkwtContracts(joinDate, input.knownContractStarts ?? [], startDate) - 1;
+    if (limits && extensionNumber > limits.maxExtensions) {
+      errors.push({ key: "contract.errors.extensionsExceeded", values: { max: limits.maxExtensions } });
+    }
   }
 
-  return { totalMonths, level, errors, canSubmit: errors.length === 0 };
+  return { totalMonths, extensionNumber, level, errors, canSubmit: errors.length === 0 };
 }
 
-const RPC_ERROR_MESSAGES: Array<[string, string]> = [
-  [
-    "PKWT_MELEBIHI_5_TAHUN",
-    "Total masa PKWT akan melebihi 5 tahun (60 bulan), batas maksimal menurut PP 35/2021. Pilih \"Angkat jadi karyawan tetap\" atau perpendek tanggal berakhir.",
-  ],
-  ["TANGGAL_MULAI_TIDAK_SAMBUNG", "Tanggal mulai kontrak baru harus tepat 1 hari setelah kontrak lama berakhir."],
-  ["TANGGAL_AKHIR_TIDAK_VALID", "Tanggal berakhir harus setelah tanggal mulai."],
-  ["DATA_KONTRAK_TIDAK_LENGKAP", "Nomor kontrak, tanggal mulai, dan tanggal berakhir wajib diisi."],
-  ["SUDAH_KARYAWAN_TETAP", "Karyawan ini sudah berstatus karyawan tetap."],
-  ["AKSES_DITOLAK", "Hanya admin atau HR yang boleh mengubah kontrak karyawan."],
+/** Batas terlampaui: satu-satunya jalan adalah mengangkat jadi karyawan tetap. */
+export function mustBecomePermanent(result: ExtensionValidationResult): boolean {
+  return result.errors.some((e) => e.key === "contract.errors.totalExceeded" || e.key === "contract.errors.extensionsExceeded");
+}
+
+const RPC_ERROR_PATTERNS: Array<[RegExp, string, (m: RegExpMatchArray) => Record<string, string | number>]> = [
+  [/PKWT_MELEBIHI_MAKS_(\d+)_BULAN/, "contract.errors.totalExceeded", (m) => ({ max: Number(m[1]) })],
+  [/PKWT_PERPANJANGAN_MAKS_(\d+)_KALI/, "contract.errors.extensionsExceeded", (m) => ({ max: Number(m[1]) })],
+  [/PKWT_PERTAMA_MAKS_(\d+)_BULAN/, "contract.errors.firstExceeded", (m) => ({ max: Number(m[1]) })],
+  [/PERCOBAAN_MAKS_(\d+)_BULAN/, "contract.errors.probationTooLong", (m) => ({ max: Number(m[1]) })],
+  [/PERCOBAAN_HANYA_PKWTT/, "contract.errors.probationOnlyPermanent", () => ({})],
+  [/PERCOBAAN_TIDAK_VALID/, "contract.errors.probationInvalid", () => ({})],
+  [/PARAMETER_BELUM_DIATUR: ([a-z0-9_.]+)/, "contract.errors.parameterMissing", (m) => ({ key: m[1] })],
+  [/TANGGAL_DISNAKER_TIDAK_VALID/, "contract.errors.disnakerDateInvalid", () => ({})],
+  [/KOMPENSASI_ALASAN_WAJIB/, "contract.errors.compensationReasonRequired", () => ({})],
+  [/KOMPENSASI_TIDAK_VALID/, "contract.errors.compensationInvalid", () => ({})],
+  [/PERIODE_PAYROLL_SUDAH_FINAL/, "contract.errors.periodFinalized", () => ({})],
+  [/AKUN_ADMIN_BUKAN_KARYAWAN/, "contract.errors.adminAccount", () => ({})],
+  [/TANGGAL_MULAI_TIDAK_SAMBUNG/, "contract.errors.startNotConnected", () => ({})],
+  [/TANGGAL_AKHIR_TIDAK_VALID/, "contract.errors.endBeforeStart", () => ({})],
+  [/DATA_KONTRAK_TIDAK_LENGKAP/, "contract.errors.incomplete", () => ({})],
+  [/SUDAH_KARYAWAN_TETAP/, "contract.errors.alreadyPermanent", () => ({})],
+  [/AKSES_DITOLAK/, "contract.errors.accessDenied", () => ({})],
 ];
 
-export function translateContractRpcError(message: string | null | undefined): string {
+/** Kode error RPC → pesan i18n. Pesan tak dikenal dikembalikan apa adanya (key "contract.errors.raw"). */
+export function translateContractRpcError(message: string | null | undefined): ContractMessage {
   const text = message || "";
-  for (const [code, friendly] of RPC_ERROR_MESSAGES) {
-    if (text.includes(code)) return friendly;
+  for (const [pattern, key, values] of RPC_ERROR_PATTERNS) {
+    const m = text.match(pattern);
+    if (m) return { key, values: values(m) };
   }
-  return text || "Terjadi kesalahan saat menyimpan kontrak.";
+  return text ? { key: "contract.errors.raw", values: { message: text } } : { key: "contract.errors.unknown" };
+}
+
+export function addMonthsIso(value: string, months: number): string {
+  const { year, month, day } = parseIsoDate(value);
+  const first = new Date(Date.UTC(year, month - 1 + months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return toIso(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, last))));
+}
+
+/** Tanggal akhir masa percobaan terpanjang: join_date + n bulan − 1 hari (sama dengan trigger SQL). */
+export function getMaxProbationEndDate(joinDate: string, maxMonths: number): string {
+  return addDays(addMonthsIso(joinDate, maxMonths), -1);
+}
+
+export interface ProbationInput {
+  contractType: string | null | undefined;
+  joinDate: string | null | undefined;
+  probationEndDate: string | null | undefined;
+  maxMonths: number | null;
+}
+
+/** Validasi masa percobaan (khusus PKWTT). Mengembalikan pesan error atau null. */
+export function validateProbation(input: ProbationInput): ContractMessage | null {
+  const { contractType, joinDate, probationEndDate, maxMonths } = input;
+  if (!probationEndDate) return null;
+  if (contractType === "contract") return { key: "contract.errors.probationOnlyPermanent" };
+  if (!isValidIsoDate(joinDate) || !isValidIsoDate(probationEndDate) || probationEndDate < joinDate) {
+    return { key: "contract.errors.probationInvalid" };
+  }
+  if (maxMonths != null && probationEndDate > getMaxProbationEndDate(joinDate, maxMonths)) {
+    return { key: "contract.errors.probationTooLong", values: { max: maxMonths } };
+  }
+  return null;
+}
+
+export interface ProbationWageInput {
+  fixedWage: number;
+  /** Batas bawah grade jabatan (null bila grade belum ditetapkan). */
+  positionMinWage: number | null;
+  minPercent: number | null;
+  umkByRegion: Record<string, number> | null;
+}
+
+/** Peringatan upah masa percobaan: < persen minimum grade jabatan atau < UMK. */
+export function getProbationWageWarnings(input: ProbationWageInput): ContractMessage[] {
+  const warnings: ContractMessage[] = [];
+  const { fixedWage, positionMinWage, minPercent, umkByRegion } = input;
+  if (positionMinWage != null && positionMinWage > 0 && minPercent != null) {
+    const floor = Math.ceil((positionMinWage * minPercent) / 100);
+    if (fixedWage < floor) warnings.push({ key: "contract.probation.belowGrade", values: { percent: minPercent, amount: floor } });
+  }
+  for (const [region, umk] of Object.entries(umkByRegion ?? {})) {
+    if (umk > 0 && fixedWage < umk) warnings.push({ key: "contract.probation.belowUmk", values: { region, amount: umk } });
+  }
+  return warnings;
+}
+
+export function isOnProbation(probationEndDate: string | null | undefined, today: string): boolean {
+  return isValidIsoDate(probationEndDate) && probationEndDate >= today;
+}
+
+export type DisnakerStatus = "registered" | "pending" | "overdue";
+
+/** Status checklist pencatatan PKWT ke Disnaker terhadap batas (hari kerja dari parameter). */
+export function getDisnakerStatus(registeredDate: string | null | undefined, dueDate: string, today: string): DisnakerStatus {
+  if (isValidIsoDate(registeredDate)) return "registered";
+  return today > dueDate ? "overdue" : "pending";
 }

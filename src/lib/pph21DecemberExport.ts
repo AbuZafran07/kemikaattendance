@@ -29,6 +29,7 @@ export interface StoredPayrollRow {
   bonus_tahunan: number;
   bonus_lainnya: number;
   pengembalian_employee: number;
+  kompensasi_pkwt?: number; // kolom 0035; baris lama = 0
   bpjs_jkk_employer: number;
   bpjs_jkm_employer: number;
   bpjs_jht_employer: number;
@@ -76,7 +77,7 @@ export function getAttendanceAllowance(row: StoredPayrollRow): number {
     n(row.tunjangan_komunikasi) + n(row.tunjangan_jabatan) + n(row.tunjangan_operasional) +
     n(row.tunjangan_kehadiran_tetap) + n(row.tunjangan_kesehatan) + n(row.thr) + n(row.insentif_kinerja) + n(row.bonus_tahunan) +
     n(row.bonus_lainnya) + n(row.pengembalian_employee) + n(row.insentif_penjualan) +
-    n(row.tunjangan_perjalanan_dinas);
+    n(row.tunjangan_perjalanan_dinas) + n(row.kompensasi_pkwt);
   return Math.max(0, n(row.allowance) - others);
 }
 
@@ -133,6 +134,7 @@ export interface MonthLine {
   bonusTahunan: number;
   bonusLainnya: number;
   pengembalianEmployee: number;
+  kompensasiPkwt: number;
   jkk: number;
   jkm: number;
   jhtEmployer: number;
@@ -203,6 +205,7 @@ export function buildMonthLine(row: StoredPayrollRow, year: number, isLastPeriod
     bonusTahunan: n(row.bonus_tahunan),
     bonusLainnya: n(row.bonus_lainnya),
     pengembalianEmployee: n(row.pengembalian_employee),
+    kompensasiPkwt: n(row.kompensasi_pkwt),
     jkk: n(row.bpjs_jkk_employer),
     jkm: n(row.bpjs_jkm_employer),
     jhtEmployer: n(row.bpjs_jht_employer),

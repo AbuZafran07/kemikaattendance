@@ -1,4 +1,4 @@
--- Migration 0027: Perpanjang kontrak PKWT / angkat jadi karyawan tetap.
+-- Migration 0024 (semula 0027 di PR #8): Perpanjang kontrak PKWT / angkat jadi karyawan tetap.
 -- Dijalankan MANUAL di Supabase SQL Editor (bukan otomatis).
 --
 -- * public.extend_employee_contract  : satu-satunya jalur ubah nomor/tanggal kontrak dari UI.

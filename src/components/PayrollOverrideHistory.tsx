@@ -50,6 +50,7 @@ interface OverrideRow {
   insentif_kinerja: number;
   bonus_lainnya: number;
   pengembalian_employee: number;
+  kompensasi_pkwt: number;
   insentif_penjualan: number;
   overtime_override: number;
   loan_deduction: number;
@@ -107,6 +108,7 @@ const PayrollOverrideHistory = () => {
         insentif_kinerja: Number(d.insentif_kinerja) || 0,
         bonus_lainnya: Number(d.bonus_lainnya) || 0,
         pengembalian_employee: Number(d.pengembalian_employee) || 0,
+        kompensasi_pkwt: Number(d.kompensasi_pkwt) || 0,
         insentif_penjualan: Number(d.insentif_penjualan) || 0,
         overtime_override: Number((d as any).overtime_override) || 0,
         loan_deduction: Number(d.loan_deduction) || 0,
@@ -181,7 +183,8 @@ const PayrollOverrideHistory = () => {
       "Bonus Lainnya": item.bonus_lainnya,
       "Pengembalian": item.pengembalian_employee,
       "Insentif Penjualan": item.insentif_penjualan,
-      "Total Tambahan": item.tunjangan_kehadiran + item.tunjangan_kesehatan + item.bonus_tahunan + item.thr + item.insentif_kinerja + item.bonus_lainnya + item.pengembalian_employee + item.insentif_penjualan + item.overtime_override,
+      "Kompensasi PKWT": item.kompensasi_pkwt,
+      "Total Tambahan": item.tunjangan_kehadiran + item.tunjangan_kesehatan + item.bonus_tahunan + item.thr + item.insentif_kinerja + item.bonus_lainnya + item.pengembalian_employee + item.insentif_penjualan + item.overtime_override + item.kompensasi_pkwt,
       "Override Lembur": item.overtime_override,
       "Pot. Pinjaman": item.loan_deduction,
       "Pot. Lainnya": item.other_deduction,
@@ -267,7 +270,7 @@ const PayrollOverrideHistory = () => {
                 </TableHeader>
                 <TableBody>
                   {filtered.map((item, idx) => {
-                    const totalIncome = item.tunjangan_kehadiran + item.tunjangan_kesehatan + item.bonus_tahunan + item.thr + item.insentif_kinerja + item.bonus_lainnya + item.pengembalian_employee + item.insentif_penjualan + item.overtime_override;
+                    const totalIncome = item.tunjangan_kehadiran + item.tunjangan_kesehatan + item.bonus_tahunan + item.thr + item.insentif_kinerja + item.bonus_lainnya + item.pengembalian_employee + item.insentif_penjualan + item.overtime_override + item.kompensasi_pkwt;
                     const totalDeduction = item.loan_deduction + item.other_deduction;
                     return (
                       <TableRow key={item.id}>
@@ -285,6 +288,7 @@ const PayrollOverrideHistory = () => {
                                 {item.insentif_kinerja > 0 && <Badge variant="outline" className="text-[9px]">Kinerja</Badge>}
                                 {item.bonus_lainnya > 0 && <Badge variant="outline" className="text-[9px]">Lainnya</Badge>}
                                 {item.pengembalian_employee > 0 && <Badge variant="outline" className="text-[9px]">Pengembalian</Badge>}
+                                {item.kompensasi_pkwt > 0 && <Badge variant="outline" className="text-[9px]">Kompensasi PKWT</Badge>}
                                 {item.insentif_penjualan > 0 && <Badge variant="outline" className="text-[9px]">Penjualan</Badge>}
                                 {item.overtime_override > 0 && <Badge variant="outline" className="text-[9px]">Lembur</Badge>}
                               </div>

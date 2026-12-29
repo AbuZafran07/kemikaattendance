@@ -1532,7 +1532,9 @@
       "jkm": "JKM (0.3%)",
       "thp": "Take Home Pay",
       "downloadPdf": "Download Slip Gaji PDF",
-      "tunjKehadiranTetap": "Tunj. Tetap Kehadiran"
+      "tunjKehadiranTetap": "Tunj. Tetap Kehadiran",
+      "kompensasiPkwt": "Kompensasi PKWT",
+      "kompensasiPkwtHint": "Dicatat dari Perpanjang Kontrak / Final Settlement"
     },
     "deductionDialog": {
       "title": "Potongan Tambahan Karyawan",
@@ -2229,6 +2231,10 @@
         "probation_min_wage_percent": {
           "label": "Minimal upah masa percobaan (% upah jabatan)",
           "desc": "Dan tidak boleh di bawah upah minimum"
+        },
+        "disnaker_deadline_working_days": {
+          "label": "Batas pencatatan PKWT ke Disnaker (hari kerja)",
+          "desc": "Sejak penandatanganan kontrak; dipakai untuk checklist di riwayat kontrak"
         }
       },
       "compensation": {
@@ -2333,6 +2339,79 @@
       "unpaidLeave": "Izin tanpa upah",
       "unpaidValue": "{{days}} hari, {{hours}} jam",
       "howToFix": "Bila ada yang keliru, buat pengajuan untuk karyawan tersebut (cuti, izin, sakit, atau lupa absen) di menu Cuti, lalu generate ulang. Mangkir yang baru diketahui setelah periode final dipotong di periode berikutnya sebagai koreksi."
+    }
+  },
+  "contract": {
+    "errors": {
+      "startRequired": "Tanggal mulai wajib diisi",
+      "numberRequired": "Nomor kontrak wajib diisi",
+      "endRequired": "Tanggal berakhir wajib diisi",
+      "endBeforeStart": "Tanggal berakhir harus setelah tanggal mulai",
+      "startNotConnected": "Tanggal mulai harus tepat 1 hari setelah kontrak lama berakhir",
+      "limitsMissing": "Batas PKWT belum terbaca dari Pengaturan Kebijakan",
+      "totalExceeded": "Total masa PKWT melebihi {{max}} bulan (UU No. 27 Tahun 2026). Pilih Angkat jadi karyawan tetap.",
+      "extensionsExceeded": "PKWT hanya boleh diperpanjang {{max}} kali setelah kontrak pertama. Pilih Angkat jadi karyawan tetap.",
+      "firstExceeded": "Kontrak PKWT pertama maksimal {{max}} bulan.",
+      "probationTooLong": "Masa percobaan maksimal {{max}} bulan sejak tanggal masuk.",
+      "probationOnlyPermanent": "Masa percobaan hanya untuk karyawan tetap (PKWTT).",
+      "probationInvalid": "Tanggal akhir masa percobaan harus setelah tanggal masuk.",
+      "parameterMissing": "Parameter {{key}} belum diisi di Pengaturan Kebijakan.",
+      "disnakerDateInvalid": "Tanggal pencatatan Disnaker tidak boleh di masa depan.",
+      "compensationReasonRequired": "Alasan wajib diisi bila nilai kompensasi berbeda dari rekomendasi.",
+      "compensationInvalid": "Data kompensasi PKWT tidak valid.",
+      "periodFinalized": "Periode payroll tersebut sudah final. Pilih periode berikutnya.",
+      "adminAccount": "Akun super admin bukan karyawan.",
+      "incomplete": "Nomor kontrak, tanggal mulai, dan tanggal berakhir wajib diisi.",
+      "alreadyPermanent": "Karyawan ini sudah berstatus karyawan tetap.",
+      "accessDenied": "Hanya admin atau HR yang boleh mengubah kontrak karyawan.",
+      "raw": "{{message}}",
+      "unknown": "Terjadi kesalahan saat menyimpan kontrak."
+    },
+    "limit": {
+      "summary": "Total masa PKWT setelah perpanjangan: {{months}} bulan dari batas {{max}} bulan (UU No. 27 Tahun 2026)",
+      "extension": "Perpanjangan ke-{{n}} dari maksimal {{max}} kali",
+      "suggestPermanent": "Batas PKWT terlampaui – pilih Angkat jadi karyawan tetap"
+    },
+    "disnaker": {
+      "label": "PKWT sudah dicatatkan ke Disnaker",
+      "hint": "Paling lambat {{days}} hari kerja sejak penandatanganan (batas {{due}}).",
+      "date": "Tanggal pencatatan",
+      "markDone": "Tandai sudah dicatat",
+      "registered": "Dicatat ke Disnaker {{date}}",
+      "pending": "Belum dicatat ke Disnaker · batas {{due}}",
+      "overdue": "Terlambat dicatat ke Disnaker · batas {{due}}",
+      "saved": "Tanggal pencatatan Disnaker tersimpan",
+      "saveFailed": "Gagal menyimpan tanggal pencatatan Disnaker"
+    },
+    "compensation": {
+      "title": "Uang kompensasi PKWT",
+      "enable": "Catat kompensasi untuk kontrak yang berakhir",
+      "formula": "({{months}} bulan ÷ 12) × {{multiplier}} × upah tetap {{wage}}",
+      "recommended": "Rekomendasi",
+      "amount": "Nilai dibayarkan",
+      "reason": "Alasan koreksi",
+      "reasonPlaceholder": "Wajib diisi bila nilai berbeda dari rekomendasi",
+      "period": "Dibayar di payroll periode",
+      "notEligible": "Masa kontrak kurang dari 1 bulan penuh: tidak ada kompensasi.",
+      "multiplierMissing": "Pengali kompensasi belum diisi di Pengaturan Kebijakan.",
+      "note": "Masuk Tambahan Penghasilan (kompensasi_pkwt), dihitung dalam bruto PPh 21. Generate ulang payroll periode tersebut bila sudah di-generate.",
+      "contract": "Kontrak {{number}} · {{start}} – {{end}}",
+      "recorded": "Kompensasi {{amount}} dicatat di payroll {{period}}",
+      "history": "Kompensasi PKWT {{amount}} · payroll {{period}}",
+      "historyCorrected": "Kompensasi PKWT {{amount}} (rekomendasi {{recommended}}) · payroll {{period}} · {{reason}}"
+    },
+    "probation": {
+      "label": "Akhir masa percobaan",
+      "hint": "Khusus karyawan tetap (PKWTT), maksimal {{max}} bulan sejak tanggal masuk (s.d. {{date}}). Kosongkan bila tanpa masa percobaan.",
+      "badge": "Masa percobaan",
+      "badgeUntil": "Masa percobaan s.d. {{date}}",
+      "belowGrade": "Upah tetap di bawah {{percent}}% minimum grade jabatan ({{amount}}).",
+      "belowUmk": "Upah tetap di bawah UMK {{region}} ({{amount}})."
+    },
+    "settlement": {
+      "title": "Uang kompensasi PKWT",
+      "hint": "Kontrak PKWT berakhir karena resign/pengakhiran sebelum tanggal berakhir: kompensasi dihitung sampai tanggal resign.",
+      "saveFailed": "Final Settlement tersimpan, tetapi kompensasi PKWT gagal dicatat"
     }
   }
 }

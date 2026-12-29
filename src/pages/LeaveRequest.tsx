@@ -51,7 +51,18 @@ interface UnpaidLeaveStatus {
   hours_per_day?: number;
 }
 
+type SickLetter = "with_letter" | "letter_pending" | "without_letter";
+
+interface SickLeaveStatus {
+  active: boolean;
+  max_days?: number;
+  max_times?: number;
+  used_times?: number;
+}
+
 const UNPAID_LEAVE_ERRORS: Record<string, string> = {
+  SURAT_DOKTER_WAJIB_DIPILIH: "Pilih status surat dokter.",
+  SURAT_DOKTER_WAJIB_DILAMPIRKAN: "Lampirkan surat dokter/telemedicine.",
   IZIN_TANPA_UPAH_BELUM_BERLAKU: "Izin tanpa upah baru berlaku mulai periode Peraturan Perusahaan 2027.",
   IZIN_TANPA_UPAH_LINTAS_TAHUN: "Izin tanpa upah tidak boleh melintasi pergantian tahun. Ajukan terpisah per tahun.",
   IZIN_PER_JAM_SATU_HARI: "Izin tanpa upah per jam hanya untuk satu tanggal.",
@@ -61,6 +72,10 @@ const UNPAID_LEAVE_ERRORS: Record<string, string> = {
 
 const describeLeaveSubmitError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? "");
+  const sickDays = message.match(/SAKIT_TANPA_SURAT_MAKS_(\d+)_HARI/);
+  if (sickDays) return `Sakit tanpa surat dokter maksimal ${sickDays[1]} hari kerja berturut-turut. Lampirkan surat dokter.`;
+  const sickTimes = message.match(/SAKIT_TANPA_SURAT_MAKS_(\d+)_KALI/);
+  if (sickTimes) return `Sakit tanpa surat dokter maksimal ${sickTimes[1]} kali per tahun. Lampirkan surat dokter.`;
   const quotaMatch = message.match(/KUOTA_IZIN_TANPA_UPAH_HABIS_SISA_([\d.]+)/);
   if (quotaMatch) return `Kuota izin tanpa upah tahun ini tidak cukup. Sisa: ${quotaMatch[1]} hari.`;
   const known = Object.keys(UNPAID_LEAVE_ERRORS).find((code) => message.includes(code));
@@ -87,6 +102,8 @@ const LeaveRequest = () => {
   const [unpaidMode, setUnpaidMode] = useState<"day" | "hour">("day");
   const [unpaidHoursInput, setUnpaidHoursInput] = useState("");
   const [unpaidStatus, setUnpaidStatus] = useState<UnpaidLeaveStatus | null>(null);
+  const [sickLetter, setSickLetter] = useState<SickLetter | "">("");
+  const [sickStatus, setSickStatus] = useState<SickLeaveStatus | null>(null);
   const [yearBreakdown, setYearBreakdown] = useState<
     { year: number; days: number; available: number; expired: boolean; sufficient: boolean }[] | null
   >(null);
@@ -171,6 +188,18 @@ const LeaveRequest = () => {
       });
     return () => { cancelled = true; };
   }, [profile?.id, unpaidYear]);
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    supabase.rpc("get_sick_leave_status", { p_year: unpaidYear })
+      .then(({ data, error }) => {
+        if (!cancelled) setSickStatus(error ? null : (data as unknown as SickLeaveStatus));
+      });
+    return () => { cancelled = true; };
+  }, [profile?.id, unpaidYear]);
+  // Aturan sakit PP 2027 (surat dokter) berlaku bila parameternya aktif.
+  const sickRulesActive = Boolean(sickStatus?.active);
+  const needsSickLetterFile = leaveType === "sakit" && sickRulesActive && sickLetter === "with_letter";
   const isHourlyUnpaid = leaveType === "izin_tanpa_upah" && unpaidMode === "hour";
   const unpaidHours = Number(unpaidHoursInput) || 0;
 
@@ -252,10 +281,9 @@ const LeaveRequest = () => {
 
   // Reset pilihan izin khusus & lampiran saat pindah ke jenis cuti lain
   useEffect(() => {
-    if (leaveType !== "izin_khusus") {
-      form.setValue("specialLeaveTypeId", undefined);
-      setAttachmentFile(null);
-    }
+    if (leaveType !== "izin_khusus") form.setValue("specialLeaveTypeId", undefined);
+    if (leaveType !== "izin_khusus" && leaveType !== "sakit") setAttachmentFile(null);
+    if (leaveType !== "sakit") setSickLetter("");
   }, [leaveType, form]);
 
   // Hari kerja saja: Senin–Jumat di luar libur nasional & cuti bersama (sama dengan SQL
@@ -317,6 +345,17 @@ const LeaveRequest = () => {
           errors.push(`Sisa kuota cuti tahunan tidak mencukupi. Tersisa: ${remainingQuota} hari`);
         }
       }
+    } else if (leaveType === "sakit" && sickRulesActive) {
+      if (!sickLetter) errors.push(UNPAID_LEAVE_ERRORS.SURAT_DOKTER_WAJIB_DIPILIH);
+      if (sickLetter === "with_letter" && !attachmentFile) errors.push(UNPAID_LEAVE_ERRORS.SURAT_DOKTER_WAJIB_DILAMPIRKAN);
+      if (sickLetter === "without_letter") {
+        if (totalDays > (sickStatus?.max_days ?? 0)) {
+          errors.push(`Sakit tanpa surat dokter maksimal ${sickStatus?.max_days} hari kerja berturut-turut. Lampirkan surat dokter.`);
+        }
+        if ((sickStatus?.used_times ?? 0) >= (sickStatus?.max_times ?? 0)) {
+          errors.push(`Sakit tanpa surat dokter sudah ${sickStatus?.used_times} dari ${sickStatus?.max_times} kali tahun ini. Lampirkan surat dokter.`);
+        }
+      }
     } else if (leaveType === "sakit") {
       const remainingQuota = policy.sick_leave_quota - usedQuotas.sick;
       if (totalDays > remainingQuota) {
@@ -343,7 +382,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours]);
+  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi
@@ -427,7 +466,7 @@ const LeaveRequest = () => {
     try {
       let attachmentPath: string | null = null;
 
-      if (data.leaveType === "izin_khusus" && attachmentFile && profile?.id) {
+      if ((data.leaveType === "izin_khusus" || needsSickLetterFile) && attachmentFile && profile?.id) {
         const fileExt = attachmentFile.name.split(".").pop();
         const filePath = `${profile.id}/${Date.now()}.${fileExt}`;
         const { error: uploadError } = await supabase.storage
@@ -448,6 +487,7 @@ const LeaveRequest = () => {
           // Izin tanpa upah: hari kerja dihitung ulang server; per jam → total_days 0 + unpaid_hours.
           total_days: isHourlyUnpaid ? 0 : totalDays,
           unpaid_hours: isHourlyUnpaid ? unpaidHours : null,
+          sick_letter: data.leaveType === "sakit" && sickRulesActive ? sickLetter || null : null,
           reason: data.reason || "",
           delegated_to: data.leaveType === "lupa_absen" ? null : data.delegatedTo || null,
           delegation_notes: data.leaveType === "lupa_absen" ? null : data.delegationNotes || null,
@@ -523,7 +563,11 @@ const LeaveRequest = () => {
                         {!isAnnualLeaveInactive && (
                           <span>Cuti Tahunan: <strong>{quotaInfo.annual.remaining}</strong>/{quotaInfo.annual.total} hari</span>
                         )}
-                        <span>Sakit: <strong>{quotaInfo.sick.remaining}</strong>/{quotaInfo.sick.total} hari</span>
+                        {sickRulesActive ? (
+                          <span>Sakit tanpa surat: <strong>{sickStatus?.used_times}</strong> dari {sickStatus?.max_times} kali</span>
+                        ) : (
+                          <span>Sakit: <strong>{quotaInfo.sick.remaining}</strong>/{quotaInfo.sick.total} hari</span>
+                        )}
                         <span>Izin: <strong>{quotaInfo.permission.remaining}</strong>/{quotaInfo.permission.total} hari</span>
                       </div>
                     </div>
@@ -552,7 +596,7 @@ const LeaveRequest = () => {
                                 Izin (Sisa: {quotaInfo.permission.remaining} hari)
                               </SelectItem>
                               <SelectItem value="sakit">
-                                Sakit (Sisa: {quotaInfo.sick.remaining} hari)
+                                {sickRulesActive ? "Sakit" : `Sakit (Sisa: ${quotaInfo.sick.remaining} hari)`}
                               </SelectItem>
                               <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
                               <SelectItem value="izin_khusus">Izin Khusus (pernikahan, duka, dll)</SelectItem>
@@ -675,6 +719,35 @@ const LeaveRequest = () => {
                           </div>
                         </AlertDescription>
                       </Alert>
+                    )}
+
+                    {leaveType === "sakit" && sickRulesActive && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium leading-none">Surat Dokter / Telemedicine</Label>
+                        <Select value={sickLetter} onValueChange={(v) => setSickLetter(v as SickLetter)}>
+                          <SelectTrigger><SelectValue placeholder="Pilih status surat dokter" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="with_letter">Ada, saya lampirkan sekarang</SelectItem>
+                            <SelectItem value="letter_pending">Menyusul (maks 1 hari kerja setelah masuk kembali)</SelectItem>
+                            <SelectItem value="without_letter">
+                              Tanpa surat ({sickStatus?.used_times ?? 0} dari {sickStatus?.max_times} kali terpakai)
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {sickLetter === "with_letter" && (
+                          <div className="flex items-center gap-2">
+                            <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <Input type="file" accept="image/*,.pdf" onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)} />
+                          </div>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {sickLetter === "letter_pending"
+                            ? "Pengajuan berstatus menunggu surat dokter. Unggah surat di Riwayat Pengajuan; tanpa surat sampai batas waktu, pengajuan diproses sebagai sakit tanpa surat."
+                            : sickLetter === "without_letter"
+                              ? `Maks ${sickStatus?.max_days} hari kerja berturut-turut. Mengurangi sisa cuti tahunan; bila cuti habis atau belum timbul, dihitung izin tanpa upah.`
+                              : "Sakit dengan surat dokter/telemedicine tidak dibatasi jumlah harinya dan tidak mengurangi cuti."}
+                        </p>
+                      </div>
                     )}
 
                     {leaveType === "izin_khusus" && selectedSpecialType?.requires_document && (

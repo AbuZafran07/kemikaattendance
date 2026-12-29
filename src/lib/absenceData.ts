@@ -56,7 +56,7 @@ export async function loadPeriodAbsence(
         .lte("check_in_time", `${periodEnd}T23:59:59+07:00`)
         .order("check_in_time").range(from, to)),
     fetchAll<UnpaidLeaveRequest & { user_id: string }>((from, to) =>
-      supabase.from("leave_requests").select("user_id, leave_type, start_date, end_date, unpaid_hours")
+      supabase.from("leave_requests").select("user_id, leave_type, start_date, end_date, unpaid_hours, unpaid_days")
         .in("user_id", ids).eq("status", "approved")
         .lte("start_date", periodEnd).gte("end_date", periodStart)
         .order("start_date").range(from, to) as unknown as PromiseLike<{ data: (UnpaidLeaveRequest & { user_id: string })[] | null; error: unknown }>),

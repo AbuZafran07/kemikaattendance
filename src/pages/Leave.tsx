@@ -30,7 +30,22 @@ const describeLeaveApprovalError = (error: { message?: string } | null | undefin
   if (expiredMatch) {
     return `Saldo cuti tahun ${expiredMatch[1]} sudah ditutup (hangus) dan tidak bisa dipotong lagi.`;
   }
+  if (message.includes("SURAT_DOKTER_BELUM_ADA")) {
+    return "Surat dokter belum diunggah. Tunggu surat, atau jadikan sakit tanpa surat bila batas waktunya sudah lewat.";
+  }
+  const sickDays = message.match(/SAKIT_TANPA_SURAT_MAKS_(\d+)_HARI/);
+  if (sickDays) return `Sakit tanpa surat dokter maksimal ${sickDays[1]} hari kerja. Tolak pengajuan; harinya dihitung mangkir.`;
+  const sickTimes = message.match(/SAKIT_TANPA_SURAT_MAKS_(\d+)_KALI/);
+  if (sickTimes) return `Sakit tanpa surat dokter sudah ${sickTimes[1]} kali tahun ini. Tolak pengajuan; harinya dihitung mangkir.`;
+  const unpaidQuota = message.match(/KUOTA_IZIN_TANPA_UPAH_HABIS_SISA_([\d.]+)/);
+  if (unpaidQuota) return `Kuota izin tanpa upah tahun ini tidak cukup (sisa ${unpaidQuota[1]} hari).`;
   return message || "Terjadi kesalahan.";
+};
+
+const SICK_LETTER_LABEL: Record<string, string> = {
+  with_letter: "Dengan surat dokter",
+  letter_pending: "Menunggu surat dokter",
+  without_letter: "Tanpa surat dokter",
 };
 
 const Leave = () => {
@@ -384,6 +399,18 @@ const Leave = () => {
     return typeMap[type] || type;
   };
 
+  // Surat dokter menyusul tidak datang sampai batas: proses sebagai sakit tanpa surat (PP 2027).
+  const markSickWithoutLetter = async (requestId: string) => {
+    const { error } = await supabase.rpc("mark_sick_leave_without_letter", { p_request_id: requestId });
+    if (error) {
+      toast({ title: "Gagal", description: describeLeaveApprovalError(error), variant: "destructive" });
+      return;
+    }
+    toast({ title: "Berhasil", description: "Pengajuan diproses sebagai sakit tanpa surat dokter. Lanjutkan setujui atau tolak." });
+    setDetailRequest(null);
+    fetchLeaveRequests();
+  };
+
   const viewAttachment = async (path: string) => {
     const { data, error } = await supabase.storage
       .from("leave-attachments")
@@ -479,7 +506,14 @@ const Leave = () => {
                         <TableCell className="font-medium">{request.profiles?.full_name}</TableCell>
                         <TableCell>{request.profiles?.nik}</TableCell>
                         <TableCell>{request.profiles?.departemen}</TableCell>
-                        <TableCell>{formatLeaveType(request.leave_type, request.special_leave_type_name)}</TableCell>
+                        <TableCell>
+                          {formatLeaveType(request.leave_type, request.special_leave_type_name)}
+                          {request.sick_letter && (
+                            <Badge variant={request.sick_letter === "letter_pending" ? "secondary" : "outline"} className="ml-1 text-[10px]">
+                              {SICK_LETTER_LABEL[request.sick_letter]}
+                            </Badge>
+                          )}
+                        </TableCell>
                         <TableCell>
                           {new Date(request.start_date).toLocaleDateString("id-ID")} -
                           {new Date(request.end_date).toLocaleDateString("id-ID")}
@@ -618,6 +652,21 @@ const Leave = () => {
                 <p className="text-sm text-muted-foreground">Alasan</p>
                 <p className="font-medium whitespace-pre-wrap">{detailRequest.reason}</p>
               </div>
+              {detailRequest.sick_letter && (
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Surat Dokter</p>
+                  <p className="font-medium">
+                    {SICK_LETTER_LABEL[detailRequest.sick_letter]}
+                    {detailRequest.sick_letter === "letter_pending" && detailRequest.sick_letter_due ? `, batas ${detailRequest.sick_letter_due}` : ""}
+                    {detailRequest.unpaid_days > 0 ? ` · ${detailRequest.unpaid_days} hari izin tanpa upah` : ""}
+                  </p>
+                  {isAdmin && detailRequest.status === "pending" && detailRequest.sick_letter === "letter_pending" && (
+                    <Button size="sm" variant="outline" onClick={() => markSickWithoutLetter(detailRequest.id)}>
+                      Jadikan sakit tanpa surat
+                    </Button>
+                  )}
+                </div>
+              )}
               {detailRequest.attachment_url && (
                 <div>
                   <p className="text-sm text-muted-foreground mb-1">Lampiran Dokumen</p>

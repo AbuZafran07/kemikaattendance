@@ -2305,7 +2305,12 @@
     "collectiveLeave": "Collective leave days do not reduce annual leave (Law 27/2026 Art. 118(6)).",
     "notice": "Requests must be submitted at least {{days}} calendar days before the leave date.",
     "fromParameters": "Managed in the Policy Parameter Center (from the 2027 regulation).",
-    "openParameters": "Open Policy Parameter Center"
+    "openParameters": "Open Policy Parameter Center",
+    "sickQuotaInactive": "Not used from the 2027 regulation: sick leave with a doctor's note is unlimited; limits without a note are set in the Policy Parameter Center.",
+    "sickWithLetter": "Sick leave with a doctor's/telemedicine note is unlimited and does not reduce annual leave. The note may follow at most 1 working day after returning.",
+    "sickWithoutLetter": "Sick leave without a note: at most {{days}} consecutive working days and {{times}} times per year, deducted from annual leave; if no annual leave remains, it becomes unpaid leave.",
+    "unpaidLeave": "Unpaid leave: at most {{days}} working days per year (per day or per hour), requires supervisor approval.",
+    "absence": "Working days without attendance and without an approved request count as unexcused absence and are deducted from the fixed wage."
   },
   "unpaidWage": {
     "sectionTitle": "Unpaid wage (no work no pay)",

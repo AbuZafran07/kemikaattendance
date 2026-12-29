@@ -1702,12 +1702,15 @@ export type Database = {
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           reason: string
+          sick_letter: string | null
+          sick_letter_due: string | null
           rejection_reason: string | null
           special_leave_type_id: string | null
           start_date: string
           status: Database["public"]["Enums"]["leave_status"]
           total_days: number
           unpaid_hours: number | null
+          unpaid_days: number
           updated_at: string
           user_id: string
         }
@@ -1724,12 +1727,15 @@ export type Database = {
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           reason: string
+          sick_letter?: string | null
+          sick_letter_due?: string | null
           rejection_reason?: string | null
           special_leave_type_id?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days: number
           unpaid_hours?: number | null
+          unpaid_days?: number
           updated_at?: string
           user_id: string
         }
@@ -1745,12 +1751,15 @@ export type Database = {
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
           reason?: string
+          sick_letter?: string | null
+          sick_letter_due?: string | null
           rejection_reason?: string | null
           special_leave_type_id?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days?: number
           unpaid_hours?: number | null
+          unpaid_days?: number
           updated_at?: string
           user_id?: string
         }
@@ -3111,6 +3120,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_working_days: {
+        Args: { p_date: string; p_n: number }
+        Returns: string
+      }
       adjust_leave_balance: {
         Args: {
           p_delta: number
@@ -3288,9 +3301,21 @@ export type Database = {
       }
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
+      get_sick_leave_status: {
+        Args: { p_year: number }
+        Returns: Json
+      }
       get_unpaid_leave_status: {
         Args: { p_year: number }
         Returns: Json
+      }
+      attach_sick_letter: {
+        Args: { p_path: string; p_request_id: string }
+        Returns: undefined
+      }
+      mark_sick_leave_without_letter: {
+        Args: { p_request_id: string }
+        Returns: undefined
       }
       grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {

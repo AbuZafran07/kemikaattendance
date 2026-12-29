@@ -2305,7 +2305,12 @@
     "collectiveLeave": "Cuti bersama tidak memotong cuti tahunan (UU 27/2026 Ps 118 ayat 6).",
     "notice": "Pengajuan paling lambat {{days}} hari kalender sebelum tanggal cuti.",
     "fromParameters": "Diatur di Pusat Pengaturan Parameter (berlaku mulai PP 2027).",
-    "openParameters": "Buka Pusat Pengaturan Parameter"
+    "openParameters": "Buka Pusat Pengaturan Parameter",
+    "sickQuotaInactive": "Tidak dipakai mulai PP 2027: sakit dengan surat dokter tidak dibatasi; batas sakit tanpa surat diatur di Pusat Pengaturan Parameter.",
+    "sickWithLetter": "Sakit dengan surat dokter/telemedicine tidak dibatasi jumlah harinya dan tidak memotong cuti. Surat boleh menyusul paling lambat 1 hari kerja setelah masuk kembali.",
+    "sickWithoutLetter": "Sakit tanpa surat dokter: maks {{days}} hari kerja berturut-turut, maks {{times}} kali per tahun, memotong sisa cuti tahunan; bila cuti habis atau belum timbul menjadi izin tanpa upah.",
+    "unpaidLeave": "Izin tanpa upah: maks {{days}} hari kerja per tahun (per hari atau per jam), wajib disetujui atasan.",
+    "absence": "Hari kerja tanpa absensi dan tanpa pengajuan yang disetujui dihitung mangkir dan dipotong dari upah tetap."
   },
   "unpaidWage": {
     "sectionTitle": "Upah tidak dibayar (no work no pay)",

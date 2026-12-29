@@ -7,6 +7,7 @@ import type { PolicyValueKind } from "@/lib/policyParameters";
 export type RegionRow = { region: string; amount: string };
 export type GradeRow = { grade: string; min: string; mid: string; max: string };
 export type FineRow = { from_occurrence: string; amount: string };
+export type TenureRow = { from_years: string; months: string };
 export type SeveranceDraftRow = { reason: string; pesangon: string; upmk: string; uang_pisah: string };
 
 export type PolicyDraft =
@@ -17,7 +18,8 @@ export type PolicyDraft =
   | { kind: "region_amounts"; rows: RegionRow[] }
   | { kind: "grade_ranges"; rows: GradeRow[] }
   | { kind: "fine_tiers"; rows: FineRow[] }
-  | { kind: "severance_table"; rows: SeveranceDraftRow[] };
+  | { kind: "severance_table"; rows: SeveranceDraftRow[] }
+  | { kind: "tenure_months"; rows: TenureRow[] };
 
 /** Teks angka → number. Menerima "700.000", "700000", "1,75"; kosong → null. */
 export function parseDraftNumber(text: string, decimal = false): number | null {
@@ -75,6 +77,14 @@ export function toDraft(kind: PolicyValueKind, value: unknown): PolicyDraft {
           return { reason, pesangon: decStr(o.pesangon), upmk: decStr(o.upmk), uang_pisah: decStr(o.uang_pisah) };
         }),
       };
+    case "tenure_months":
+      return {
+        kind,
+        rows: (Array.isArray(value) ? value : []).map((r) => {
+          const o = obj(r);
+          return { from_years: str(o.from_years), months: decStr(o.months) };
+        }),
+      };
   }
 }
 
@@ -116,6 +126,8 @@ export function fromDraft(draft: PolicyDraft): unknown {
           },
         ]),
       );
+    case "tenure_months":
+      return draft.rows.map((r) => ({ from_years: parseDraftNumber(r.from_years), months: parseDraftNumber(r.months, true) }));
   }
 }
 
@@ -164,5 +176,12 @@ export function formatPolicyValue(
         .join("; ");
     case "severance_table":
       return Object.keys(obj(value)).join(", ");
+    case "tenure_months":
+      return (Array.isArray(value) ? value : [])
+        .map((r) => {
+          const o = obj(r);
+          return `≥${o.from_years} th: ${Number(o.months).toLocaleString("id-ID")} bln`;
+        })
+        .join("; ");
   }
 }

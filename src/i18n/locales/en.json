@@ -2032,7 +2032,9 @@
       "workTypes": {
         "wfo": "WFO (office required)",
         "hybrid": "Hybrid"
-      }
+      },
+      "fromYears": "Service from (years)",
+      "wageMonths": "Months of wage"
     },
     "errors": {
       "AKSES_DITOLAK": "Only admin or HR can change policy parameters.",
@@ -2246,6 +2248,14 @@
         "severance_table": {
           "label": "Severance, long-service and separation multipliers by termination reason",
           "desc": "Used by the severance reserve report & final settlement"
+        },
+        "severance_pesangon_months": {
+          "label": "Severance pay months by length of service",
+          "desc": "Service ≥ N full years → N months of wage (severance base)"
+        },
+        "severance_upmk_months": {
+          "label": "Long-service pay (UPMK) months by length of service",
+          "desc": "Service ≥ N full years → N months of wage (long-service pay)"
         }
       }
     }
@@ -2455,5 +2465,38 @@
       "basicDecreased": "Basic salary decreased",
       "allowanceDecreased": "Fixed allowances decreased"
     }
+  },
+  "severanceReserve": {
+    "title": "Severance & long-service pay reserve",
+    "subtitle": "Estimated severance and long-service pay liability for permanent employees, based on length of service and full fixed wage.",
+    "menu": "Severance Reserve",
+    "asOf": "As of",
+    "reason": "Calculation basis",
+    "search": "Search name or employee ID",
+    "export": "Export Excel",
+    "loading": "Loading…",
+    "empty": "No active permanent employees.",
+    "paramsMissing": "Severance/long-service month tables or the multiplier table are not set for this date.",
+    "total": "Total reserve",
+    "employees": "{{count}} permanent employees",
+    "pesangonTotal": "Severance",
+    "upmkTotal": "Long-service pay",
+    "col": {
+      "name": "Name",
+      "nik": "Employee ID",
+      "department": "Department",
+      "joinDate": "Join date",
+      "years": "Service (yrs)",
+      "wage": "Fixed wage",
+      "pesangonMonths": "Severance months",
+      "pesangon": "Severance",
+      "upmkMonths": "UPMK months",
+      "upmk": "UPMK",
+      "total": "Total"
+    },
+    "note": "An estimate for provisioning, not an entitlement calculation at termination. Compensation of rights and separation pay are excluded.",
+    "dashboardTitle": "Severance & long-service reserve",
+    "dashboardDesc": "{{count}} permanent employees, as of {{date}}",
+    "dashboardLink": "View details"
   }
 }

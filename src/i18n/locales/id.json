@@ -2032,7 +2032,9 @@
       "workTypes": {
         "wfo": "WFO (wajib ke kantor)",
         "hybrid": "Hybrid"
-      }
+      },
+      "fromYears": "Masa kerja mulai (tahun)",
+      "wageMonths": "Bulan upah"
     },
     "errors": {
       "AKSES_DITOLAK": "Hanya admin atau HR yang boleh mengubah parameter kebijakan.",
@@ -2246,6 +2248,14 @@
         "severance_table": {
           "label": "Tabel pengali pesangon, UPMK, dan uang pisah per alasan PHK",
           "desc": "Dipakai laporan cadangan pesangon & final settlement"
+        },
+        "severance_pesangon_months": {
+          "label": "Tabel bulan upah pesangon per masa kerja",
+          "desc": "Masa kerja ≥ N tahun penuh → N bulan upah (dasar pesangon)"
+        },
+        "severance_upmk_months": {
+          "label": "Tabel bulan upah UPMK per masa kerja",
+          "desc": "Masa kerja ≥ N tahun penuh → N bulan upah (uang penghargaan masa kerja)"
         }
       }
     }
@@ -2455,5 +2465,38 @@
       "basicDecreased": "Gaji pokok turun",
       "allowanceDecreased": "Tunjangan tetap turun"
     }
+  },
+  "severanceReserve": {
+    "title": "Cadangan pesangon & UPMK",
+    "subtitle": "Estimasi kewajiban pesangon dan UPMK karyawan tetap berdasarkan masa kerja dan upah tetap penuh.",
+    "menu": "Cadangan Pesangon",
+    "asOf": "Per tanggal",
+    "reason": "Dasar perhitungan",
+    "search": "Cari nama atau NIK",
+    "export": "Ekspor Excel",
+    "loading": "Memuat data…",
+    "empty": "Tidak ada karyawan tetap aktif.",
+    "paramsMissing": "Parameter tabel pesangon/UPMK atau tabel pengali belum diisi untuk tanggal ini.",
+    "total": "Total cadangan",
+    "employees": "{{count}} karyawan tetap",
+    "pesangonTotal": "Pesangon",
+    "upmkTotal": "UPMK",
+    "col": {
+      "name": "Nama",
+      "nik": "NIK",
+      "department": "Departemen",
+      "joinDate": "Tanggal masuk",
+      "years": "Masa kerja (th)",
+      "wage": "Upah tetap",
+      "pesangonMonths": "Bulan pesangon",
+      "pesangon": "Pesangon",
+      "upmkMonths": "Bulan UPMK",
+      "upmk": "UPMK",
+      "total": "Total"
+    },
+    "note": "Estimasi untuk pencadangan, bukan perhitungan hak saat PHK. Uang penggantian hak dan uang pisah tidak termasuk.",
+    "dashboardTitle": "Cadangan pesangon & UPMK",
+    "dashboardDesc": "{{count}} karyawan tetap, per {{date}}",
+    "dashboardLink": "Lihat rincian"
   }
 }

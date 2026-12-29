@@ -13,10 +13,12 @@ import { formatRupiah } from "@/lib/payrollCalculation";
 import { ArrowLeft, DollarSign, Download, Loader2, LogOut } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import logo from "@/assets/logo.png";
+import type { UnpaidWageStoredRow } from "@/lib/absence";
+import { UnpaidWageDetailLines } from "@/components/payroll/UnpaidWageDetailLines";
 
 
 
-interface PayrollItem {
+interface PayrollItem extends UnpaidWageStoredRow {
   id: string;
   basic_salary: number;
   allowance: number;
@@ -140,6 +142,14 @@ const EmployeePayrollHistory = () => {
       tunjangan_operasional: tunjanganOperasional,
       // Nilai prorata yang tersimpan di baris payroll (0 untuk 2026).
       tunjangan_kehadiran_tetap: Number(item.tunjangan_kehadiran_tetap) || 0,
+      hari_mangkir: item.hari_mangkir ?? 0,
+      potongan_mangkir: item.potongan_mangkir ?? 0,
+      hari_izin_tanpa_upah: item.hari_izin_tanpa_upah ?? 0,
+      jam_izin_tanpa_upah: item.jam_izin_tanpa_upah ?? 0,
+      potongan_izin_tanpa_upah: item.potongan_izin_tanpa_upah ?? 0,
+      hari_koreksi_mangkir: item.hari_koreksi_mangkir ?? 0,
+      koreksi_mangkir: item.koreksi_mangkir ?? 0,
+      koreksi_mangkir_periode: item.koreksi_mangkir_periode ?? null,
       tunjangan_kesehatan: item.tunjangan_kesehatan || 0,
       tunjangan_perjalanan_dinas: (item as any).tunjangan_perjalanan_dinas || 0,
       overtime_total: item.overtime_total,
@@ -305,6 +315,8 @@ const EmployeePayrollHistory = () => {
                   </>}
                 </div>
               )}
+
+              <UnpaidWageDetailLines row={detailItem} />
 
               <div className="grid grid-cols-2 gap-2 border-b border-border pb-3">
                 <span className="font-semibold">Penghasilan bruto (dasar PPh 21)</span>

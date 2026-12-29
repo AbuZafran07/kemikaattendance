@@ -2306,5 +2306,28 @@
     "notice": "Pengajuan paling lambat {{days}} hari kalender sebelum tanggal cuti.",
     "fromParameters": "Diatur di Pusat Pengaturan Parameter (berlaku mulai PP 2027).",
     "openParameters": "Buka Pusat Pengaturan Parameter"
+  },
+  "unpaidWage": {
+    "sectionTitle": "Upah tidak dibayar (no work no pay)",
+    "line": {
+      "mangkir": "Potongan tidak masuk kerja ({{days}} hari)",
+      "izin_tanpa_upah": "Izin tanpa upah ({{days}} hari, {{hours}} jam)",
+      "koreksi_mangkir": "Koreksi mangkir periode {{period}} ({{days}} hari)"
+    },
+    "preview": {
+      "button": "Pratinjau mangkir",
+      "title": "Daftar mangkir periode ini",
+      "description": "Hari kerja tanpa absensi masuk dan tanpa pengajuan yang disetujui. Potongan = hari × upah tetap ÷ pembagi upah harian.",
+      "loading": "Menghitung mangkir...",
+      "inactive": "Potongan mangkir belum berlaku untuk periode ini (mulai periode Peraturan Perusahaan 2027).",
+      "range": "Dinilai dari {{start}} sampai {{end}}. Hari ini dan tanggal sesudahnya belum dinilai.",
+      "empty": "Tidak ada mangkir atau izin tanpa upah pada periode ini.",
+      "employee": "Karyawan",
+      "absentDays": "Hari mangkir",
+      "dates": "Tanggal",
+      "unpaidLeave": "Izin tanpa upah",
+      "unpaidValue": "{{days}} hari, {{hours}} jam",
+      "howToFix": "Bila ada yang keliru, buat pengajuan untuk karyawan tersebut (cuti, izin, sakit, atau lupa absen) di menu Cuti, lalu generate ulang. Mangkir yang baru diketahui setelah periode final dipotong di periode berikutnya sebagai koreksi."
+    }
   }
 }

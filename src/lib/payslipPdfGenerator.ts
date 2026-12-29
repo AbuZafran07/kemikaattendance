@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import { getTaxableBruto, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "./payrollCalculation";
 import { getLegacyAttendanceAllowance } from "@/lib/payrollPolicy";
+import { getUnpaidWageLines, unpaidWageLineLabel, type UnpaidWageStoredRow } from "@/lib/absence";
 import autoTable from "jspdf-autotable";
 
 const MONTHS = [
@@ -48,7 +49,7 @@ function calculateServicePeriod(joinDate: string): string {
   return `${years} Tahun, ${months} Bulan, ${days} Hari`;
 }
 
-export interface PayslipData {
+export interface PayslipData extends UnpaidWageStoredRow {
   // Employee info
   employee_name: string;
   nik: string;
@@ -165,6 +166,8 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
   const employeeBpjs = data.bpjs_employee_split ?? splitBpjsKtEmployee(data, bpjsConfig, data.month, data.year);
   const estimateLabel = employeeBpjs.estimated ? " (perkiraan)" : "";
 
+  const unpaidLines = getUnpaidWageLines(data);
+
   // Income items
   const incomeItems: [string, number][] = [
     ["Basic Salary", data.basic_salary],
@@ -173,6 +176,8 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     ...(tunjanganKehadiranTetap > 0 && tunjanganKehadiran === 0 ? [] : [["Tunjangan Kehadiran", tunjanganKehadiran] as [string, number]]),
     ["Tunjangan Operasional", data.tunjangan_operasional || 0],
     ["Tunjangan Jabatan", data.tunjangan_jabatan || 0],
+    // PP 2027: upah tidak dibayar tampil sebagai baris negatif setelah upah tetap penuh.
+    ...unpaidLines.map((l) => [unpaidWageLineLabel(l), l.amount] as [string, number]),
     ["Tunjangan Komunikasi", data.tunjangan_komunikasi || 0],
     ["Tunjangan Kesehatan", data.tunjangan_kesehatan || 0],
     ["THR", data.thr || 0],
@@ -256,7 +261,8 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     + (data.tunjangan_jabatan || 0) + (data.tunjangan_komunikasi || 0) + (data.tunjangan_kesehatan || 0)
     + (data.thr || 0) + (data.overtime_total || 0) + (data.insentif_kinerja || 0)
     + (data.insentif_penjualan || 0) + (data.bonus_tahunan || 0) + (data.bonus_lainnya || 0)
-    + (data.pengembalian_employee || 0) + (data.tunjangan_perjalanan_dinas || 0);
+    + (data.pengembalian_employee || 0) + (data.tunjangan_perjalanan_dinas || 0)
+    + unpaidLines.reduce((sum, l) => sum + l.amount, 0);
 
   const totalDeduction = data.bpjs_ketenagakerjaan + data.bpjs_kesehatan
     + (data.loan_deduction || 0) + (data.other_deduction || 0) + data.pph21_monthly;

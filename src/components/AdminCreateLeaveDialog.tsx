@@ -227,6 +227,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
                 <SelectItem value="sakit">Sakit</SelectItem>
                 <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
                 <SelectItem value="izin_khusus">Izin Khusus</SelectItem>
+                <SelectItem value="izin_tanpa_upah">Izin Tanpa Upah (per hari)</SelectItem>
               </SelectContent>
             </Select>
           </div>

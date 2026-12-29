@@ -2306,5 +2306,28 @@
     "notice": "Requests must be submitted at least {{days}} calendar days before the leave date.",
     "fromParameters": "Managed in the Policy Parameter Center (from the 2027 regulation).",
     "openParameters": "Open Policy Parameter Center"
+  },
+  "unpaidWage": {
+    "sectionTitle": "Unpaid wage (no work no pay)",
+    "line": {
+      "mangkir": "Unexcused absence deduction ({{days}} days)",
+      "izin_tanpa_upah": "Unpaid leave ({{days}} days, {{hours}} hours)",
+      "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)"
+    },
+    "preview": {
+      "button": "Preview absences",
+      "title": "Unexcused absences this period",
+      "description": "Working days without check-in and without an approved request. Deduction = days × fixed wage ÷ daily wage divisor.",
+      "loading": "Calculating absences...",
+      "inactive": "Absence deductions do not apply to this period yet (starting with the 2027 Company Regulation period).",
+      "range": "Evaluated from {{start}} to {{end}}. Today and later dates are not evaluated yet.",
+      "empty": "No unexcused absences or unpaid leave in this period.",
+      "employee": "Employee",
+      "absentDays": "Absent days",
+      "dates": "Dates",
+      "unpaidLeave": "Unpaid leave",
+      "unpaidValue": "{{days}} days, {{hours}} hours",
+      "howToFix": "If something is wrong, create a request for that employee (leave, permission, sick, or missed check-in) in the Leave menu, then regenerate. Absences found after a period is final are deducted in the next period as a correction."
+    }
   }
 }

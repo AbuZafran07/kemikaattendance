@@ -43,8 +43,28 @@ interface SpecialLeaveType {
   requires_document: boolean;
 }
 
+interface UnpaidLeaveStatus {
+  active: boolean;
+  quota_days?: number;
+  used_days?: number;
+  remaining_days?: number;
+  hours_per_day?: number;
+}
+
+const UNPAID_LEAVE_ERRORS: Record<string, string> = {
+  IZIN_TANPA_UPAH_BELUM_BERLAKU: "Izin tanpa upah baru berlaku mulai periode Peraturan Perusahaan 2027.",
+  IZIN_TANPA_UPAH_LINTAS_TAHUN: "Izin tanpa upah tidak boleh melintasi pergantian tahun. Ajukan terpisah per tahun.",
+  IZIN_PER_JAM_SATU_HARI: "Izin tanpa upah per jam hanya untuk satu tanggal.",
+  JAM_IZIN_MELEBIHI_SEHARI: "Jumlah jam izin harus kurang dari satu hari kerja. Ajukan per hari.",
+  BUKAN_HARI_KERJA: "Tanggal yang dipilih bukan hari kerja.",
+};
+
 const describeLeaveSubmitError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? "");
+  const quotaMatch = message.match(/KUOTA_IZIN_TANPA_UPAH_HABIS_SISA_([\d.]+)/);
+  if (quotaMatch) return `Kuota izin tanpa upah tahun ini tidak cukup. Sisa: ${quotaMatch[1]} hari.`;
+  const known = Object.keys(UNPAID_LEAVE_ERRORS).find((code) => message.includes(code));
+  if (known) return UNPAID_LEAVE_ERRORS[known];
   const expiredMatch = message.match(/SALDO_CUTI_TAHUN_SUDAH_TUTUP_(\d+)/);
   if (expiredMatch) {
     return `Saldo cuti tahun ${expiredMatch[1]} sudah ditutup (hangus). Hubungi HR jika ini tidak sesuai.`;
@@ -64,6 +84,9 @@ const LeaveRequest = () => {
   const [colleagues, setColleagues] = useState<DepartmentColleague[]>([]);
   const [specialLeaveTypes, setSpecialLeaveTypes] = useState<SpecialLeaveType[]>([]);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [unpaidMode, setUnpaidMode] = useState<"day" | "hour">("day");
+  const [unpaidHoursInput, setUnpaidHoursInput] = useState("");
+  const [unpaidStatus, setUnpaidStatus] = useState<UnpaidLeaveStatus | null>(null);
   const [yearBreakdown, setYearBreakdown] = useState<
     { year: number; days: number; available: number; expired: boolean; sufficient: boolean }[] | null
   >(null);
@@ -135,6 +158,28 @@ const LeaveRequest = () => {
     return () => { cancelled = true; };
   }, [startDate]);
   const minNoticeDays = noticeDaysParam ?? policy.min_days_advance_request;
+
+  // Kuota izin tanpa upah (server): tahun tanggal mulai, atau tahun berjalan.
+  const unpaidYear = startDate ? Number(startDate.slice(0, 4)) : new Date().getFullYear();
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    supabase.rpc("get_unpaid_leave_status", { p_year: unpaidYear })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        setUnpaidStatus(error ? null : (data as unknown as UnpaidLeaveStatus));
+      });
+    return () => { cancelled = true; };
+  }, [profile?.id, unpaidYear]);
+  const isHourlyUnpaid = leaveType === "izin_tanpa_upah" && unpaidMode === "hour";
+  const unpaidHours = Number(unpaidHoursInput) || 0;
+
+  // Izin per jam: satu tanggal saja.
+  useEffect(() => {
+    if (isHourlyUnpaid && startDate && form.getValues("endDate") !== startDate) {
+      form.setValue("endDate", startDate, { shouldValidate: true });
+    }
+  }, [isHourlyUnpaid, startDate, form]);
 
   // Fetch national holidays from overtime_policy settings
   useEffect(() => {
@@ -277,6 +322,19 @@ const LeaveRequest = () => {
       if (totalDays > remainingQuota) {
         errors.push(`Sisa kuota cuti sakit tidak mencukupi. Tersisa: ${remainingQuota} hari`);
       }
+    } else if (leaveType === "izin_tanpa_upah") {
+      if (!unpaidStatus?.active) {
+        errors.push(UNPAID_LEAVE_ERRORS.IZIN_TANPA_UPAH_BELUM_BERLAKU);
+      } else {
+        const hpd = unpaidStatus.hours_per_day ?? 0;
+        if (startDate.slice(0, 4) !== endDate.slice(0, 4)) errors.push(UNPAID_LEAVE_ERRORS.IZIN_TANPA_UPAH_LINTAS_TAHUN);
+        if (unpaidMode === "hour" && !(unpaidHours > 0)) errors.push("Isi jumlah jam izin.");
+        if (unpaidMode === "hour" && hpd > 0 && unpaidHours >= hpd) errors.push(UNPAID_LEAVE_ERRORS.JAM_IZIN_MELEBIHI_SEHARI);
+        const usage = unpaidMode === "hour" ? (hpd > 0 ? unpaidHours / hpd : 0) : totalDays;
+        if (usage > (unpaidStatus.remaining_days ?? 0) + 0.0001) {
+          errors.push(`Kuota izin tanpa upah tahun ini tidak cukup. Sisa: ${unpaidStatus.remaining_days} hari.`);
+        }
+      }
     } else if (leaveType === "izin") {
       const remainingQuota = policy.permission_quota - usedQuotas.permission;
       if (totalDays > remainingQuota) {
@@ -285,7 +343,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile]);
+  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi
@@ -387,7 +445,9 @@ const LeaveRequest = () => {
           attachment_url: attachmentPath,
           start_date: data.startDate,
           end_date: data.endDate,
-          total_days: totalDays,
+          // Izin tanpa upah: hari kerja dihitung ulang server; per jam → total_days 0 + unpaid_hours.
+          total_days: isHourlyUnpaid ? 0 : totalDays,
+          unpaid_hours: isHourlyUnpaid ? unpaidHours : null,
           reason: data.reason || "",
           delegated_to: data.leaveType === "lupa_absen" ? null : data.delegatedTo || null,
           delegation_notes: data.leaveType === "lupa_absen" ? null : data.delegationNotes || null,
@@ -496,6 +556,11 @@ const LeaveRequest = () => {
                               </SelectItem>
                               <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
                               <SelectItem value="izin_khusus">Izin Khusus (pernikahan, duka, dll)</SelectItem>
+                              {unpaidStatus?.active && (
+                                <SelectItem value="izin_tanpa_upah">
+                                  Izin Tanpa Upah (Sisa: {unpaidStatus.remaining_days}/{unpaidStatus.quota_days} hari)
+                                </SelectItem>
+                              )}
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -530,6 +595,27 @@ const LeaveRequest = () => {
                       />
                     )}
 
+                    {leaveType === "izin_tanpa_upah" && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium leading-none">Satuan Izin</Label>
+                        <Select value={unpaidMode} onValueChange={(v) => setUnpaidMode(v as "day" | "hour")}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="day">Per hari</SelectItem>
+                            <SelectItem value="hour">Per jam (satu tanggal)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {unpaidMode === "hour" && (
+                          <Input type="number" min={0.5} step={0.5} placeholder="Jumlah jam" value={unpaidHoursInput}
+                            onChange={(e) => setUnpaidHoursInput(e.target.value)} />
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          Upah tidak dibayar untuk hari/jam izin ini dan mengurangi kuota izin tanpa upah
+                          {unpaidStatus?.hours_per_day ? ` (${unpaidStatus.hours_per_day} jam = 1 hari)` : ""}. Wajib disetujui atasan.
+                        </p>
+                      </div>
+                    )}
+
                     <FormField
                       control={form.control}
                       name="startDate"
@@ -551,7 +637,7 @@ const LeaveRequest = () => {
                         <FormItem>
                           <FormLabel>Tanggal Selesai</FormLabel>
                           <FormControl>
-                            <Input type="date" {...field} readOnly={leaveType === "izin_khusus"} />
+                            <Input type="date" {...field} readOnly={leaveType === "izin_khusus" || isHourlyUnpaid} />
                           </FormControl>
                           {leaveType === "izin_khusus" ? (
                             <p className="text-xs text-muted-foreground">

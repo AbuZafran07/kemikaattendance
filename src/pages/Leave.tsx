@@ -379,6 +379,7 @@ const Leave = () => {
       izin: "Izin",
       sakit: "Sakit",
       lupa_absen: "Lupa Absen",
+      izin_tanpa_upah: "Izin Tanpa Upah",
     };
     return typeMap[type] || type;
   };

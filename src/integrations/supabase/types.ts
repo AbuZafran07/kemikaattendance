@@ -1707,6 +1707,7 @@ export type Database = {
           start_date: string
           status: Database["public"]["Enums"]["leave_status"]
           total_days: number
+          unpaid_hours: number | null
           updated_at: string
           user_id: string
         }
@@ -1728,6 +1729,7 @@ export type Database = {
           start_date: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days: number
+          unpaid_hours?: number | null
           updated_at?: string
           user_id: string
         }
@@ -1748,6 +1750,7 @@ export type Database = {
           start_date?: string
           status?: Database["public"]["Enums"]["leave_status"]
           total_days?: number
+          unpaid_hours?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -1895,6 +1898,14 @@ export type Database = {
           bruto_income: number
           created_at: string
           deduction_notes: string | null
+          hari_izin_tanpa_upah: number
+          hari_koreksi_mangkir: number
+          hari_mangkir: number
+          jam_izin_tanpa_upah: number
+          koreksi_mangkir: number
+          koreksi_mangkir_periode: string | null
+          potongan_izin_tanpa_upah: number
+          potongan_mangkir: number
           id: string
           insentif_kinerja: number
           insentif_penjualan: number
@@ -1938,6 +1949,14 @@ export type Database = {
           bruto_income?: number
           created_at?: string
           deduction_notes?: string | null
+          hari_izin_tanpa_upah?: number
+          hari_koreksi_mangkir?: number
+          hari_mangkir?: number
+          jam_izin_tanpa_upah?: number
+          koreksi_mangkir?: number
+          koreksi_mangkir_periode?: string | null
+          potongan_izin_tanpa_upah?: number
+          potongan_mangkir?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -1980,6 +1999,14 @@ export type Database = {
           bruto_income?: number
           created_at?: string
           deduction_notes?: string | null
+          hari_izin_tanpa_upah?: number
+          hari_koreksi_mangkir?: number
+          hari_mangkir?: number
+          jam_izin_tanpa_upah?: number
+          koreksi_mangkir?: number
+          koreksi_mangkir_periode?: string | null
+          potongan_izin_tanpa_upah?: number
+          potongan_mangkir?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -3261,6 +3288,10 @@ export type Database = {
       }
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
+      get_unpaid_leave_status: {
+        Args: { p_year: number }
+        Returns: Json
+      }
       grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {
         Args: {
@@ -3566,6 +3597,7 @@ export type Database = {
         | "sakit"
         | "lupa_absen"
         | "izin_khusus"
+        | "izin_tanpa_upah"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -3702,6 +3734,7 @@ export const Constants = {
         "sakit",
         "lupa_absen",
         "izin_khusus",
+        "izin_tanpa_upah",
       ],
     },
   },

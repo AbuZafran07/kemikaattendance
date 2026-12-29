@@ -224,6 +224,7 @@ const RequestHistory = () => {
       sakit: "Sakit",
       lupa_absen: "Lupa Absen",
       izin_khusus: "Izin Khusus",
+      izin_tanpa_upah: "Izin Tanpa Upah",
     };
     return typeMap[type] || type;
   };

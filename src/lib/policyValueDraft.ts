@@ -50,7 +50,7 @@ export function toDraft(kind: PolicyValueKind, value: unknown): PolicyDraft {
     case "string_list":
       return { kind, values: Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [] };
     case "region_amounts":
-      return { kind, rows: Object.entries(obj(value)).map(([region, amount]) => ({ region, amount: str(amount) })) };
+      return { kind, rows: Object.entries(obj(value)).map(([region, amount]) => ({ region, amount: decStr(amount) })) };
     case "grade_ranges":
       return {
         kind,
@@ -95,7 +95,7 @@ export function fromDraft(draft: PolicyDraft): unknown {
     case "string_list":
       return draft.values;
     case "region_amounts":
-      return Object.fromEntries(draft.rows.map((r) => [r.region.trim(), parseDraftNumber(r.amount)]));
+      return Object.fromEntries(draft.rows.map((r) => [r.region.trim(), parseDraftNumber(r.amount, true)]));
     case "grade_ranges":
       return draft.rows.map((r) => ({
         grade: r.grade.trim(),

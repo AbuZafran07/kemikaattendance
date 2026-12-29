@@ -30,7 +30,9 @@ import BusinessTravelVoucherExportDialog from "@/components/BusinessTravelVouche
 import { usePph21DecemberExport } from "@/hooks/usePph21DecemberExport";
 import { PolicyParameterWarning } from "@/components/PolicyParameterWarning";
 import { loadPolicyEffectiveConfig, loadPolicyParameterSnapshot } from "@/lib/policyParameterData";
-import { getMissingRequiredParameters, getPayrollPeriodEndDate, requirePolicyNumber } from "@/lib/policyParameters";
+import { getMissingRequiredParameters, getPayrollPeriodEndDate, requirePolicyNumber, resolvePolicyValue } from "@/lib/policyParameters";
+import { getWageScaleWarnings, previousWageFromChanges, summarizeWageWarnings, wageBaseline, type WageComponents } from "@/lib/wageScale";
+import { loadWageChangesSince, wageScalePolicyFromValues } from "@/lib/wageScaleData";
 import {
   calculatePayroll,
   getTaxableBruto, getEmployerBpjs, getPphLabel, isResignTaxPeriod, splitBpjsKtEmployee,
@@ -911,7 +913,7 @@ const Payroll = () => {
       //  prorate dihitung di calculateProrateFactorWithResign)
       const { data: empsRaw } = await supabase
         .from("profiles")
-        .select("id, full_name, basic_salary, ptkp_status, status, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional, tunjangan_kehadiran_tetap, work_type, departemen, bpjs_kesehatan_enabled, bpjs_ketenagakerjaan_enabled, join_date, resign_date")
+        .select("id, full_name, basic_salary, ptkp_status, status, tunjangan_komunikasi, tunjangan_jabatan, tunjangan_operasional, tunjangan_kehadiran_tetap, work_type, departemen, bpjs_kesehatan_enabled, bpjs_ketenagakerjaan_enabled, join_date, resign_date, wage_grade")
         .or(`status.eq.Active,and(status.eq.Resigned,resign_date.gte.${periodStartStr})`);
 
       // Exclude admin users from payroll
@@ -1237,6 +1239,51 @@ const Payroll = () => {
               missingCount > 0 ? t("fixedAttendance.generateMissingCount", { count: missingCount }) : "",
             ].filter(Boolean).join(" "),
           });
+        }
+      }
+
+      // Skala upah & UMK (PP 2027): peringatan saja, tidak memblokir generate dan tidak mengubah angka payroll.
+      if (fixedAttendanceActive) {
+        try {
+          const wagePolicy = wageScalePolicyFromValues(
+            resolvePolicyValue(policySnapshot.versions, "wage.grade_ranges", policyDate),
+            resolvePolicyValue(policySnapshot.versions, "wage.umk_by_region", policyDate),
+            resolvePolicyValue(policySnapshot.versions, "wage.basic_salary_min_percent", policyDate),
+          );
+          const prevPeriod = previousPayrollMonth(selectedMonth, selectedYear);
+          const prevEnd = format(getCutoffPeriodBounds(prevPeriod.month, prevPeriod.year, cutoffDay).end, "yyyy-MM-dd");
+          const since = new Date(`${prevEnd}T23:59:59.999+07:00`).toISOString();
+          const changes = await loadWageChangesSince(since);
+          const fixedWageOf = (p: WageComponents) => getFullMonthlyWage(withFixedAttendanceForDate(p, fixedAttendanceActive), "basic_plus_fixed", bpjsConfig);
+          const rows = emps.map((e) => {
+            const prev = previousWageFromChanges(e, changes.filter((c) => c.employee_id === e.id), since);
+            return {
+              name: e.full_name,
+              warnings: getWageScaleWarnings({
+                fixedWage: fixedWageOf(e),
+                basicSalary: Number(e.basic_salary) || 0,
+                gradeCode: e.wage_grade,
+                ...wagePolicy,
+                previous: prev ? wageBaseline(fixedWageOf(prev), prev.basic_salary) : null,
+              }),
+            };
+          });
+          const summary = summarizeWageWarnings(rows);
+          if (summary.red + summary.amber > 0) {
+            const names = (list: string[]) => (list.length > 5 ? `${list.slice(0, 5).join(", ")}, +${list.length - 5}` : list.join(", "));
+            toast({
+              title: t("wageScale.toast.generateTitle"),
+              variant: summary.red > 0 ? "destructive" : "default",
+              description: [
+                summary.red > 0 ? t("wageScale.toast.generateRed", { count: summary.red }) : "",
+                summary.amber > 0 ? t("wageScale.toast.generateAmber", { count: summary.amber }) : "",
+                ...Object.entries(summary.byKey).map(([key, list]) =>
+                  t("wageScale.toast.generateNames", { label: t(key.replace(".warn.", ".keyLabel.")), names: names(list) })),
+              ].filter(Boolean).join(" "),
+            });
+          }
+        } catch (err) {
+          console.error("Gagal memeriksa skala upah", err);
         }
       }
 

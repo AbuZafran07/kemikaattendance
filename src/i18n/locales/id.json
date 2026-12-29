@@ -2060,7 +2060,8 @@
       "NAMA_WAJIB": "Nama wajib diisi.",
       "RENTANG_TIDAK_URUT": "Urutan tidak benar (minimum ≤ titik tengah ≤ maksimum, kejadian naik).",
       "JENIS_TIDAK_DIKENAL": "Jenis nilai tidak dikenal.",
-      "unknown": "Gagal menyimpan parameter."
+      "unknown": "Gagal menyimpan parameter.",
+      "MAKS_2_DESIMAL": "Maksimal 2 angka desimal (sen)."
     },
     "payrollWarning": {
       "title": "Parameter kebijakan belum lengkap untuk periode ini",
@@ -2412,6 +2413,47 @@
       "title": "Uang kompensasi PKWT",
       "hint": "Kontrak PKWT berakhir karena resign/pengakhiran sebelum tanggal berakhir: kompensasi dihitung sampai tanggal resign.",
       "saveFailed": "Final Settlement tersimpan, tetapi kompensasi PKWT gagal dicatat"
+    }
+  },
+  "wageScale": {
+    "grade": {
+      "label": "Grade skala upah",
+      "none": "Tanpa grade (Direksi/Komisaris)",
+      "range": "Rentang {{min}} – {{max}}",
+      "notSet": "Parameter grade belum diisi untuk tanggal ini."
+    },
+    "warn": {
+      "belowUmk": "Upah tetap di bawah UMK {{region}} ({{amount}}).",
+      "gradeUnknown": "Grade {{grade}} tidak ada di parameter skala upah yang berlaku.",
+      "belowGrade": "Upah tetap di bawah minimum grade {{grade}} ({{amount}}).",
+      "aboveGrade": "Upah tetap di atas maksimum grade {{grade}} ({{amount}}).",
+      "basicBelowPercent": "Gaji pokok kurang dari {{percent}}% upah tetap.",
+      "basicDecreased": "Gaji pokok turun dari {{from}} menjadi {{to}}.",
+      "allowanceDecreased": "Tunjangan tetap turun dari {{from}} menjadi {{to}}."
+    },
+    "toast": {
+      "savedTitle": "Data tersimpan, periksa skala upah",
+      "generateTitle": "Peringatan skala upah & UMK",
+      "generateRed": "{{count}} karyawan upah tetapnya di bawah UMK.",
+      "generateAmber": "{{count}} karyawan perlu dicek (grade, porsi gaji pokok, atau upah turun).",
+      "generateNames": "{{label}}: {{names}}"
+    },
+    "profile": {
+      "title": "Grade skala upah",
+      "grade": "Grade",
+      "range": "Rentang upah",
+      "effective": "Berlaku sejak {{date}}",
+      "empty": "Grade belum ditetapkan.",
+      "noRange": "Rentang untuk grade ini belum tersedia."
+    },
+    "keyLabel": {
+      "belowUmk": "Di bawah UMK",
+      "gradeUnknown": "Grade tidak dikenal",
+      "belowGrade": "Di bawah minimum grade",
+      "aboveGrade": "Di atas maksimum grade",
+      "basicBelowPercent": "Gaji pokok di bawah porsi minimum",
+      "basicDecreased": "Gaji pokok turun",
+      "allowanceDecreased": "Tunjangan tetap turun"
     }
   }
 }

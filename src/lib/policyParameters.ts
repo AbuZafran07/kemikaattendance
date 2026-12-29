@@ -161,7 +161,8 @@ export function validatePolicyValue(
       for (const [region, amount] of Object.entries(value)) {
         if (!region.trim()) return "NAMA_WAJIB";
         if (!isNumber(amount)) return "HARUS_ANGKA";
-        if (!Number.isInteger(amount)) return "HARUS_BILANGAN_BULAT";
+        // UMK berupa rupiah + sen (mis. 5.750.389,31): maksimal 2 desimal.
+        if (Math.round(amount * 100) / 100 !== amount) return "MAKS_2_DESIMAL";
         if (amount <= 0) return "DI_BAWAH_MINIMUM";
       }
       return null;

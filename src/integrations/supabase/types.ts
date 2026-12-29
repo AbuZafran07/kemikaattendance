@@ -2507,6 +2507,45 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_wage_changes: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          employee_id: string
+          field: string
+          id: string
+          new_value: number | null
+          old_value: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          employee_id: string
+          field: string
+          id?: string
+          new_value?: number | null
+          old_value?: number | null
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          employee_id?: string
+          field?: string
+          id?: string
+          new_value?: number | null
+          old_value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_wage_changes_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           account_status: string
@@ -2546,6 +2585,7 @@ export type Database = {
           tunjangan_komunikasi: number | null
           tunjangan_operasional: number | null
           updated_at: string
+          wage_grade: string | null
           work_type: string
         }
         ComputedFields: never
@@ -2587,6 +2627,7 @@ export type Database = {
           tunjangan_komunikasi?: number | null
           tunjangan_operasional?: number | null
           updated_at?: string
+          wage_grade?: string | null
           work_type?: string
         }
         Update: {
@@ -2627,6 +2668,7 @@ export type Database = {
           tunjangan_komunikasi?: number | null
           tunjangan_operasional?: number | null
           updated_at?: string
+          wage_grade?: string | null
           work_type?: string
         }
         Relationships: [
@@ -3365,6 +3407,7 @@ export type Database = {
         Returns: Json
       }
       get_bpjs_config: { Args: Record<PropertyKey, never>; Returns: Json }
+      get_my_wage_grade: { Args: Record<PropertyKey, never>; Returns: Json }
       get_business_travel_allowance_config: {
         Args: Record<PropertyKey, never>
         Returns: Json

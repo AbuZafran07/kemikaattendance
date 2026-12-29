@@ -2060,7 +2060,8 @@
       "NAMA_WAJIB": "Name is required.",
       "RENTANG_TIDAK_URUT": "Wrong order (minimum ≤ midpoint ≤ maximum, occurrences ascending).",
       "JENIS_TIDAK_DIKENAL": "Unknown value type.",
-      "unknown": "Failed to save the parameter."
+      "unknown": "Failed to save the parameter.",
+      "MAKS_2_DESIMAL": "At most 2 decimal places (cents)."
     },
     "payrollWarning": {
       "title": "Policy parameters are incomplete for this period",
@@ -2412,6 +2413,47 @@
       "title": "PKWT compensation",
       "hint": "The PKWT ends early due to resignation/termination: compensation is counted up to the resign date.",
       "saveFailed": "Final Settlement saved, but the PKWT compensation could not be recorded"
+    }
+  },
+  "wageScale": {
+    "grade": {
+      "label": "Wage scale grade",
+      "none": "No grade (Board of Directors/Commissioners)",
+      "range": "Range {{min}} – {{max}}",
+      "notSet": "Grade parameters are not set for this date."
+    },
+    "warn": {
+      "belowUmk": "Fixed wage is below the {{region}} minimum wage ({{amount}}).",
+      "gradeUnknown": "Grade {{grade}} is not in the current wage scale parameters.",
+      "belowGrade": "Fixed wage is below the grade {{grade}} minimum ({{amount}}).",
+      "aboveGrade": "Fixed wage is above the grade {{grade}} maximum ({{amount}}).",
+      "basicBelowPercent": "Basic salary is less than {{percent}}% of the fixed wage.",
+      "basicDecreased": "Basic salary decreased from {{from}} to {{to}}.",
+      "allowanceDecreased": "Fixed allowances decreased from {{from}} to {{to}}."
+    },
+    "toast": {
+      "savedTitle": "Saved, please review the wage scale",
+      "generateTitle": "Wage scale & minimum wage warnings",
+      "generateRed": "{{count}} employees have a fixed wage below the minimum wage.",
+      "generateAmber": "{{count}} employees need review (grade, basic salary share, or wage decrease).",
+      "generateNames": "{{label}}: {{names}}"
+    },
+    "profile": {
+      "title": "Wage scale grade",
+      "grade": "Grade",
+      "range": "Wage range",
+      "effective": "Effective since {{date}}",
+      "empty": "No grade assigned yet.",
+      "noRange": "The range for this grade is not available yet."
+    },
+    "keyLabel": {
+      "belowUmk": "Below minimum wage",
+      "gradeUnknown": "Unknown grade",
+      "belowGrade": "Below grade minimum",
+      "aboveGrade": "Above grade maximum",
+      "basicBelowPercent": "Basic salary below minimum share",
+      "basicDecreased": "Basic salary decreased",
+      "allowanceDecreased": "Fixed allowances decreased"
     }
   }
 }

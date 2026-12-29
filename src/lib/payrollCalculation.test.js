@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { calculatePayroll, calculatePPh21Reconciliation, roundDownPkp, calculateBiayaJabatan, getTaxableBruto, getJpSalaryCap, summarizeTaxYear, isResignTaxPeriod, getEmployerBpjs, getPayrollEmployerCost } from './payrollCalculation';
 import { getFullMonthlyWage, getThrWage, getLeaveShortfall, preservePaidComponents } from './payrollPolicy';
+import { requirePolicyNumber } from './policyParameters';
 
 const config = { kes_employee_rate:1, kes_employer_rate:4, kes_max_salary:12000000, jht_employee_rate:2, jht_employer_rate:3.7, jp_employee_rate:1, jp_employer_rate:2, jp_max_salary:11086300, jkk_employer_rate:0.24, jkm_employer_rate:0.3, base_calculation:'basic_plus_fixed', fixed_allowance_components:{jabatan:true, komunikasi:false, operasional:true}, jp_max_salary_history:[{effective_from:'2025-03-01',value:10547400},{effective_from:'2026-03-01',value:11086300}] };
 const terA = [{ bruto_min:0,bruto_max:5400000,tarif_efektif:0 },{bruto_min:5400000.01,bruto_max:5650000,tarif_efektif:0.25 }];
@@ -47,6 +48,20 @@ test('false fixed components and basic-only fallback exclude allowances',()=>{co
 test('THR 2026 uses historical basic-only while 2027 uses fixed wage',()=>{const p={basic_salary:5191200,tunjangan_operasional:1260000};expect(getThrWage(p,2026,'basic_plus_fixed',config)).toBe(5191200);expect(getThrWage(p,2027,'basic_plus_fixed',config)).toBe(6451200);});
 test('employer cost retains all BPJS despite taxable bruto excluding JHT and JP',()=>{const row=calculatePayroll({basicSalary:4500000,allowance:451705,overtimeTotal:0,overtimeHours:0,ptkpStatus:'TK/0',month:10,year:2026,bpjsConfig:config});expect(getEmployerBpjs(row)).toBe(460800);expect(getPayrollEmployerCost(row)).toBe(5412505);});
 test('unaccommodated leave is a note at full wage divided by 25',()=>{expect(getLeaveShortfall(8,3,6451200)).toEqual({days:5,amount:1290240});expect(getLeaveShortfall(3,8,6451200)).toEqual({days:0,amount:0});});
+
+// H. Sisa cuti saat resign: pembagi = parameter divisor.leave_payout pada TANGGAL RESIGN
+// (data awal 0027: 25 s.d. 20 Des 2026, 21 mulai 21 Des 2026 = periode Januari 2027).
+test('sisa cuti resign: ÷25 untuk resign 2026, ÷21 untuk resign Januari 2027; settlement 2026 tidak berubah', () => {
+  const v = (value, from, until = null) => ({ id: from, key: 'divisor.leave_payout', value, effective_from: from, effective_until: until, note: '', updated_by: null, updated_at: '' });
+  const versions = [v(25, '2000-01-01', '2026-12-20'), v(21, '2026-12-21')];
+  const wage = 6451200;
+  const at = (resignDate) => getLeaveShortfall(8, 3, wage, requirePolicyNumber(versions, 'divisor.leave_payout', resignDate));
+  expect(at('2026-06-30')).toEqual({ days: 5, amount: 1290240 });
+  expect(at('2026-12-20')).toEqual({ days: 5, amount: 1290240 });
+  expect(at('2027-01-04')).toEqual({ days: 5, amount: wage * 5 / 21 });
+  expect(at('2027-01-04').amount).toBeCloseTo(1536000, 0);
+  expect(() => getLeaveShortfall(8, 3, wage, 0)).toThrow();
+});
 test('November regeneration retains paid 2026 THR and overtime',()=>{expect(preservePaidComponents(2026,11,{thr:5000000,overtime_total:123456,overtime_hours:3},{thr:6500000,overtime_total:200000,overtime_hours:4})).toEqual({thr:5000000,overtime_total:123456,overtime_hours:3});});
 test('December can use new overtime while retaining existing 2026 THR',()=>{expect(preservePaidComponents(2026,12,{thr:5000000,overtime_total:123456,overtime_hours:3},{thr:6500000,overtime_total:200000,overtime_hours:4})).toEqual({thr:5000000,overtime_total:200000,overtime_hours:4});});
 test('2027 uses new calculated THR and overtime',()=>{expect(preservePaidComponents(2027,3,{thr:5000000,overtime_total:123456,overtime_hours:3},{thr:6500000,overtime_total:200000,overtime_hours:4})).toEqual({thr:6500000,overtime_total:200000,overtime_hours:4});});

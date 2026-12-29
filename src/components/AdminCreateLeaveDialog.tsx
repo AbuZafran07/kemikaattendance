@@ -33,6 +33,7 @@ interface SpecialLeaveType {
   name: string;
   default_duration_days: number;
   requires_document: boolean;
+  manual_duration?: boolean;
 }
 
 
@@ -82,7 +83,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
   const fetchSpecialLeaveTypes = async () => {
     const { data } = await supabase
       .from("special_leave_types")
-      .select("id, code, name, default_duration_days, requires_document")
+      .select("id, code, name, default_duration_days, requires_document, manual_duration")
       .eq("is_active", true)
       .order("display_order");
     if (data) setSpecialLeaveTypes(data);
@@ -95,7 +96,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
 
   // Izin khusus: jatah tetap per jenis dihitung HARI KERJA (weekend & hari libur dilewati)
   useEffect(() => {
-    if (leaveType !== "izin_khusus" || !selectedSpecialType || !startDate) return;
+    if (leaveType !== "izin_khusus" || !selectedSpecialType || !startDate || selectedSpecialType.manual_duration) return;
     const computed = getSpecialLeaveEndDate(
       startDate,
       selectedSpecialType.default_duration_days,
@@ -264,7 +265,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                disabled={leaveType === "izin_khusus"}
+                disabled={leaveType === "izin_khusus" && !selectedSpecialType?.manual_duration}
               />
             </div>
           </div>

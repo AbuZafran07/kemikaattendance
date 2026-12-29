@@ -1705,6 +1705,7 @@ export type Database = {
           sick_letter: string | null
           sick_letter_due: string | null
           rejection_reason: string | null
+          special_leave_extension_days: number
           special_leave_type_id: string | null
           start_date: string
           status: Database["public"]["Enums"]["leave_status"]
@@ -1730,6 +1731,7 @@ export type Database = {
           sick_letter?: string | null
           sick_letter_due?: string | null
           rejection_reason?: string | null
+          special_leave_extension_days?: number
           special_leave_type_id?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["leave_status"]
@@ -1754,6 +1756,7 @@ export type Database = {
           sick_letter?: string | null
           sick_letter_due?: string | null
           rejection_reason?: string | null
+          special_leave_extension_days?: number
           special_leave_type_id?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["leave_status"]
@@ -2589,6 +2592,8 @@ export type Database = {
           display_order: number
           id: string
           is_active: boolean
+          manual_duration: boolean
+          max_extension_days: number
           name: string
           requires_document: boolean
           updated_at: string
@@ -2601,6 +2606,8 @@ export type Database = {
           display_order?: number
           id?: string
           is_active?: boolean
+          manual_duration?: boolean
+          max_extension_days?: number
           name: string
           requires_document?: boolean
           updated_at?: string
@@ -2612,6 +2619,8 @@ export type Database = {
           display_order?: number
           id?: string
           is_active?: boolean
+          manual_duration?: boolean
+          max_extension_days?: number
           name?: string
           requires_document?: boolean
           updated_at?: string

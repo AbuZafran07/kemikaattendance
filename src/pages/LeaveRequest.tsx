@@ -41,6 +41,8 @@ interface SpecialLeaveType {
   name: string;
   default_duration_days: number;
   requires_document: boolean;
+  max_extension_days: number;
+  manual_duration: boolean;
 }
 
 interface UnpaidLeaveStatus {
@@ -68,10 +70,16 @@ const UNPAID_LEAVE_ERRORS: Record<string, string> = {
   IZIN_PER_JAM_SATU_HARI: "Izin tanpa upah per jam hanya untuk satu tanggal.",
   JAM_IZIN_MELEBIHI_SEHARI: "Jumlah jam izin harus kurang dari satu hari kerja. Ajukan per hari.",
   BUKAN_HARI_KERJA: "Tanggal yang dipilih bukan hari kerja.",
+  LAMPIRAN_WAJIB: "Lampiran dokumen pendukung wajib diunggah.",
+  JENIS_IZIN_KHUSUS_TIDAK_AKTIF: "Jenis izin khusus ini sudah tidak aktif. Pilih jenis lain.",
 };
 
 const describeLeaveSubmitError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? "");
+  const specialMax = message.match(/IZIN_KHUSUS_MAKS_(\d+)_HARI/);
+  if (specialMax) return `Izin khusus ini maksimal ${specialMax[1]} hari kerja.`;
+  const extMax = message.match(/PERPANJANGAN_MAKS_(\d+)_HARI/);
+  if (extMax) return `Perpanjangan maksimal ${extMax[1]} hari.`;
   const sickDays = message.match(/SAKIT_TANPA_SURAT_MAKS_(\d+)_HARI/);
   if (sickDays) return `Sakit tanpa surat dokter maksimal ${sickDays[1]} hari kerja berturut-turut. Lampirkan surat dokter.`;
   const sickTimes = message.match(/SAKIT_TANPA_SURAT_MAKS_(\d+)_KALI/);
@@ -99,6 +107,7 @@ const LeaveRequest = () => {
   const [colleagues, setColleagues] = useState<DepartmentColleague[]>([]);
   const [specialLeaveTypes, setSpecialLeaveTypes] = useState<SpecialLeaveType[]>([]);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [extensionDays, setExtensionDays] = useState(0);
   const [unpaidMode, setUnpaidMode] = useState<"day" | "hour">("day");
   const [unpaidHoursInput, setUnpaidHoursInput] = useState("");
   const [unpaidStatus, setUnpaidStatus] = useState<UnpaidLeaveStatus | null>(null);
@@ -255,7 +264,7 @@ const LeaveRequest = () => {
       try {
         const { data } = await supabase
           .from("special_leave_types")
-          .select("id, code, name, default_duration_days, requires_document")
+          .select("id, code, name, default_duration_days, requires_document, max_extension_days, manual_duration")
           .eq("is_active", true)
           .order("display_order");
         if (data) setSpecialLeaveTypes(data);
@@ -268,16 +277,19 @@ const LeaveRequest = () => {
 
   // Izin khusus: jatah tetap per jenis dihitung HARI KERJA (weekend & hari libur dilewati)
   useEffect(() => {
-    if (leaveType !== "izin_khusus" || !selectedSpecialType || !startDate) return;
+    if (leaveType !== "izin_khusus" || !selectedSpecialType || !startDate || selectedSpecialType.manual_duration) return;
     const computedEndDate = getSpecialLeaveEndDate(
       startDate,
-      selectedSpecialType.default_duration_days,
+      selectedSpecialType.default_duration_days + extensionDays,
       holidays
     );
     if (computedEndDate && form.getValues("endDate") !== computedEndDate) {
       form.setValue("endDate", computedEndDate, { shouldValidate: true });
     }
-  }, [leaveType, selectedSpecialType, startDate, holidays, form]);
+  }, [leaveType, selectedSpecialType, startDate, holidays, form, extensionDays]);
+
+  // Perpanjangan hanya untuk jenis yang mengizinkannya; reset saat ganti jenis.
+  useEffect(() => { setExtensionDays(0); }, [specialLeaveTypeId]);
 
   // Reset pilihan izin khusus & lampiran saat pindah ke jenis cuti lain
   useEffect(() => {
@@ -293,11 +305,11 @@ const LeaveRequest = () => {
 
   const totalDays = useMemo(() => {
     // Izin khusus: jatah tetap per-kejadian (kalender), bukan hitungan hari kerja
-    if (leaveType === "izin_khusus" && selectedSpecialType) {
-      return selectedSpecialType.default_duration_days;
+    if (leaveType === "izin_khusus" && selectedSpecialType && !selectedSpecialType.manual_duration) {
+      return selectedSpecialType.default_duration_days + extensionDays;
     }
     return calculateWorkingDays(startDate, endDate, holidays);
-  }, [leaveType, selectedSpecialType, startDate, endDate, holidays]);
+  }, [leaveType, selectedSpecialType, startDate, endDate, holidays, extensionDays]);
 
   // Validate based on policy settings
   useEffect(() => {
@@ -330,7 +342,7 @@ const LeaveRequest = () => {
     if (leaveType === "izin_khusus") {
       if (!selectedSpecialType) {
         errors.push("Jenis izin khusus harus dipilih");
-      } else if (selectedSpecialType.requires_document && !attachmentFile) {
+      } else if ((selectedSpecialType.requires_document || selectedSpecialType.manual_duration) && !attachmentFile) {
         errors.push(`Lampiran dokumen pendukung wajib diunggah untuk "${selectedSpecialType.name}"`);
       }
     }
@@ -488,6 +500,7 @@ const LeaveRequest = () => {
           total_days: isHourlyUnpaid ? 0 : totalDays,
           unpaid_hours: isHourlyUnpaid ? unpaidHours : null,
           sick_letter: data.leaveType === "sakit" && sickRulesActive ? sickLetter || null : null,
+          special_leave_extension_days: data.leaveType === "izin_khusus" ? extensionDays : 0,
           reason: data.reason || "",
           delegated_to: data.leaveType === "lupa_absen" ? null : data.delegatedTo || null,
           delegation_notes: data.leaveType === "lupa_absen" ? null : data.delegationNotes || null,
@@ -628,7 +641,7 @@ const LeaveRequest = () => {
                               <SelectContent>
                                 {specialLeaveTypes.map((t) => (
                                   <SelectItem key={t.id} value={t.id}>
-                                    {t.name} ({t.default_duration_days} hari)
+                                    {t.name} ({t.manual_duration ? "sesuai surat" : `${t.default_duration_days} hari`})
                                   </SelectItem>
                                 ))}
                               </SelectContent>
@@ -681,11 +694,15 @@ const LeaveRequest = () => {
                         <FormItem>
                           <FormLabel>Tanggal Selesai</FormLabel>
                           <FormControl>
-                            <Input type="date" {...field} readOnly={leaveType === "izin_khusus" || isHourlyUnpaid} />
+                            <Input type="date" {...field} readOnly={(leaveType === "izin_khusus" && !selectedSpecialType?.manual_duration) || isHourlyUnpaid} />
                           </FormControl>
-                          {leaveType === "izin_khusus" ? (
+                          {leaveType === "izin_khusus" && selectedSpecialType?.manual_duration ? (
                             <p className="text-xs text-muted-foreground">
-                              Total: {totalDays} hari (otomatis, jatah tetap untuk jenis izin ini)
+                              Total: {totalDays} hari kerja, sesuai surat panggilan (lampiran wajib)
+                            </p>
+                          ) : leaveType === "izin_khusus" ? (
+                            <p className="text-xs text-muted-foreground">
+                              Total: {totalDays} hari kerja (otomatis, jatah untuk jenis izin ini)
                             </p>
                           ) : totalDays > 0 && (
                             <p className="text-xs text-muted-foreground">
@@ -750,7 +767,24 @@ const LeaveRequest = () => {
                       </div>
                     )}
 
-                    {leaveType === "izin_khusus" && selectedSpecialType?.requires_document && (
+                    {leaveType === "izin_khusus" && (selectedSpecialType?.max_extension_days ?? 0) > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium leading-none">Perpanjangan (hari kerja)</Label>
+                        <Select value={String(extensionDays)} onValueChange={(v) => setExtensionDays(Number(v))}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {Array.from({ length: (selectedSpecialType?.max_extension_days ?? 0) + 1 }, (_, i) => (
+                              <SelectItem key={i} value={String(i)}>{i === 0 ? "Tanpa perpanjangan" : `+${i} hari`}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          Maks {selectedSpecialType?.max_extension_days} hari, dengan persetujuan atasan. Dibayar penuh dan tidak memotong cuti.
+                        </p>
+                      </div>
+                    )}
+
+                    {leaveType === "izin_khusus" && (selectedSpecialType?.requires_document || selectedSpecialType?.manual_duration) && (
                       <div className="space-y-2">
                         <Label htmlFor="attachment" className="text-sm font-medium leading-none">
                           Lampiran Dokumen Pendukung <span className="text-destructive">*</span>

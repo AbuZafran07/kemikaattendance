@@ -16,6 +16,7 @@ import { exportToExcelFile } from "@/lib/excelExport";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import logo from "@/assets/logo.png";
+import { SeverancePph21FinalCard } from "@/components/SeverancePph21FinalCard";
 
 interface EmployeeBpa1Row {
   userId: string;
@@ -374,6 +375,8 @@ const BuktiPotong1721A1 = () => {
             )}
           </CardContent>
         </Card>
+
+        <SeverancePph21FinalCard year={selectedYear} withholder={withholderConfig} />
       </div>
     </DashboardLayout>
   );

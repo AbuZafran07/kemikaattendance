@@ -9,6 +9,7 @@ export type GradeRow = { grade: string; min: string; mid: string; max: string };
 export type FineRow = { from_occurrence: string; amount: string };
 export type TenureRow = { from_years: string; months: string };
 export type PayScheduleRow = { from_month: string; to_month: string; percent: string };
+export type TaxBracketRow = { up_to: string; rate: string };
 export type SeveranceDraftRow = { reason: string; pesangon: string; upmk: string; uang_pisah: string };
 
 export type PolicyDraft =
@@ -21,7 +22,8 @@ export type PolicyDraft =
   | { kind: "fine_tiers"; rows: FineRow[] }
   | { kind: "severance_table"; rows: SeveranceDraftRow[] }
   | { kind: "tenure_months"; rows: TenureRow[] }
-  | { kind: "pay_schedule"; rows: PayScheduleRow[] };
+  | { kind: "pay_schedule"; rows: PayScheduleRow[] }
+  | { kind: "tax_brackets"; rows: TaxBracketRow[] };
 
 /** Teks angka → number. Menerima "700.000", "700000", "1,75"; kosong → null. */
 export function parseDraftNumber(text: string, decimal = false): number | null {
@@ -95,6 +97,14 @@ export function toDraft(kind: PolicyValueKind, value: unknown): PolicyDraft {
           return { from_month: str(o.from_month), to_month: str(o.to_month), percent: decStr(o.percent) };
         }),
       };
+    case "tax_brackets":
+      return {
+        kind,
+        rows: (Array.isArray(value) ? value : []).map((r) => {
+          const o = obj(r);
+          return { up_to: str(o.up_to), rate: decStr(o.rate) };
+        }),
+      };
   }
 }
 
@@ -144,6 +154,12 @@ export function fromDraft(draft: PolicyDraft): unknown {
         from_month: parseDraftNumber(r.from_month),
         to_month: r.to_month.trim() ? parseDraftNumber(r.to_month) : null,
         percent: parseDraftNumber(r.percent, true),
+      }));
+    case "tax_brackets":
+      // Batas atas kosong = seterusnya (null).
+      return draft.rows.map((r) => ({
+        up_to: r.up_to.trim() ? parseDraftNumber(r.up_to) : null,
+        rate: parseDraftNumber(r.rate, true),
       }));
   }
 }
@@ -205,6 +221,13 @@ export function formatPolicyValue(
         .map((r) => {
           const o = obj(r);
           return `bln ${o.from_month}${o.to_month == null ? "+" : o.to_month === o.from_month ? "" : `–${o.to_month}`}: ${o.percent}%`;
+        })
+        .join("; ");
+    case "tax_brackets":
+      return (Array.isArray(value) ? value : [])
+        .map((r) => {
+          const o = obj(r);
+          return `${o.up_to == null ? "seterusnya" : `≤${rupiah(Number(o.up_to))}`}: ${o.rate}%`;
         })
         .join("; ");
   }

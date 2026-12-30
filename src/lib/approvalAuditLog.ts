@@ -2,9 +2,9 @@ import { supabase } from "@/integrations/supabase/client";
 import logger from "@/lib/logger";
 
 interface AuditLogEntry {
-  request_type: "leave" | "overtime" | "business_travel";
+  request_type: "leave" | "overtime" | "business_travel" | "final_settlement";
   request_id: string;
-  action_type: "approved" | "rejected" | "created_by_admin";
+  action_type: "approved" | "rejected" | "created_by_admin" | "severance_override";
   performed_by: string;
   target_user_id: string;
   details?: Record<string, unknown>;

@@ -2301,6 +2301,14 @@
           "label": "Long-service pay (UPMK) months by length of service",
           "desc": "Service ≥ N full years → N months of wage (long-service pay)"
         }
+      },
+      "compensation.separation_pay_table": {
+        "label": "Separation pay table",
+        "desc": "Minimum service (years) → months of fixed wage. Resignation 1×, 5-day absence multiplied by the percentage below (Company Rules art. 34–35)."
+      },
+      "compensation.separation_pay_absent_percent": {
+        "label": "Separation pay for 5-day absence (%)",
+        "desc": "Percentage of separation pay for termination due to 5 consecutive working days of absence."
       }
     }
   },
@@ -2738,6 +2746,31 @@
       "month": "Month {{month}} · pay {{percent}}%",
       "approaching": "Approaching {{n}} months",
       "exceeded": "Over {{n}} months (termination basis, severance 2× / service pay 2×)"
+    }
+  },
+  "severance": {
+    "reason": "Reason for termination",
+    "reasonPlaceholder": "Select a reason",
+    "loading": "Loading severance tables…",
+    "annualLeaveDays": "Unused annual leave paid out (days)",
+    "longLeaveDays": "Unused long leave (days)",
+    "travelHome": "Travel home to place of hire (Rp)",
+    "otherRights": "Other rights under contract/company rules (Rp)",
+    "basis": "Fixed wage {{wage}} · {{years}} full years of service since {{start}}",
+    "up": "Severance pay (UP)",
+    "upmk": "Long service pay (UPMK)",
+    "uph": "Compensation of rights (UPH)",
+    "separation": "Separation pay",
+    "monthsWage": "months' wage",
+    "uphFormula": "{{days}} days × wage ÷ {{divisor}} + travel home + other rights",
+    "recommended": "System recommendation",
+    "finalAmount": "Final amount paid (Rp)",
+    "overrideReason": "Reason for adjusting the amount",
+    "downloadPdf": "Download breakdown PDF",
+    "errors": {
+      "amount": "Final amount is invalid",
+      "reasonRequired": "The final amount differs from the recommendation; enter a reason",
+      "reasonMissing": "Select the reason for termination first"
     }
   }
 }

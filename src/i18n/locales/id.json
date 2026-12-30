@@ -2226,6 +2226,10 @@
         "menstrual_days": {
           "label": "Istirahat haid (hari per siklus)",
           "desc": "Hari pertama dan kedua haid, upah penuh"
+        },
+        "long_sick_pay_schedule": {
+          "label": "Upah selama sakit berkepanjangan",
+          "desc": "Persentase upah tetap per bulan ke-n sejak mulai episode sakit (PP Kemika Pasal 12 ayat 6); dipakai payroll"
         }
       },
       "fine": {
@@ -2375,7 +2379,8 @@
       "mangkir": "Potongan tidak masuk kerja ({{days}} hari)",
       "izin_tanpa_upah": "Izin tanpa upah ({{days}} hari, {{hours}} jam)",
       "koreksi_mangkir": "Koreksi mangkir periode {{period}} ({{days}} hari)",
-      "cuti_melahirkan": "Penyesuaian upah cuti melahirkan bulan ke-{{months}} ({{percents}})"
+      "cuti_melahirkan": "Penyesuaian upah cuti melahirkan bulan ke-{{months}} ({{percents}})",
+      "sakit_berkepanjangan": "Penyesuaian upah sakit berkepanjangan (bulan ke-{{months}}, {{percents}})"
     },
     "preview": {
       "button": "Pratinjau mangkir",
@@ -2716,6 +2721,23 @@
       "PERPANJANGAN_SUDAH_DIAJUKAN": "Perpanjangan cuti melahirkan ini sudah diajukan.",
       "PERPANJANGAN_TIDAK_BERLAKU": "Belum ada cuti melahirkan yang disetujui untuk diperpanjang.",
       "ISTIRAHAT_HAID_BERURUTAN": "Istirahat haid untuk siklus ini sudah diajukan."
+    }
+  },
+  "longSick": {
+    "flag": {
+      "label": "Sakit berkepanjangan",
+      "hint": "Hanya admin/HR, wajib surat dokter terlampir. Pengajuan bertanda yang bersambung dihitung satu episode untuk upah bertahap.",
+      "marked": "Ditandai sakit berkepanjangan",
+      "unmarked": "Penanda sakit berkepanjangan dihapus",
+      "failed": "Gagal mengubah penanda"
+    },
+    "dashboard": {
+      "title": "Sakit berkepanjangan",
+      "desc": "Episode yang masih berjalan dan upah bulan ini",
+      "since": "Sejak {{date}}",
+      "month": "Bulan ke-{{month}} · upah {{percent}}%",
+      "approaching": "Mendekati {{n}} bulan",
+      "exceeded": "Melewati {{n}} bulan (dasar PHK, pesangon 2× / UPMK 2×)"
     }
   }
 }

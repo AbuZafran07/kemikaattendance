@@ -15,7 +15,7 @@ import { lastCountableDateWib, loadMangkirCorrections, loadPeriodAbsence, type E
 import { applyDeductionCap, computeFine, trimDetailToTotal, type FineEvent } from "@/lib/disciplineFine";
 import { fineSettingsFromValues, linkFineRefunds, loadPendingFineRefunds, loadPeriodFineEvents } from "@/lib/disciplineFineData";
 import { capReducedPay, computeReducedPay, parsePaySchedule, type PayEpisode } from "@/lib/leavePaySchedule";
-import { loadMaternityEpisodes } from "@/lib/leavePayData";
+import { loadLongSickEpisodes, loadMaternityEpisodes } from "@/lib/leavePayData";
 import {
   getFixedAttendanceWarning, isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive,
   proratedFixedAttendance, withFixedAttendanceForDate,
@@ -86,6 +86,9 @@ const pickUnpaidWage = (row: UnpaidWageStoredRow): UnpaidWageStoredRow => ({
   potongan_cuti_melahirkan: row.potongan_cuti_melahirkan ?? 0,
   hari_cuti_melahirkan_75: row.hari_cuti_melahirkan_75 ?? 0,
   cuti_melahirkan_detail: row.cuti_melahirkan_detail ?? [],
+  potongan_sakit_berkepanjangan: row.potongan_sakit_berkepanjangan ?? 0,
+  hari_sakit_berkepanjangan: row.hari_sakit_berkepanjangan ?? 0,
+  sakit_berkepanjangan_detail: row.sakit_berkepanjangan_detail ?? [],
 });
 
 interface PayrollData extends UnpaidWageStoredRow {
@@ -1332,6 +1335,14 @@ const Payroll = () => {
       const maternityMap = maternityTiers.length > 0
         ? await loadMaternityEpisodes(emps.map((e) => e.id), periodStartStr, periodEndStr)
         : new Map<string, PayEpisode[]>();
+      // Sakit berkepanjangan (PP Kemika Pasal 12 ayat 6): hari sakit bulan ke-5 dst. episode dibayar sesuai
+      // leave.long_sick_pay_schedule. Episode = rangkaian sakit bertanda yang bersambung.
+      const longSickTiers = unpaidRulesActive
+        ? parsePaySchedule(resolvePolicyValue(policySnapshot.versions, "leave.long_sick_pay_schedule", policyDate))
+        : [];
+      const longSickMap = longSickTiers.length > 0
+        ? await loadLongSickEpisodes(emps.map((e) => e.id), periodStartStr, periodEndStr, holidaysList)
+        : new Map<string, PayEpisode[]>();
 
       // Denda disiplin bertingkat (PP 2027 Pasal 8): hanya bila fine.enabled = true pada tanggal akhir periode
       // (default nonaktif). Pengembalian denda dari keberatan yang disetujui dibayarkan di periode berikutnya.
@@ -1413,7 +1424,12 @@ const Payroll = () => {
           holidays: holidaysList, tiers: maternityTiers, fullFixedWage: getFullMonthlyWage(emp, "basic_plus_fixed"), dailyDivisor,
         }) : null;
         const maternityDeduction = capReducedPay(maternity?.amount ?? 0, paidFixedWage - (unpaidWage?.total ?? 0));
-        const totalUnpaidWage = (unpaidWage?.total ?? 0) + maternityDeduction;
+        const longSick = longSickMap.has(emp.id) ? computeReducedPay({
+          episodes: longSickMap.get(emp.id) ?? [], periodStart: periodStartStr, periodEnd: periodEndStr,
+          holidays: holidaysList, tiers: longSickTiers, fullFixedWage: getFullMonthlyWage(emp, "basic_plus_fixed"), dailyDivisor,
+        }) : null;
+        const longSickDeduction = capReducedPay(longSick?.amount ?? 0, paidFixedWage - (unpaidWage?.total ?? 0) - maternityDeduction);
+        const totalUnpaidWage = (unpaidWage?.total ?? 0) + maternityDeduction + longSickDeduction;
 
         // Komponen tunjangan tetap untuk DPP BPJS (hormati flag fixed_allowance_components dari BPJS Settings).
         // Default: Jabatan & Operasional = tetap; Komunikasi = tidak tetap (Tambahan Penghasilan).
@@ -1534,6 +1550,9 @@ const Payroll = () => {
           potongan_cuti_melahirkan: maternityDeduction,
           hari_cuti_melahirkan_75: maternityDeduction > 0 ? maternity?.days ?? 0 : 0,
           cuti_melahirkan_detail: (maternityDeduction > 0 ? maternity?.detail ?? [] : []) as unknown as Json,
+          potongan_sakit_berkepanjangan: longSickDeduction,
+          hari_sakit_berkepanjangan: longSickDeduction > 0 ? longSick?.days ?? 0 : 0,
+          sakit_berkepanjangan_detail: (longSickDeduction > 0 ? longSick?.detail ?? [] : []) as unknown as Json,
           denda_disiplin: fineCap.applied,
           denda_disiplin_detail: fineDetail as unknown as Json,
           pengembalian_denda: fineRefund,
@@ -1916,6 +1935,7 @@ const Payroll = () => {
       "Potongan Izin Tanpa Upah": -(item.potongan_izin_tanpa_upah || 0),
       "Koreksi Mangkir": -(item.koreksi_mangkir || 0),
       "Penyesuaian Cuti Melahirkan": -(item.potongan_cuti_melahirkan || 0),
+      "Penyesuaian Sakit Berkepanjangan": -(item.potongan_sakit_berkepanjangan || 0),
       "Tunj. Kehadiran": getLegacyAttendanceAllowance(item),
       "Tunj. Kesehatan": item.tunjangan_kesehatan || 0,
       "Tunj. Perjalanan Dinas": item.tunjangan_perjalanan_dinas || 0,

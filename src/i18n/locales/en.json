@@ -2226,6 +2226,10 @@
         "menstrual_days": {
           "label": "Menstrual leave (days per cycle)",
           "desc": "First and second day, full pay"
+        },
+        "long_sick_pay_schedule": {
+          "label": "Pay during long-term illness",
+          "desc": "Percentage of fixed wage per month since the illness episode began (Company Regulation Art. 12(6)); used by payroll"
         }
       },
       "fine": {
@@ -2375,7 +2379,8 @@
       "mangkir": "Unexcused absence deduction ({{days}} days)",
       "izin_tanpa_upah": "Unpaid leave ({{days}} days, {{hours}} hours)",
       "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)",
-      "cuti_melahirkan": "Maternity leave pay adjustment, month {{months}} ({{percents}})"
+      "cuti_melahirkan": "Maternity leave pay adjustment, month {{months}} ({{percents}})",
+      "sakit_berkepanjangan": "Long-term illness pay adjustment (month {{months}}, {{percents}})"
     },
     "preview": {
       "button": "Preview absences",
@@ -2716,6 +2721,23 @@
       "PERPANJANGAN_SUDAH_DIAJUKAN": "This maternity leave has already been extended.",
       "PERPANJANGAN_TIDAK_BERLAKU": "There is no approved maternity leave to extend.",
       "ISTIRAHAT_HAID_BERURUTAN": "Menstrual leave for this cycle has already been requested."
+    }
+  },
+  "longSick": {
+    "flag": {
+      "label": "Long-term illness",
+      "hint": "Admin/HR only, doctor's letter required. Consecutive flagged requests count as one episode for tiered pay.",
+      "marked": "Marked as long-term illness",
+      "unmarked": "Long-term illness flag removed",
+      "failed": "Could not change the flag"
+    },
+    "dashboard": {
+      "title": "Long-term illness",
+      "desc": "Ongoing episodes and this month's pay",
+      "since": "Since {{date}}",
+      "month": "Month {{month}} · pay {{percent}}%",
+      "approaching": "Approaching {{n}} months",
+      "exceeded": "Over {{n}} months (termination basis, severance 2× / service pay 2×)"
     }
   }
 }

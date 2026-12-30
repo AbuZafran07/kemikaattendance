@@ -8,7 +8,7 @@
 // Contoh: upah tetap 6.300.000, 14 hari kerja di bulan ke-5 (75%), pembagi 21
 //   → round(25% × 6.300.000 × 14 ÷ 21) = 1.050.000.
 
-import { listWorkingDates, type Holiday } from "./holidays";
+import { addWorkingDays, listWorkingDates, type Holiday } from "./holidays";
 import type { DateRange } from "./absence";
 import type { PayScheduleTier } from "./policyParameters";
 
@@ -147,4 +147,65 @@ export function describeReducedPay(detail: readonly Pick<ReducedPayDetail, "mont
   const max = Math.max(...months);
   const percents = [...new Set(detail.map((d) => d.percent))].map((p) => `${p}%`).join("/");
   return { months: min === max ? String(min) : `${min}–${max}`, percents };
+}
+
+export interface LongSickRequest {
+  user_id: string;
+  start_date: string;
+  end_date: string;
+}
+
+/**
+ * Episode sakit berkepanjangan: pengajuan sakit bertanda yang bersambung (berikutnya mulai paling lambat
+ * hari kerja pertama setelah pengajuan sebelumnya berakhir) digabung; bulan ke-n dari tanggal mulai pertama.
+ */
+export function longSickEpisodes(requests: readonly LongSickRequest[], holidays: readonly Pick<Holiday, "date">[]): PayEpisode[] {
+  const sorted = [...requests].sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const episodes: { start: string; ranges: DateRange[]; lastEnd: string }[] = [];
+  for (const r of sorted) {
+    const cur = episodes[episodes.length - 1];
+    if (cur && r.start_date <= addWorkingDays(cur.lastEnd, 1, holidays)) {
+      cur.ranges.push({ start: r.start_date, end: r.end_date });
+      if (r.end_date > cur.lastEnd) cur.lastEnd = r.end_date;
+    } else {
+      episodes.push({ start: r.start_date, ranges: [{ start: r.start_date, end: r.end_date }], lastEnd: r.end_date });
+    }
+  }
+  return episodes.map(({ start, ranges }) => ({ start, ranges }));
+}
+
+const episodeEnd = (e: PayEpisode) => e.ranges.reduce((m, r) => (r.end > m ? r.end : m), e.start);
+
+export interface LongSickStatus {
+  start: string;
+  lastEnd: string;
+  /** Bulan ke-n episode pada hari ini (atau pada akhir episode bila sudah lewat). */
+  month: number;
+  percent: number;
+  /** Bulan ke-n saat persentase terakhir (terbuka) mulai berlaku dikurangi 1 — dasar PHK sakit berkepanjangan (12). */
+  thresholdMonth: number | null;
+  level: "normal" | "approaching" | "exceeded";
+}
+
+/**
+ * Status episode untuk dashboard HR. Episode dianggap aktif bila hari kerja pertama setelah akhir episode
+ * belum lewat (sakit masih bisa bersambung). Ambang = bulan sebelum baris persentase terbuka (13+ → 12):
+ * "approaching" pada 1 bulan terakhir sebelum ambang, "exceeded" bila sudah melewati ambang.
+ */
+export function longSickStatus(
+  episode: PayEpisode,
+  today: string,
+  tiers: readonly PayScheduleTier[],
+  holidays: readonly Pick<Holiday, "date">[],
+): LongSickStatus | null {
+  const lastEnd = episodeEnd(episode);
+  if (addWorkingDays(lastEnd, 1, holidays) < today) return null;
+  const asOf = today < lastEnd ? today : lastEnd;
+  const month = monthNumberSince(episode.start, asOf < episode.start ? episode.start : asOf);
+  const open = tiers.find((t) => t.to_month == null);
+  const thresholdMonth = open ? open.from_month - 1 : null;
+  const level = thresholdMonth == null ? "normal"
+    : month > thresholdMonth ? "exceeded"
+    : month >= thresholdMonth - 1 ? "approaching" : "normal";
+  return { start: episode.start, lastEnd, month, percent: percentForMonth(tiers, month), thresholdMonth, level };
 }

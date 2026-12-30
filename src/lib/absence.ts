@@ -206,10 +206,14 @@ export interface UnpaidWageStoredRow {
   potongan_cuti_melahirkan?: number | null;
   hari_cuti_melahirkan_75?: number | null;
   cuti_melahirkan_detail?: unknown;
+  /** Sakit berkepanjangan bulan ke-5 dst. (leave.long_sick_pay_schedule). */
+  potongan_sakit_berkepanjangan?: number | null;
+  hari_sakit_berkepanjangan?: number | null;
+  sakit_berkepanjangan_detail?: unknown;
 }
 
 export interface UnpaidWageLine {
-  kind: "mangkir" | "izin_tanpa_upah" | "koreksi_mangkir" | "cuti_melahirkan";
+  kind: "mangkir" | "izin_tanpa_upah" | "koreksi_mangkir" | "cuti_melahirkan" | "sakit_berkepanjangan";
   /** Nilai negatif = mengurangi penghasilan (koreksi negatif → positif, pengembalian). */
   amount: number;
   days: number;
@@ -240,6 +244,10 @@ export function getUnpaidWageLines(row: UnpaidWageStoredRow): UnpaidWageLine[] {
     lines.push({ kind: "cuti_melahirkan", amount: -n(row.potongan_cuti_melahirkan), days: n(row.hari_cuti_melahirkan_75), hours: 0, period: null,
       ...describeReducedPay(detailRows(row.cuti_melahirkan_detail)) });
   }
+  if (n(row.potongan_sakit_berkepanjangan) !== 0) {
+    lines.push({ kind: "sakit_berkepanjangan", amount: -n(row.potongan_sakit_berkepanjangan), days: n(row.hari_sakit_berkepanjangan), hours: 0, period: null,
+      ...describeReducedPay(detailRows(row.sakit_berkepanjangan_detail)) });
+  }
   return lines;
 }
 
@@ -254,6 +262,7 @@ export function formatPayrollPeriodLabel(period: string | null | undefined): str
 /** Label Bahasa Indonesia untuk slip PDF. */
 export function unpaidWageLineLabel(line: UnpaidWageLine): string {
   if (line.kind === "cuti_melahirkan") return `Penyesuaian upah cuti melahirkan bulan ke-${line.months} (${line.percents})`;
+  if (line.kind === "sakit_berkepanjangan") return `Penyesuaian upah sakit berkepanjangan (bulan ke-${line.months}, ${line.percents})`;
   if (line.kind === "mangkir") return `Potongan tidak masuk kerja (${line.days} hari)`;
   // Dibuat ringkas agar muat di kolom slip PDF.
   if (line.kind === "koreksi_mangkir") return `Koreksi mangkir periode ${formatPayrollPeriodLabel(line.period).slice(0, 3)} ${line.period?.slice(0, 4) ?? ""}`.trim();

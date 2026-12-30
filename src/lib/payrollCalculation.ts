@@ -265,11 +265,13 @@ export interface UnpaidWageRow {
   koreksi_mangkir?: number | null;
   /** Penyesuaian upah cuti melahirkan (UU 27/2026, 0041). */
   potongan_cuti_melahirkan?: number | null;
+  /** Penyesuaian upah sakit berkepanjangan (0042). */
+  potongan_sakit_berkepanjangan?: number | null;
 }
 
 export function getUnpaidWageTotal(row: UnpaidWageRow): number {
   return (Number(row.potongan_mangkir) || 0) + (Number(row.potongan_izin_tanpa_upah) || 0) + (Number(row.koreksi_mangkir) || 0)
-    + (Number(row.potongan_cuti_melahirkan) || 0);
+    + (Number(row.potongan_cuti_melahirkan) || 0) + (Number(row.potongan_sakit_berkepanjangan) || 0);
 }
 
 export function getPayrollEmployerCost(row: TaxablePayrollRow & Parameters<typeof getEmployerBpjs>[0] & UnpaidWageRow & { basic_salary: number; allowance: number; overtime_total: number }): number {

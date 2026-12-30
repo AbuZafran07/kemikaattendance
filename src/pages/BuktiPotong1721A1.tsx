@@ -84,7 +84,7 @@ const BuktiPotong1721A1 = () => {
       const monthByPeriod = new Map(periods.map((p) => [p.id, p.month]));
       const { data: payrolls } = await supabase
         .from("payroll")
-        .select("user_id, period_id, basic_salary, allowance, overtime_total, bruto_income, bruto_basis, bpjs_jht_employer, bpjs_jp_employer, bpjs_kes_employer, bpjs_jkk_employer, bpjs_jkm_employer, bpjs_ketenagakerjaan, pph21_monthly, ptkp_status, ptkp_value, thr, bonus_tahunan, insentif_kinerja, insentif_penjualan, bonus_lainnya, kompensasi_pkwt, potongan_mangkir, potongan_izin_tanpa_upah, koreksi_mangkir, potongan_cuti_melahirkan")
+        .select("user_id, period_id, basic_salary, allowance, overtime_total, bruto_income, bruto_basis, bpjs_jht_employer, bpjs_jp_employer, bpjs_kes_employer, bpjs_jkk_employer, bpjs_jkm_employer, bpjs_ketenagakerjaan, pph21_monthly, ptkp_status, ptkp_value, thr, bonus_tahunan, insentif_kinerja, insentif_penjualan, bonus_lainnya, kompensasi_pkwt, potongan_mangkir, potongan_izin_tanpa_upah, koreksi_mangkir, potongan_cuti_melahirkan, potongan_sakit_berkepanjangan")
         .in("period_id", periodIds);
 
       if (!payrolls || payrolls.length === 0) { setData([]); setLoading(false); return; }

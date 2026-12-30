@@ -1758,6 +1758,9 @@ export type Database = {
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           long_leave_entitlement_id: string | null
+          long_sick: boolean
+          long_sick_marked_at: string | null
+          long_sick_marked_by: string | null
           maternity_parent_id: string | null
           reason: string
           rejection_reason: string | null
@@ -1786,6 +1789,9 @@ export type Database = {
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           long_leave_entitlement_id?: string | null
+          long_sick?: boolean
+          long_sick_marked_at?: string | null
+          long_sick_marked_by?: string | null
           maternity_parent_id?: string | null
           reason: string
           rejection_reason?: string | null
@@ -1813,6 +1819,9 @@ export type Database = {
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
           long_leave_entitlement_id?: string | null
+          long_sick?: boolean
+          long_sick_marked_at?: string | null
+          long_sick_marked_by?: string | null
           maternity_parent_id?: string | null
           reason?: string
           rejection_reason?: string | null
@@ -2086,6 +2095,7 @@ export type Database = {
           hari_izin_tanpa_upah: number
           hari_koreksi_mangkir: number
           hari_mangkir: number
+          hari_sakit_berkepanjangan: number
           id: string
           insentif_kinerja: number
           insentif_penjualan: number
@@ -2105,11 +2115,13 @@ export type Database = {
           potongan_cuti_melahirkan: number
           potongan_izin_tanpa_upah: number
           potongan_mangkir: number
+          potongan_sakit_berkepanjangan: number
           pph21_mode: string
           pph21_monthly: number
           pph21_ter_rate: number | null
           ptkp_status: string
           ptkp_value: number
+          sakit_berkepanjangan_detail: Json
           take_home_pay: number
           thr: number
           tunjangan_jabatan: number
@@ -2144,6 +2156,7 @@ export type Database = {
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
+          hari_sakit_berkepanjangan?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -2163,11 +2176,13 @@ export type Database = {
           potongan_cuti_melahirkan?: number
           potongan_izin_tanpa_upah?: number
           potongan_mangkir?: number
+          potongan_sakit_berkepanjangan?: number
           pph21_mode?: string
           pph21_monthly?: number
           pph21_ter_rate?: number | null
           ptkp_status?: string
           ptkp_value?: number
+          sakit_berkepanjangan_detail?: Json
           take_home_pay?: number
           thr?: number
           tunjangan_jabatan?: number
@@ -2201,6 +2216,7 @@ export type Database = {
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
+          hari_sakit_berkepanjangan?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -2220,11 +2236,13 @@ export type Database = {
           potongan_cuti_melahirkan?: number
           potongan_izin_tanpa_upah?: number
           potongan_mangkir?: number
+          potongan_sakit_berkepanjangan?: number
           pph21_mode?: string
           pph21_monthly?: number
           pph21_ter_rate?: number | null
           ptkp_status?: string
           ptkp_value?: number
+          sakit_berkepanjangan_detail?: Json
           take_home_pay?: number
           thr?: number
           tunjangan_jabatan?: number
@@ -3850,6 +3868,10 @@ export type Database = {
       }
       set_late_reason_category: {
         Args: { p_category: string; p_late_reason_id: string }
+        Returns: undefined
+      }
+      set_long_sick_flag: {
+        Args: { p_flag: boolean; p_request_id: string }
         Returns: undefined
       }
       set_unlock_letter_document: {

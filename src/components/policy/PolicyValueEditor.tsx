@@ -174,6 +174,19 @@ export const PolicyValueEditor = ({ draft, onChange, allowedValues, disabled }: 
           onChange={(rows) => onChange({ ...draft, rows })}
         />
       );
+    case "tenure_months":
+      return (
+        <RowsEditor
+          rows={draft.rows}
+          disabled={disabled}
+          empty={{ from_years: "", months: "" }}
+          fields={[
+            { name: "from_years", label: e("fromYears"), numeric: true },
+            { name: "months", label: e("wageMonths"), numeric: true },
+          ]}
+          onChange={(rows) => onChange({ ...draft, rows })}
+        />
+      );
   }
 };
 

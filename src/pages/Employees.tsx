@@ -58,6 +58,9 @@ import {
 } from "@/lib/contractExtension";
 import { loadProbationPolicy, todayWib } from "@/lib/contractPolicyData";
 import { getFullMonthlyWage } from "@/lib/payrollPolicy";
+import { findGrade, getWageScaleWarnings, wageBaseline, type WageWarning } from "@/lib/wageScale";
+import { loadBpjsConfig, loadWageScalePolicy, type WageScalePolicy } from "@/lib/wageScaleData";
+import type { BPJSRatesConfig } from "@/lib/payrollCalculation";
 
 const Employees = () => {
   const { departments: DEPARTMENT_OPTIONS, jabatanOptions: JABATAN_OPTIONS } = useDepartmentJabatan();
@@ -73,6 +76,7 @@ const Employees = () => {
   const [setAdminEmployee, setSetAdminEmployee] = useState<any>(null);
   const [isSettingAdmin, setIsSettingAdmin] = useState(false);
   const [employeeRoles, setEmployeeRoles] = useState<Record<string, string>>({});
+  const [adminAccountIds, setAdminAccountIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"active" | "archive">("active");
   const [currentPage, setCurrentPage] = useState(1);
@@ -90,6 +94,8 @@ const Employees = () => {
   const [probationPolicy, setProbationPolicy] = useState<Awaited<ReturnType<typeof loadProbationPolicy>>>({
     maxMonths: null, minPercent: null, umkByRegion: null,
   });
+  const [wageScalePolicy, setWageScalePolicy] = useState<WageScalePolicy>({ gradeRanges: [], umkByRegion: {}, basicMinPercent: null });
+  const [bpjsWageConfig, setBpjsWageConfig] = useState<BPJSRatesConfig | undefined>(undefined);
 
   const [formData, setFormData] = useState({
     email: "",
@@ -128,6 +134,7 @@ const Employees = () => {
     bpjs_ketenagakerjaan_enabled: true,
     contract_type: "permanent",
     probation_end_date: "",
+    wage_grade: "",
     npwp: "",
     bank_name: "",
     bank_account_number: "",
@@ -154,6 +161,44 @@ const Employees = () => {
     return () => { cancelled = true; };
   }, [isEditDialogOpen, editFormData.join_date]);
 
+  // Skala upah & UMK yang berlaku hari ini (kosong sebelum kebijakan 2027 → tanpa peringatan).
+  useEffect(() => {
+    if (!isEditDialogOpen) return;
+    let cancelled = false;
+    Promise.all([loadWageScalePolicy(todayWib()), loadBpjsConfig()])
+      .then(([policy, bpjs]) => { if (!cancelled) { setWageScalePolicy(policy); setBpjsWageConfig(bpjs); } })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isEditDialogOpen]);
+
+  /** Upah tetap penuh (gaji pokok + tunjangan tetap sesuai flag komponen tetap). */
+  const fixedWageOf = (p: { basic_salary?: unknown; tunjangan_jabatan?: unknown; tunjangan_operasional?: unknown; tunjangan_kehadiran_tetap?: unknown }) =>
+    getFullMonthlyWage({
+      basic_salary: Number(p.basic_salary) || 0,
+      tunjangan_jabatan: Number(p.tunjangan_jabatan) || 0,
+      tunjangan_operasional: Number(p.tunjangan_operasional) || 0,
+      tunjangan_kehadiran_tetap: Number(p.tunjangan_kehadiran_tetap) || 0,
+    }, "basic_plus_fixed", bpjsWageConfig);
+
+  /** Peringatan skala upah untuk isian form edit; akun super admin tidak dinilai. */
+  const editWageWarnings = (withPrevious: boolean): WageWarning[] => {
+    if (!editingEmployee || adminAccountIds.has(editingEmployee.id)) return [];
+    const prevWage = fixedWageOf(editingEmployee);
+    return getWageScaleWarnings({
+      fixedWage: fixedWageOf(editFormData),
+      basicSalary: Number(editFormData.basic_salary) || 0,
+      gradeCode: editFormData.wage_grade || null,
+      ...wageScalePolicy,
+      previous: withPrevious && prevWage > 0 ? wageBaseline(prevWage, Number(editingEmployee.basic_salary) || 0) : null,
+    });
+  };
+  const formatIdr = (n: unknown) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(n) || 0);
+  const wageWarningText = (w: WageWarning) => t(w.key, {
+    ...w.values,
+    ...(w.values?.amount != null ? { amount: formatIdr(w.values.amount) } : {}),
+    ...(w.values?.from != null ? { from: formatIdr(w.values.from), to: formatIdr(w.values.to) } : {}),
+  });
+
   useEffect(() => {
     if (!isDialogOpen || fixedAttendanceTouched || !fixedAttendancePolicy) return;
     const amount = defaultFixedAttendanceFor(formData.work_type, fixedAttendancePolicy.defaultAmount, fixedAttendancePolicy.excludedWorkTypes);
@@ -172,6 +217,7 @@ const Employees = () => {
         rolesMap[item.user_id] = item.role;
       });
       setEmployeeRoles(rolesMap);
+      setAdminAccountIds(new Set(data.filter((item) => item.role === "admin").map((item) => item.user_id)));
     }
   };
 
@@ -443,6 +489,7 @@ const Employees = () => {
            bpjs_ketenagakerjaan_enabled: editFormData.bpjs_ketenagakerjaan_enabled,
           contract_type: editFormData.contract_type,
           probation_end_date: editFormData.contract_type === "contract" ? null : editFormData.probation_end_date || null,
+          wage_grade: editFormData.wage_grade || null,
           annual_leave_quota: editFormData.leave_active ? (Number(editFormData.annual_leave_quota) || 12) : 0,
           remaining_leave: editFormData.leave_active ? (Number(editFormData.remaining_leave) || 0) : 0,
           npwp: result.data.npwp || null,
@@ -455,10 +502,20 @@ const Employees = () => {
 
       if (error) throw error;
 
-      toast({
-        title: "Berhasil",
-        description: "Data karyawan berhasil diperbarui",
-      });
+      // Peringatan skala upah tidak memblokir penyimpanan.
+      const savedWarnings = editWageWarnings(true);
+      if (savedWarnings.length > 0) {
+        toast({
+          title: t("wageScale.toast.savedTitle"),
+          description: savedWarnings.map(wageWarningText).join(" "),
+          variant: savedWarnings.some((w) => w.severity === "red") ? "destructive" : "default",
+        });
+      } else {
+        toast({
+          title: "Berhasil",
+          description: "Data karyawan berhasil diperbarui",
+        });
+      }
 
       setIsEditDialogOpen(false);
       setEditingEmployee(null);
@@ -500,6 +557,7 @@ const Employees = () => {
       bpjs_ketenagakerjaan_enabled: employee.bpjs_ketenagakerjaan_enabled !== false,
       contract_type: employee.contract_type || "permanent",
       probation_end_date: employee.probation_end_date || "",
+      wage_grade: employee.wage_grade || "",
       npwp: employee.npwp || "",
       bank_name: employee.bank_name || "",
       bank_account_number: employee.bank_account_number || "",
@@ -555,6 +613,7 @@ const Employees = () => {
       bpjs_ketenagakerjaan_enabled: true,
       contract_type: "permanent",
       probation_end_date: "",
+      wage_grade: "",
       npwp: "",
       bank_name: "",
       bank_account_number: "",
@@ -1231,6 +1290,39 @@ const Employees = () => {
                   />
                 </div>
                 <div className="space-y-2">
+                  <Label htmlFor="edit_wage_grade">{t("wageScale.grade.label")}</Label>
+                  <Select
+                    value={editFormData.wage_grade || "none"}
+                    onValueChange={(value) => setEditFormData({ ...editFormData, wage_grade: value === "none" ? "" : value })}
+                  >
+                    <SelectTrigger id="edit_wage_grade">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("wageScale.grade.none")}</SelectItem>
+                      {wageScalePolicy.gradeRanges.map((g) => (
+                        <SelectItem key={g.grade} value={g.grade}>{g.grade}</SelectItem>
+                      ))}
+                      {editFormData.wage_grade && !findGrade(wageScalePolicy.gradeRanges, editFormData.wage_grade) && (
+                        <SelectItem value={editFormData.wage_grade}>{editFormData.wage_grade}</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  {(() => {
+                    const g = findGrade(wageScalePolicy.gradeRanges, editFormData.wage_grade);
+                    return g ? <p className="text-xs text-muted-foreground">{t("wageScale.grade.range", { min: formatIdr(g.min), max: formatIdr(g.max) })}</p> : null;
+                  })()}
+                  {wageScalePolicy.gradeRanges.length === 0 && (
+                    <p className="text-xs text-muted-foreground">{t("wageScale.grade.notSet")}</p>
+                  )}
+                  {editWageWarnings(true).map((w) => (
+                    <p key={w.key + String(w.values?.region ?? "")}
+                      className={w.severity === "red" ? "text-xs text-destructive" : "text-xs text-amber-700 dark:text-amber-300"}>
+                      {wageWarningText(w)}
+                    </p>
+                  ))}
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="edit_ptkp_status">Status PTKP</Label>
                   <Select
                     value={editFormData.ptkp_status}
@@ -1373,7 +1465,7 @@ const Employees = () => {
                           tunjangan_operasional: Number(editFormData.tunjangan_operasional) || 0,
                           tunjangan_kehadiran_tetap: Number(editFormData.tunjangan_kehadiran_tetap) || 0,
                         }, "basic_plus_fixed"),
-                        positionMinWage: null,
+                        positionMinWage: findGrade(wageScalePolicy.gradeRanges, editFormData.wage_grade)?.min ?? null,
                         minPercent: probationPolicy.minPercent,
                         umkByRegion: probationPolicy.umkByRegion,
                       })

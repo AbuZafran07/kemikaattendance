@@ -2032,7 +2032,9 @@
       "workTypes": {
         "wfo": "WFO (office required)",
         "hybrid": "Hybrid"
-      }
+      },
+      "fromYears": "Service from (years)",
+      "wageMonths": "Months of wage"
     },
     "errors": {
       "AKSES_DITOLAK": "Only admin or HR can change policy parameters.",
@@ -2060,7 +2062,8 @@
       "NAMA_WAJIB": "Name is required.",
       "RENTANG_TIDAK_URUT": "Wrong order (minimum ≤ midpoint ≤ maximum, occurrences ascending).",
       "JENIS_TIDAK_DIKENAL": "Unknown value type.",
-      "unknown": "Failed to save the parameter."
+      "unknown": "Failed to save the parameter.",
+      "MAKS_2_DESIMAL": "At most 2 decimal places (cents)."
     },
     "payrollWarning": {
       "title": "Policy parameters are incomplete for this period",
@@ -2245,6 +2248,14 @@
         "severance_table": {
           "label": "Severance, long-service and separation multipliers by termination reason",
           "desc": "Used by the severance reserve report & final settlement"
+        },
+        "severance_pesangon_months": {
+          "label": "Severance pay months by length of service",
+          "desc": "Service ≥ N full years → N months of wage (severance base)"
+        },
+        "severance_upmk_months": {
+          "label": "Long-service pay (UPMK) months by length of service",
+          "desc": "Service ≥ N full years → N months of wage (long-service pay)"
         }
       }
     }
@@ -2413,5 +2424,79 @@
       "hint": "The PKWT ends early due to resignation/termination: compensation is counted up to the resign date.",
       "saveFailed": "Final Settlement saved, but the PKWT compensation could not be recorded"
     }
+  },
+  "wageScale": {
+    "grade": {
+      "label": "Wage scale grade",
+      "none": "No grade (Board of Directors/Commissioners)",
+      "range": "Range {{min}} – {{max}}",
+      "notSet": "Grade parameters are not set for this date."
+    },
+    "warn": {
+      "belowUmk": "Fixed wage is below the {{region}} minimum wage ({{amount}}).",
+      "gradeUnknown": "Grade {{grade}} is not in the current wage scale parameters.",
+      "belowGrade": "Fixed wage is below the grade {{grade}} minimum ({{amount}}).",
+      "aboveGrade": "Fixed wage is above the grade {{grade}} maximum ({{amount}}).",
+      "basicBelowPercent": "Basic salary is less than {{percent}}% of the fixed wage.",
+      "basicDecreased": "Basic salary decreased from {{from}} to {{to}}.",
+      "allowanceDecreased": "Fixed allowances decreased from {{from}} to {{to}}."
+    },
+    "toast": {
+      "savedTitle": "Saved, please review the wage scale",
+      "generateTitle": "Wage scale & minimum wage warnings",
+      "generateRed": "{{count}} employees have a fixed wage below the minimum wage.",
+      "generateAmber": "{{count}} employees need review (grade, basic salary share, or wage decrease).",
+      "generateNames": "{{label}}: {{names}}"
+    },
+    "profile": {
+      "title": "Wage scale grade",
+      "grade": "Grade",
+      "range": "Wage range",
+      "effective": "Effective since {{date}}",
+      "empty": "No grade assigned yet.",
+      "noRange": "The range for this grade is not available yet."
+    },
+    "keyLabel": {
+      "belowUmk": "Below minimum wage",
+      "gradeUnknown": "Unknown grade",
+      "belowGrade": "Below grade minimum",
+      "aboveGrade": "Above grade maximum",
+      "basicBelowPercent": "Basic salary below minimum share",
+      "basicDecreased": "Basic salary decreased",
+      "allowanceDecreased": "Fixed allowances decreased"
+    }
+  },
+  "severanceReserve": {
+    "title": "Severance & long-service pay reserve",
+    "subtitle": "Estimated severance and long-service pay liability for permanent employees, based on length of service and full fixed wage.",
+    "menu": "Severance Reserve",
+    "asOf": "As of",
+    "reason": "Calculation basis",
+    "search": "Search name or employee ID",
+    "export": "Export Excel",
+    "loading": "Loading…",
+    "empty": "No active permanent employees.",
+    "paramsMissing": "Severance/long-service month tables or the multiplier table are not set for this date.",
+    "total": "Total reserve",
+    "employees": "{{count}} permanent employees",
+    "pesangonTotal": "Severance",
+    "upmkTotal": "Long-service pay",
+    "col": {
+      "name": "Name",
+      "nik": "Employee ID",
+      "department": "Department",
+      "joinDate": "Join date",
+      "years": "Service (yrs)",
+      "wage": "Fixed wage",
+      "pesangonMonths": "Severance months",
+      "pesangon": "Severance",
+      "upmkMonths": "UPMK months",
+      "upmk": "UPMK",
+      "total": "Total"
+    },
+    "note": "An estimate for provisioning, not an entitlement calculation at termination. Compensation of rights and separation pay are excluded.",
+    "dashboardTitle": "Severance & long-service reserve",
+    "dashboardDesc": "{{count}} permanent employees, as of {{date}}",
+    "dashboardLink": "View details"
   }
 }

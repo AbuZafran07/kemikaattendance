@@ -15,7 +15,8 @@ export type PolicyValueKind =
   | "region_amounts"
   | "grade_ranges"
   | "fine_tiers"
-  | "severance_table";
+  | "severance_table"
+  | "tenure_months";
 
 export interface PolicyParameterDefinition {
   key: string;
@@ -49,6 +50,11 @@ export interface GradeRange {
 export interface FineTier {
   from_occurrence: number;
   amount: number;
+}
+/** Masa kerja ≥ from_years tahun penuh → months bulan upah (tabel pesangon / UPMK). */
+export interface TenureMonths {
+  from_years: number;
+  months: number;
 }
 export interface SeveranceRow {
   pesangon: number;
@@ -161,7 +167,8 @@ export function validatePolicyValue(
       for (const [region, amount] of Object.entries(value)) {
         if (!region.trim()) return "NAMA_WAJIB";
         if (!isNumber(amount)) return "HARUS_ANGKA";
-        if (!Number.isInteger(amount)) return "HARUS_BILANGAN_BULAT";
+        // UMK berupa rupiah + sen (mis. 5.750.389,31): maksimal 2 desimal.
+        if (Math.round(amount * 100) / 100 !== amount) return "MAKS_2_DESIMAL";
         if (amount <= 0) return "DI_BAWAH_MINIMUM";
       }
       return null;
@@ -198,6 +205,18 @@ export function validatePolicyValue(
         if (!isPlainObject(row) || !isNumber(row.pesangon) || !isNumber(row.upmk) || !isNumber(row.uang_pisah))
           return "HARUS_ANGKA";
         if (row.pesangon < 0 || row.upmk < 0 || row.uang_pisah < 0) return "DI_BAWAH_MINIMUM";
+      }
+      return null;
+    }
+    case "tenure_months": {
+      if (!Array.isArray(value) || value.length === 0) return "DAFTAR_KOSONG";
+      let prev = -1;
+      for (const item of value) {
+        if (!isPlainObject(item) || !isNumber(item.from_years) || !isNumber(item.months)) return "HARUS_ANGKA";
+        if (!Number.isInteger(item.from_years)) return "HARUS_BILANGAN_BULAT";
+        if (item.from_years < 0 || item.months < 0) return "DI_BAWAH_MINIMUM";
+        if (item.from_years <= prev) return "RENTANG_TIDAK_URUT";
+        prev = item.from_years;
       }
       return null;
     }

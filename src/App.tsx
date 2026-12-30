@@ -61,6 +61,7 @@ import BuktiPotong1721A1 from "./pages/BuktiPotong1721A1";
 import ResignTaxReconciliation from "./pages/ResignTaxReconciliation";
 import PPh21Report from "./pages/PPh21Report";
 import BPJSReport from "./pages/BPJSReport";
+import SeveranceReserveReport from "./pages/SeveranceReserveReport";
 import PayrollAnalytics from "./pages/PayrollAnalytics";
 import PayrollAuditLog from "./pages/PayrollAuditLog";
 import AnnouncementManagement from "./pages/AnnouncementManagement";
@@ -133,6 +134,7 @@ const App = () => <QueryClientProvider client={queryClient}>
             <Route path="/dashboard/rekonsiliasi-resign" element={<ProtectedRoute requireAdmin><ResignTaxReconciliation /></ProtectedRoute>} />
             <Route path="/dashboard/reports/pph21" element={<ProtectedRoute requireAdmin><PPh21Report /></ProtectedRoute>} />
             <Route path="/dashboard/reports/bpjs" element={<ProtectedRoute requireAdmin><BPJSReport /></ProtectedRoute>} />
+            <Route path="/dashboard/reports/severance-reserve" element={<ProtectedRoute requireAdmin><SeveranceReserveReport /></ProtectedRoute>} />
             <Route path="/dashboard/payroll-analytics" element={<ProtectedRoute requireAdmin><PayrollAnalytics /></ProtectedRoute>} />
             <Route path="/dashboard/payroll-audit-log" element={<ProtectedRoute requireAdmin><PayrollAuditLog /></ProtectedRoute>} />
             <Route path="/dashboard/announcements" element={<ProtectedRoute requireAdmin><AnnouncementManagement /></ProtectedRoute>} />

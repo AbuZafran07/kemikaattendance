@@ -127,6 +127,8 @@ describe('validasi nilai', () => {
     expect(validatePolicyValue(def('a.b', 'string_list', { allowed_values: ['wfo'] }), ['remote'])).toBe('PILIHAN_TIDAK_DIKENAL');
     expect(validatePolicyValue(def('a.b', 'region_amounts'), { 'Kota Tangerang': 5000000 })).toBeNull();
     expect(validatePolicyValue(def('a.b', 'region_amounts'), {})).toBe('DAFTAR_KOSONG');
+    expect(validatePolicyValue(def('a.b', 'region_amounts'), { 'Kota Tangerang': 5750389.31 })).toBeNull();
+    expect(validatePolicyValue(def('a.b', 'region_amounts'), { 'Kota Tangerang': 5750389.315 })).toBe('MAKS_2_DESIMAL');
     expect(validatePolicyValue(def('a.b', 'grade_ranges'), [{ grade: 'G1', min: 1, mid: 2, max: 3 }])).toBeNull();
     expect(validatePolicyValue(def('a.b', 'grade_ranges'), [{ grade: 'G1', min: 3, mid: 2, max: 3 }])).toBe('RENTANG_TIDAK_URUT');
     expect(validatePolicyValue(def('a.b', 'fine_tiers'), [{ from_occurrence: 1, amount: 0 }, { from_occurrence: 3, amount: 50000 }])).toBeNull();

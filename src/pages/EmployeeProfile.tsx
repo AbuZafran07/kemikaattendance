@@ -14,6 +14,7 @@ import { EditProfileDialog } from "@/components/EditProfileDialog";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import EmployeeDisciplineSummary from "@/components/EmployeeDisciplineSummary";
 import DisciplinaryLettersCard from "@/components/DisciplinaryLettersCard";
+import { MyWageGradeRow } from "@/components/MyWageGradeRow";
 
 
 const EmployeeProfile = () => {
@@ -202,6 +203,8 @@ const EmployeeProfile = () => {
                 </p>
               </div>
             </div>
+
+            <MyWageGradeRow />
           </CardContent>
         </Card>
 

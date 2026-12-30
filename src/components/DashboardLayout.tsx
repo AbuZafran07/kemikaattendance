@@ -30,6 +30,7 @@ import {
   DoorOpen,
   RotateCcw,
   Car,
+  PiggyBank,
 } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,7 @@ const navigationGroups = [
       { name: "Rekonsiliasi PPh 21 Resign", href: "/dashboard/rekonsiliasi-resign", icon: RotateCcw },
       { name: "Laporan PPh 21", href: "/dashboard/reports/pph21", icon: FileText },
       { name: "Laporan BPJS", href: "/dashboard/reports/bpjs", icon: FileText },
+      { name: "Cadangan Pesangon", href: "/dashboard/reports/severance-reserve", icon: PiggyBank },
     ],
   },
   {

@@ -8,6 +8,7 @@ import DepartmentBreakdown from "@/components/dashboard/DepartmentBreakdown";
 import RecentActivity from "@/components/dashboard/RecentActivity";
 import PendingRequests from "@/components/dashboard/PendingRequests";
 import CompanyCalendar from "@/components/dashboard/CompanyCalendar";
+import SeveranceReserveCard from "@/components/dashboard/SeveranceReserveCard";
 import { format, subDays, isWeekend, parseISO } from "date-fns";
 import { id } from "date-fns/locale";
 import { enUS } from "date-fns/locale";
@@ -457,6 +458,8 @@ const Dashboard = () => {
         </div>
 
         <StatsCards stats={stats} />
+
+        <SeveranceReserveCard />
 
         <div className="grid gap-4 lg:grid-cols-3">
           <AttendanceChart data={weeklyData} />

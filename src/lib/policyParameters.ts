@@ -74,6 +74,7 @@ export const POLICY_GROUPS = [
   { key: "wage" },
   { key: "allowance" },
   { key: "divisor" },
+  { key: "overtime", links: ["/dashboard/settings/overtime"] },
   { key: "leave", links: ["/dashboard/settings/special-leave-types", "/dashboard/settings/leave"] },
   { key: "attendance", links: ["/dashboard/settings/work-hours", "/dashboard/settings/attendance-discipline"] },
   { key: "fine" },

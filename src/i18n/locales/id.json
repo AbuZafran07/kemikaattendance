@@ -737,7 +737,8 @@
     "errMonth": "Melebihi batas lembur bulanan ({{max}} jam). Sisa kuota: {{left}} jam",
     "errAdvance": "Pengajuan lembur harus minimal {{n}} hari sebelumnya",
     "errWeekend": "Lembur di hari weekend tidak diperbolehkan",
-    "errHoliday": "Lembur di hari libur nasional tidak diperbolehkan"
+    "errHoliday": "Lembur di hari libur nasional tidak diperbolehkan",
+    "errHolidayMax": "Lembur di hari istirahat/libur maksimal {{n}} jam (minggu kerja {{days}} hari)"
   },
   "travelRequest": {
     "title": "Ajukan Perjalanan Dinas",
@@ -2083,7 +2084,8 @@
       "/dashboard/settings/ptkp": "Pengaturan PTKP",
       "/dashboard/settings/pph21-brackets": "Tarif PPh 21 Progresif",
       "/dashboard/settings/biaya-jabatan": "Biaya Jabatan",
-      "/dashboard/settings/holidays": "Hari Libur & Event Kantor"
+      "/dashboard/settings/holidays": "Hari Libur & Event Kantor",
+      "/dashboard/settings/overtime": "Kebijakan Lembur"
     },
     "groups": {
       "wage": {
@@ -2125,6 +2127,10 @@
       "holiday": {
         "title": "Libur",
         "desc": "Libur nasional & cuti bersama per tahun"
+      },
+      "overtime": {
+        "title": "Lembur",
+        "desc": "Batas jam lembur hari istirahat dan libur"
       }
     },
     "params": {
@@ -2309,6 +2315,10 @@
       "compensation.separation_pay_absent_percent": {
         "label": "Uang pisah untuk mangkir 5 hari (%)",
         "desc": "Persentase uang pisah untuk PHK karena mangkir 5 hari kerja berturut-turut."
+      },
+      "overtime.max_hours_holiday": {
+        "label": "Jam lembur maksimal hari istirahat/libur",
+        "desc": "Untuk minggu kerja 5 hari (UU 27/2026: 12 jam). Minggu kerja 6 hari otomatis 1 jam lebih sedikit. Cuti bersama dihitung hari kerja biasa."
       }
     }
   },

@@ -737,7 +737,8 @@
     "errMonth": "Exceeds monthly overtime limit ({{max}}h). Remaining: {{left}}h",
     "errAdvance": "Overtime must be requested at least {{n}} days in advance",
     "errWeekend": "Weekend overtime is not allowed",
-    "errHoliday": "Holiday overtime is not allowed"
+    "errHoliday": "Holiday overtime is not allowed",
+    "errHolidayMax": "Overtime on a rest day or holiday is limited to {{n}} hours ({{days}}-day work week)"
   },
   "travelRequest": {
     "title": "Request Business Travel",
@@ -2083,7 +2084,8 @@
       "/dashboard/settings/ptkp": "PTKP settings",
       "/dashboard/settings/pph21-brackets": "Progressive PPh 21 rates",
       "/dashboard/settings/biaya-jabatan": "Position cost (biaya jabatan)",
-      "/dashboard/settings/holidays": "Holidays & office events"
+      "/dashboard/settings/holidays": "Holidays & office events",
+      "/dashboard/settings/overtime": "Overtime policy"
     },
     "groups": {
       "wage": {
@@ -2125,6 +2127,10 @@
       "holiday": {
         "title": "Holidays",
         "desc": "National holidays & collective leave per year"
+      },
+      "overtime": {
+        "title": "Overtime",
+        "desc": "Overtime hour limits on rest days and holidays"
       }
     },
     "params": {
@@ -2309,6 +2315,10 @@
       "compensation.separation_pay_absent_percent": {
         "label": "Separation pay for 5-day absence (%)",
         "desc": "Percentage of separation pay for termination due to 5 consecutive working days of absence."
+      },
+      "overtime.max_hours_holiday": {
+        "label": "Maximum overtime hours on rest days/holidays",
+        "desc": "For a 5-day work week (Law 27/2026: 12 hours). A 6-day work week is automatically 1 hour less. Collective leave counts as a normal working day."
       }
     }
   },

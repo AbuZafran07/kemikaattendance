@@ -20,6 +20,8 @@ import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
 import { notifyAdmins, NotificationTemplates, formatDateForNotification } from "@/lib/notifications";
 import { useTranslation } from "react-i18next";
+import { getPolicyParameter } from "@/lib/policyParameterData";
+import { maxHolidayOvertimeHours } from "@/lib/payrollCalculation";
 
 const OvertimeRequest = () => {
   const navigate = useNavigate();
@@ -95,6 +97,17 @@ const OvertimeRequest = () => {
     return Math.round((diffMinutes / 60) * 10) / 10;
   }, [startTime, endTime]);
 
+  // Batas jam lembur hari istirahat/libur (UU 27/2026) yang berlaku pada tanggal lembur; null = belum berlaku.
+  const [maxHoursHoliday, setMaxHoursHoliday] = useState<number | null>(null);
+  useEffect(() => {
+    if (!overtimeDate) { setMaxHoursHoliday(null); return; }
+    let cancelled = false;
+    getPolicyParameter<number>("overtime.max_hours_holiday", overtimeDate)
+      .then((v) => { if (!cancelled) setMaxHoursHoliday(typeof v === "number" ? v : null); })
+      .catch(() => { if (!cancelled) setMaxHoursHoliday(null); });
+    return () => { cancelled = true; };
+  }, [overtimeDate]);
+
   useEffect(() => {
     const errors: string[] = [];
     if (!overtimeDate || totalHours <= 0) { setValidationErrors([]); return; }
@@ -113,9 +126,15 @@ const OvertimeRequest = () => {
     if (daysDiff < policy.min_days_advance_request) errors.push(t("overtimeRequest.errAdvance", { n: policy.min_days_advance_request }));
     if (isWeekend(overtimeDate) && !policy.allow_weekend_overtime) errors.push(t("overtimeRequest.errWeekend"));
     if (isOvertimeHolidayDate(overtimeDate, policy.holidays) && !policy.allow_holiday_overtime) errors.push(t("overtimeRequest.errHoliday"));
+    // Cuti bersama dihitung hari kerja biasa; batas hanya untuk akhir pekan & libur nasional.
+    if (maxHoursHoliday !== null && (isWeekend(overtimeDate) || isOvertimeHolidayDate(overtimeDate, policy.holidays))) {
+      const workDays = policy.work_days_per_week === 6 ? 6 : 5;
+      const cap = maxHolidayOvertimeHours(workDays, maxHoursHoliday);
+      if (totalHours > cap) errors.push(t("overtimeRequest.errHolidayMax", { n: cap, days: workDays }));
+    }
 
     setValidationErrors(errors);
-  }, [overtimeDate, totalHours, policy, existingHours, t]);
+  }, [overtimeDate, totalHours, policy, existingHours, maxHoursHoliday, t]);
 
   const onSubmit = async (data: OvertimeRequestFormData) => {
     if (totalHours <= 0) {

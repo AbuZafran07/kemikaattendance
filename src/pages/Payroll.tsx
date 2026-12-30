@@ -960,14 +960,14 @@ const Payroll = () => {
       const workDaysPerWeek: 5 | 6 = overtimePolicy?.work_days_per_week === 6 ? 6 : 5;
 
       // Store overtime entries per user with day type for PP 35 calculation
-      const overtimeEntriesMap = new Map<string, { hours: number; dayType: 'weekday' | 'weekend' | 'holiday' }[]>();
+      const overtimeEntriesMap = new Map<string, { hours: number; date: string; dayType: 'weekday' | 'weekend' | 'holiday' }[]>();
       const overtimeHoursMap = new Map<string, number>();
       (overtimeData || []).forEach((ot) => {
         const dateStr = ot.overtime_date;
         const dayType = overtimeDayType(dateStr, holidaysList, isWeekend);
 
         if (!overtimeEntriesMap.has(ot.user_id)) overtimeEntriesMap.set(ot.user_id, []);
-        overtimeEntriesMap.get(ot.user_id)!.push({ hours: ot.hours, dayType });
+        overtimeEntriesMap.get(ot.user_id)!.push({ hours: ot.hours, date: dateStr, dayType });
         overtimeHoursMap.set(ot.user_id, (overtimeHoursMap.get(ot.user_id) || 0) + ot.hours);
       });
 
@@ -1225,6 +1225,11 @@ const Payroll = () => {
       const policySnapshot = await loadPolicyParameterSnapshot();
       const policyDate = getPayrollPeriodEndDate(selectedYear, selectedMonth, cutoffDay);
       const hourlyDivisor = requirePolicyNumber(policySnapshot.versions, "divisor.hourly_wage", policyDate);
+      // Batas jam lembur hari istirahat/libur (UU 27/2026) per tanggal lembur; null sebelum berlaku = tanpa batas.
+      const maxHolidayHoursAt = (date: string) => {
+        const v = resolvePolicyValue<number>(policySnapshot.versions, "overtime.max_hours_holiday", date);
+        return typeof v === "number" ? v : null;
+      };
       const missingPolicy = getMissingRequiredParameters(policySnapshot.definitions, policySnapshot.versions, policyDate);
       if (missingPolicy.length > 0) {
         toast({
@@ -1381,7 +1386,11 @@ const Payroll = () => {
         } else {
           const entries = overtimeEntriesMap.get(emp.id) || [];
           for (const entry of entries) {
-            overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek, hourlyDivisor).total;
+            try {
+              overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek, hourlyDivisor, maxHolidayHoursAt(entry.date)).total;
+            } catch (e) {
+              throw new Error(`${emp.full_name ?? emp.id}, lembur ${entry.date}: ${e instanceof Error ? e.message : String(e)}`);
+            }
           }
         }
         const ptkpStatus = emp.ptkp_status || "TK/0";

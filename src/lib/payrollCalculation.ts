@@ -507,15 +507,39 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
  * @param hourlyDivisor - pembagi upah per jam dari parameter kebijakan `divisor.hourly_wage`
  *   (versi yang berlaku pada tanggal akhir periode payroll). Default 173 = nilai lama.
  */
+/** Nilai awal overtime.max_hours_holiday (UU 27/2026): 12 jam untuk minggu kerja 5 hari. */
+export const DEFAULT_MAX_HOLIDAY_OVERTIME_HOURS = 12;
+
+/** Jam lembur maksimal pada hari istirahat/libur: parameter untuk 5 hari kerja, parameter − 1 untuk 6 hari kerja. */
+export function maxHolidayOvertimeHours(workDaysPerWeek: 5 | 6, maxHoursHoliday: number = DEFAULT_MAX_HOLIDAY_OVERTIME_HOURS): number {
+  return workDaysPerWeek === 6 ? maxHoursHoliday - 1 : maxHoursHoliday;
+}
+
+/** Pesan error bila jam lembur hari istirahat/libur melebihi batas; null bila boleh. maxHoursHoliday null = tanpa batas (sebelum UU 27/2026). */
+export function holidayOvertimeLimitError(
+  overtimeHours: number,
+  dayType: 'weekday' | 'weekend' | 'holiday',
+  workDaysPerWeek: 5 | 6,
+  maxHoursHoliday: number | null = DEFAULT_MAX_HOLIDAY_OVERTIME_HOURS,
+): string | null {
+  if (dayType === 'weekday' || maxHoursHoliday === null) return null;
+  const cap = maxHolidayOvertimeHours(workDaysPerWeek, maxHoursHoliday);
+  if (overtimeHours <= cap) return null;
+  return `Lembur pada hari istirahat/libur maksimal ${cap} jam untuk minggu kerja ${workDaysPerWeek} hari (diajukan ${overtimeHours} jam)`;
+}
+
 export function calculateOvertimePayPP35(
   monthlySalary: number,
   overtimeHours: number,
   dayType: 'weekday' | 'weekend' | 'holiday' = 'weekday',
   workDaysPerWeek: 5 | 6 = 5,
-  hourlyDivisor: number = 173
+  hourlyDivisor: number = 173,
+  maxHoursHoliday: number | null = DEFAULT_MAX_HOLIDAY_OVERTIME_HOURS
 ): { total: number; breakdown: { hour: number; multiplier: number; amount: number }[] } {
   if (overtimeHours <= 0) return { total: 0, breakdown: [] };
   if (!(hourlyDivisor > 0)) throw new Error('Pembagi upah per jam harus lebih dari 0');
+  const limitError = holidayOvertimeLimitError(overtimeHours, dayType, workDaysPerWeek, maxHoursHoliday);
+  if (limitError) throw new Error(limitError);
   const hourlyRate = monthlySalary / hourlyDivisor;
   const breakdown: { hour: number; multiplier: number; amount: number }[] = [];
   let total = 0;

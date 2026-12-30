@@ -197,3 +197,12 @@ test('periode payroll pertama yang memakai versi baru', async () => {
   expect(firstPayrollPeriodOnOrAfter('2027-01-20')).toEqual({ year: 2027, month: 1, end: '2027-01-20' });
   expect(firstPayrollPeriodOnOrAfter('2027-12-25')).toEqual({ year: 2028, month: 1, end: '2028-01-20' });
 });
+
+test('pay_schedule: draft ⇄ nilai, "sampai" kosong = seterusnya', async () => {
+  const { toDraft, fromDraft, formatPolicyValue } = await import('./policyValueDraft');
+  const value = [{ from_month: 1, to_month: 4, percent: 100 }, { from_month: 13, to_month: null, percent: 25 }];
+  const draft = toDraft('pay_schedule', value);
+  expect(draft.rows[1]).toEqual({ from_month: '13', to_month: '', percent: '25' });
+  expect(fromDraft(draft)).toEqual(value);
+  expect(formatPolicyValue('pay_schedule', value)).toBe('bln 1–4: 100%; bln 13+: 25%');
+});

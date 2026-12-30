@@ -14,6 +14,8 @@ import { FinePreviewDialog } from "@/components/payroll/FinePreviewDialog";
 import { lastCountableDateWib, loadMangkirCorrections, loadPeriodAbsence, type EmployeeAbsence, type MangkirCorrection } from "@/lib/absenceData";
 import { applyDeductionCap, computeFine, trimDetailToTotal, type FineEvent } from "@/lib/disciplineFine";
 import { fineSettingsFromValues, linkFineRefunds, loadPendingFineRefunds, loadPeriodFineEvents } from "@/lib/disciplineFineData";
+import { capReducedPay, computeReducedPay, parsePaySchedule, type PayEpisode } from "@/lib/leavePaySchedule";
+import { loadLongSickEpisodes, loadMaternityEpisodes } from "@/lib/leavePayData";
 import {
   getFixedAttendanceWarning, isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive,
   proratedFixedAttendance, withFixedAttendanceForDate,
@@ -81,6 +83,12 @@ const pickUnpaidWage = (row: UnpaidWageStoredRow): UnpaidWageStoredRow => ({
   hari_koreksi_mangkir: row.hari_koreksi_mangkir ?? 0,
   koreksi_mangkir: row.koreksi_mangkir ?? 0,
   koreksi_mangkir_periode: row.koreksi_mangkir_periode ?? null,
+  potongan_cuti_melahirkan: row.potongan_cuti_melahirkan ?? 0,
+  hari_cuti_melahirkan_75: row.hari_cuti_melahirkan_75 ?? 0,
+  cuti_melahirkan_detail: row.cuti_melahirkan_detail ?? [],
+  potongan_sakit_berkepanjangan: row.potongan_sakit_berkepanjangan ?? 0,
+  hari_sakit_berkepanjangan: row.hari_sakit_berkepanjangan ?? 0,
+  sakit_berkepanjangan_detail: row.sakit_berkepanjangan_detail ?? [],
 });
 
 interface PayrollData extends UnpaidWageStoredRow {
@@ -952,14 +960,14 @@ const Payroll = () => {
       const workDaysPerWeek: 5 | 6 = overtimePolicy?.work_days_per_week === 6 ? 6 : 5;
 
       // Store overtime entries per user with day type for PP 35 calculation
-      const overtimeEntriesMap = new Map<string, { hours: number; dayType: 'weekday' | 'weekend' | 'holiday' }[]>();
+      const overtimeEntriesMap = new Map<string, { hours: number; date: string; dayType: 'weekday' | 'weekend' | 'holiday' }[]>();
       const overtimeHoursMap = new Map<string, number>();
       (overtimeData || []).forEach((ot) => {
         const dateStr = ot.overtime_date;
         const dayType = overtimeDayType(dateStr, holidaysList, isWeekend);
 
         if (!overtimeEntriesMap.has(ot.user_id)) overtimeEntriesMap.set(ot.user_id, []);
-        overtimeEntriesMap.get(ot.user_id)!.push({ hours: ot.hours, dayType });
+        overtimeEntriesMap.get(ot.user_id)!.push({ hours: ot.hours, date: dateStr, dayType });
         overtimeHoursMap.set(ot.user_id, (overtimeHoursMap.get(ot.user_id) || 0) + ot.hours);
       });
 
@@ -1217,6 +1225,11 @@ const Payroll = () => {
       const policySnapshot = await loadPolicyParameterSnapshot();
       const policyDate = getPayrollPeriodEndDate(selectedYear, selectedMonth, cutoffDay);
       const hourlyDivisor = requirePolicyNumber(policySnapshot.versions, "divisor.hourly_wage", policyDate);
+      // Batas jam lembur hari istirahat/libur (UU 27/2026) per tanggal lembur; null sebelum berlaku = tanpa batas.
+      const maxHolidayHoursAt = (date: string) => {
+        const v = resolvePolicyValue<number>(policySnapshot.versions, "overtime.max_hours_holiday", date);
+        return typeof v === "number" ? v : null;
+      };
       const missingPolicy = getMissingRequiredParameters(policySnapshot.definitions, policySnapshot.versions, policyDate);
       if (missingPolicy.length > 0) {
         toast({
@@ -1319,6 +1332,23 @@ const Payroll = () => {
         });
       }
 
+      // Cuti melahirkan (UU 27/2026 Ps 120–124): hari kerja di bulan ke-n dengan upah < 100%
+      // (leave.maternity_pay_schedule) mengurangi upah tetap. Rumus di src/lib/leavePaySchedule.ts.
+      const maternityTiers = unpaidRulesActive
+        ? parsePaySchedule(resolvePolicyValue(policySnapshot.versions, "leave.maternity_pay_schedule", policyDate))
+        : [];
+      const maternityMap = maternityTiers.length > 0
+        ? await loadMaternityEpisodes(emps.map((e) => e.id), periodStartStr, periodEndStr)
+        : new Map<string, PayEpisode[]>();
+      // Sakit berkepanjangan (PP Kemika Pasal 12 ayat 6): hari sakit bulan ke-5 dst. episode dibayar sesuai
+      // leave.long_sick_pay_schedule. Episode = rangkaian sakit bertanda yang bersambung.
+      const longSickTiers = unpaidRulesActive
+        ? parsePaySchedule(resolvePolicyValue(policySnapshot.versions, "leave.long_sick_pay_schedule", policyDate))
+        : [];
+      const longSickMap = longSickTiers.length > 0
+        ? await loadLongSickEpisodes(emps.map((e) => e.id), periodStartStr, periodEndStr, holidaysList)
+        : new Map<string, PayEpisode[]>();
+
       // Denda disiplin bertingkat (PP 2027 Pasal 8): hanya bila fine.enabled = true pada tanggal akhir periode
       // (default nonaktif). Pengembalian denda dari keberatan yang disetujui dibayarkan di periode berikutnya.
       const fineSettings = fineSettingsFromValues({
@@ -1356,7 +1386,11 @@ const Payroll = () => {
         } else {
           const entries = overtimeEntriesMap.get(emp.id) || [];
           for (const entry of entries) {
-            overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek, hourlyDivisor).total;
+            try {
+              overtimeTotal += calculateOvertimePayPP35(getFullMonthlyWage(emp, overtimeBase, bpjsConfig), entry.hours, entry.dayType, workDaysPerWeek, hourlyDivisor, maxHolidayHoursAt(entry.date)).total;
+            } catch (e) {
+              throw new Error(`${emp.full_name ?? emp.id}, lembur ${entry.date}: ${e instanceof Error ? e.message : String(e)}`);
+            }
           }
         }
         const ptkpStatus = emp.ptkp_status || "TK/0";
@@ -1392,6 +1426,19 @@ const Payroll = () => {
           hourlyDivisor,
           correctionDailyDivisor: mangkirCorrection?.dailyDivisor,
         }) : null;
+        // Penyesuaian upah cuti melahirkan, dibatasi sisa upah tetap yang dibayar setelah mangkir/izin tanpa upah.
+        const paidFixedWage = basicSalary + tunjanganJabatan + tunjanganOperasional + tunjanganKehadiranTetap;
+        const maternity = maternityMap.has(emp.id) ? computeReducedPay({
+          episodes: maternityMap.get(emp.id) ?? [], periodStart: periodStartStr, periodEnd: periodEndStr,
+          holidays: holidaysList, tiers: maternityTiers, fullFixedWage: getFullMonthlyWage(emp, "basic_plus_fixed"), dailyDivisor,
+        }) : null;
+        const maternityDeduction = capReducedPay(maternity?.amount ?? 0, paidFixedWage - (unpaidWage?.total ?? 0));
+        const longSick = longSickMap.has(emp.id) ? computeReducedPay({
+          episodes: longSickMap.get(emp.id) ?? [], periodStart: periodStartStr, periodEnd: periodEndStr,
+          holidays: holidaysList, tiers: longSickTiers, fullFixedWage: getFullMonthlyWage(emp, "basic_plus_fixed"), dailyDivisor,
+        }) : null;
+        const longSickDeduction = capReducedPay(longSick?.amount ?? 0, paidFixedWage - (unpaidWage?.total ?? 0) - maternityDeduction);
+        const totalUnpaidWage = (unpaidWage?.total ?? 0) + maternityDeduction + longSickDeduction;
 
         // Komponen tunjangan tetap untuk DPP BPJS (hormati flag fixed_allowance_components dari BPJS Settings).
         // Default: Jabatan & Operasional = tetap; Komunikasi = tidak tetap (Tambahan Penghasilan).
@@ -1450,7 +1497,7 @@ const Payroll = () => {
         const fineCap = finesActive && fine.total > 0
           ? applyDeductionCap({
               fine: fine.total,
-              paidWage: basicSalary + fixedAllowances + attendanceAllowance + overtimeTotal - (unpaidWage?.total ?? 0),
+              paidWage: basicSalary + fixedAllowances + attendanceAllowance + overtimeTotal - totalUnpaidWage,
               loanDeduction: finalLoanDeduction,
               otherDeduction: finalOtherDeduction,
               maxPercent: fineSettings.maxDeductionPercent ?? 100,
@@ -1468,7 +1515,7 @@ const Payroll = () => {
           loanDeduction: finalLoanDeduction,
           otherDeduction: finalOtherDeduction,
           deductionNotes: mergedNotes,
-          unpaidWageDeduction: unpaidWage?.total ?? 0,
+          unpaidWageDeduction: totalUnpaidWage,
           month: selectedMonth, year: selectedYear,
           monthsWorked: (previousMonthCounts.get(emp.id)?.size || 0) + 1,
           lastTaxPeriod: isResignTaxPeriod(resignDate, taxPeriodStart, taxPeriodEnd),
@@ -1509,6 +1556,12 @@ const Payroll = () => {
           hari_koreksi_mangkir: unpaidWage?.hari_koreksi_mangkir ?? 0,
           koreksi_mangkir: unpaidWage?.koreksi_mangkir ?? 0,
           koreksi_mangkir_periode: unpaidWage && unpaidWage.koreksi_mangkir !== 0 ? mangkirCorrection?.period ?? null : null,
+          potongan_cuti_melahirkan: maternityDeduction,
+          hari_cuti_melahirkan_75: maternityDeduction > 0 ? maternity?.days ?? 0 : 0,
+          cuti_melahirkan_detail: (maternityDeduction > 0 ? maternity?.detail ?? [] : []) as unknown as Json,
+          potongan_sakit_berkepanjangan: longSickDeduction,
+          hari_sakit_berkepanjangan: longSickDeduction > 0 ? longSick?.days ?? 0 : 0,
+          sakit_berkepanjangan_detail: (longSickDeduction > 0 ? longSick?.detail ?? [] : []) as unknown as Json,
           denda_disiplin: fineCap.applied,
           denda_disiplin_detail: fineDetail as unknown as Json,
           pengembalian_denda: fineRefund,
@@ -1890,6 +1943,8 @@ const Payroll = () => {
       "Izin Tanpa Upah (Jam)": item.jam_izin_tanpa_upah || 0,
       "Potongan Izin Tanpa Upah": -(item.potongan_izin_tanpa_upah || 0),
       "Koreksi Mangkir": -(item.koreksi_mangkir || 0),
+      "Penyesuaian Cuti Melahirkan": -(item.potongan_cuti_melahirkan || 0),
+      "Penyesuaian Sakit Berkepanjangan": -(item.potongan_sakit_berkepanjangan || 0),
       "Tunj. Kehadiran": getLegacyAttendanceAllowance(item),
       "Tunj. Kesehatan": item.tunjangan_kesehatan || 0,
       "Tunj. Perjalanan Dinas": item.tunjangan_perjalanan_dinas || 0,

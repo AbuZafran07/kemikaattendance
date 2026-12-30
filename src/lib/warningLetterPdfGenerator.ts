@@ -15,7 +15,9 @@ const MONTHS_ID = [
 
 export interface WarningLetterData {
   id: string;
-  warning_type: "sp1" | "sp2" | string;
+  warning_type: "teguran" | "sp1" | "sp2" | "sp3" | string;
+  /** fine_period = diterbitkan menurut urutan kejadian dalam periode payroll (denda aktif, 0045). */
+  basis?: string | null;
   period_month: string; // YYYY-MM-DD
   violation_count_at_issuance: number;
   issue_date: string;
@@ -49,8 +51,14 @@ export async function generateWarningLetterPDF(
   const rightEnd = 180; // hindari ornamen hijau di sisi kanan kop surat
   const contentWidth = rightEnd - mx;
 
-  const isSp2 = data.warning_type.toLowerCase() === "sp2";
-  const levelLabel = isSp2 ? "SURAT PERINGATAN KEDUA (SP-2)" : "SURAT PERINGATAN PERTAMA (SP-1)";
+  const level = data.warning_type.toLowerCase();
+  const isSp2 = level === "sp2";
+  const isSp3 = level === "sp3";
+  const isTeguran = level === "teguran";
+  const levelLabel = isTeguran ? "TEGURAN TERTULIS"
+    : isSp3 ? "SURAT PERINGATAN KETIGA (SP-3)"
+    : isSp2 ? "SURAT PERINGATAN KEDUA (SP-2)" : "SURAT PERINGATAN PERTAMA (SP-1)";
+  const finePeriod = data.basis === "fine_period";
   const periodDate = new Date(data.period_month);
   const periodLabel = `${MONTHS_ID[periodDate.getMonth()]} ${periodDate.getFullYear()}`;
 
@@ -106,12 +114,22 @@ export async function generateWarningLetterPDF(
   doc.setFontSize(10);
 
   const paragraphs: string[] = [
-    `Berdasarkan hasil pemantauan disiplin kehadiran karyawan pada periode ${periodLabel}, tercatat sebanyak ${data.violation_count_at_issuance} pelanggaran kehadiran, meliputi keterlambatan tanpa alasan yang disetujui dan/atau ketidakhadiran tanpa keterangan.`,
-    isSp2
+    finePeriod
+      ? `Berdasarkan hasil pemantauan disiplin kehadiran karyawan pada periode payroll ${periodLabel}, tercatat pelanggaran kehadiran ke-${data.violation_count_at_issuance}. Batas denda disiplin periode ini telah tercapai, sehingga pelanggaran tersebut dikenai sanksi disiplin sesuai Peraturan Perusahaan.`
+      : `Berdasarkan hasil pemantauan disiplin kehadiran karyawan pada periode ${periodLabel}, tercatat sebanyak ${data.violation_count_at_issuance} pelanggaran kehadiran, meliputi keterlambatan tanpa alasan yang disetujui dan/atau ketidakhadiran tanpa keterangan.`,
+    isTeguran
+      ? `Sehubungan dengan hal tersebut, dengan ini Perusahaan memberikan TEGURAN TERTULIS kepada Saudara/i sebagai bentuk pembinaan disiplin kerja.`
+      : isSp3
+      ? `Sehubungan dengan hal tersebut dan karena Surat Peringatan sebelumnya belum menunjukkan perbaikan, dengan ini Perusahaan menerbitkan SURAT PERINGATAN KETIGA (SP-3) kepada Saudara/i. SP-3 merupakan peringatan terakhir.`
+      : isSp2
       ? `Sehubungan dengan hal tersebut dan karena Surat Peringatan Pertama (SP-1) yang telah diterbitkan sebelumnya belum menunjukkan perbaikan, dengan ini Perusahaan menerbitkan SURAT PERINGATAN KEDUA (SP-2) kepada Saudara/i.`
       : `Sehubungan dengan hal tersebut, dengan ini Perusahaan menerbitkan SURAT PERINGATAN PERTAMA (SP-1) kepada Saudara/i sebagai bentuk pembinaan disiplin kerja.`,
     `Saudara/i diwajibkan memperbaiki kedisiplinan kehadiran, hadir tepat waktu sesuai jam kerja yang berlaku, serta menyampaikan izin/keterangan resmi melalui aplikasi apabila berhalangan hadir.`,
-    isSp2
+    isTeguran
+      ? `Apabila pelanggaran masih berulang, Perusahaan akan menerbitkan Surat Peringatan sesuai Peraturan Perusahaan.`
+      : isSp3
+      ? `Apabila pelanggaran serupa masih terjadi selama SP-3 berlaku, Perusahaan dapat melakukan pemutusan hubungan kerja sesuai Peraturan Perusahaan dan ketentuan perundang-undangan yang berlaku.`
+      : isSp2
       ? `Apabila pelanggaran serupa masih terjadi setelah surat ini diterbitkan, Perusahaan dapat mengambil tindakan lebih lanjut sesuai Peraturan Perusahaan dan ketentuan perundang-undangan yang berlaku, termasuk penguncian akses absensi hingga proses pembinaan (coaching) bersama HR diselesaikan.`
       : `Apabila dalam periode berikutnya pelanggaran masih berulang, Perusahaan akan menerbitkan Surat Peringatan Kedua (SP-2) dan tindakan pembinaan lanjutan sesuai Peraturan Perusahaan.`,
     `Surat peringatan ini berlaku sejak tanggal diterbitkan dan menjadi bagian dari catatan kepegawaian Saudara/i.`,

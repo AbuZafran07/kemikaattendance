@@ -187,6 +187,23 @@ export const PolicyValueEditor = ({ draft, onChange, allowedValues, disabled }: 
           onChange={(rows) => onChange({ ...draft, rows })}
         />
       );
+    case "pay_schedule":
+      return (
+        <div className="space-y-1">
+          <RowsEditor
+            rows={draft.rows}
+            disabled={disabled}
+            empty={{ from_month: "", to_month: "", percent: "" }}
+            fields={[
+              { name: "from_month", label: e("fromMonth"), numeric: true },
+              { name: "to_month", label: e("toMonth"), numeric: true },
+              { name: "percent", label: e("percentPaid"), numeric: true },
+            ]}
+            onChange={(rows) => onChange({ ...draft, rows })}
+          />
+          <p className="text-xs text-muted-foreground">{e("payScheduleHint")}</p>
+        </div>
+      );
   }
 };
 

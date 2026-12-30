@@ -51,6 +51,7 @@ const FIELDS: FieldDef[] = [
   { key: "departemen", label: "Departemen", type: "string" },
   { key: "status", label: "Status (Active/Inactive)", type: "string" },
   { key: "work_type", label: "Tipe Kerja (wfo/hybrid)", type: "string" },
+  { key: "gender", label: "Jenis Kelamin (L/P)", type: "string" },
   { key: "contract_type", label: "Kontrak (permanent/contract/probation)", type: "string" },
   { key: "join_date", label: "Tgl Bergabung (YYYY-MM-DD)", type: "date" },
   { key: "resign_date", label: "Tgl Resign (YYYY-MM-DD)", type: "date" },
@@ -306,6 +307,14 @@ export const BulkUpdateEmployeesDialog: React.FC<Props> = ({
             (bs / (bs + tt)) *
             100
           ).toFixed(1)}%`;
+        }
+
+        // Jenis kelamin (UU 27/2026 Ps 120–124): hanya L / P, kosong = belum diisi.
+        const genderChange = changes.find((c) => c.key === "gender");
+        if (genderChange) {
+          const g = String(genderChange.newVal ?? "").trim().toUpperCase();
+          if (g && g !== "L" && g !== "P") rowError = "Jenis kelamin harus L atau P";
+          else genderChange.newVal = g || null;
         }
 
         if (changes.length > 0 || rowError) {

@@ -60,6 +60,8 @@ export interface BpaPayrollRow {
   potongan_mangkir?: number | null;
   potongan_izin_tanpa_upah?: number | null;
   koreksi_mangkir?: number | null;
+  potongan_cuti_melahirkan?: number | null;
+  potongan_sakit_berkepanjangan?: number | null;
 }
 
 export interface BpaProfile {

@@ -12,10 +12,10 @@ import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { calculateOvertimePayPP35, formatRupiah } from "@/lib/payrollCalculation";
+import { calculateOvertimePayPP35, formatRupiah, DEFAULT_MAX_HOLIDAY_OVERTIME_HOURS } from "@/lib/payrollCalculation";
 import { getFullMonthlyWage, type WageBase } from "@/lib/payrollPolicy";
 import { isFixedAttendanceAllowanceActive, withFixedAttendanceForDate } from "@/lib/fixedAttendanceAllowance";
-import { loadPolicyEffectiveConfig } from "@/lib/policyParameterData";
+import { getPolicyParameter, loadPolicyEffectiveConfig } from "@/lib/policyParameterData";
 import { type BPJSRatesConfig } from "@/lib/payrollCalculation";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
@@ -541,6 +541,18 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
   const [hours, setHours] = useState<number>(3);
   const [dayType, setDayType] = useState<'weekday' | 'weekend' | 'holiday'>('weekday');
   const [workDays, setWorkDays] = useState<5 | 6>(5);
+  // Pembagi upah per jam & batas jam lembur hari libur dari Pusat Parameter (berlaku hari ini).
+  const [hourlyDivisor, setHourlyDivisor] = useState<number>(173);
+  const [maxHoursHoliday, setMaxHoursHoliday] = useState<number | null>(DEFAULT_MAX_HOLIDAY_OVERTIME_HOURS);
+  useEffect(() => {
+    const today = format(new Date(), "yyyy-MM-dd");
+    getPolicyParameter<number>("divisor.hourly_wage", today)
+      .then((v) => { if (typeof v === "number" && v > 0) setHourlyDivisor(v); })
+      .catch(() => undefined);
+    getPolicyParameter<number>("overtime.max_hours_holiday", today)
+      .then((v) => setMaxHoursHoliday(typeof v === "number" ? v : null))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const fetchEmployees = async () => {
@@ -568,8 +580,14 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
     if (emp) setSalary(getFullMonthlyWage(withFixedAttendanceForDate(emp, fixedAttendanceActive), base, bpjsConfig));
   }, [base, bpjsConfig, employees, selectedEmployeeId, fixedAttendanceActive]);
 
-  const result = calculateOvertimePayPP35(salary, hours, dayType, workDays);
-  const hourlyRate = salary / 173;
+  let result: ReturnType<typeof calculateOvertimePayPP35> = { total: 0, breakdown: [] };
+  let limitError: string | null = null;
+  try {
+    result = calculateOvertimePayPP35(salary, hours, dayType, workDays, hourlyDivisor, maxHoursHoliday);
+  } catch (e) {
+    limitError = e instanceof Error ? e.message : String(e);
+  }
+  const hourlyRate = salary / hourlyDivisor;
 
   const dayTypeLabel = {
     weekday: 'Hari Kerja',
@@ -646,10 +664,14 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
 
         <Separator />
 
+        {limitError && (
+          <Alert variant="destructive"><AlertDescription>{limitError}</AlertDescription></Alert>
+        )}
+
         {/* Info dasar */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-lg border bg-background p-3">
-            <p className="text-xs text-muted-foreground">Upah Per Jam (1/173)</p>
+            <p className="text-xs text-muted-foreground">Upah Per Jam (1/{hourlyDivisor})</p>
             <p className="text-sm font-semibold mt-1">{formatRupiah(Math.round(hourlyRate))}</p>
           </div>
           <div className="rounded-lg border bg-background p-3">
@@ -682,7 +704,7 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
                       <Badge variant="secondary" className="text-xs">{row.multiplier}x</Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      1/173 × {formatCurrency(salary)} × {row.multiplier}
+                      1/{hourlyDivisor} × {formatCurrency(salary)} × {row.multiplier}
                     </TableCell>
                     <TableCell className="text-sm font-medium text-right">
                       {formatRupiah(row.amount)}
@@ -705,7 +727,7 @@ function OvertimeSimulator({ formatCurrency, base }: { formatCurrency: (v: numbe
             <p><strong>Hari Kerja:</strong> Jam 1 = 1,5x upah/jam, Jam 2+ = 2x upah/jam</p>
             <p><strong>Hari Istirahat (5 hari kerja/minggu):</strong> Jam 1-8 = 2x, Jam 9 = 3x, Jam 10+ = 4x</p>
             <p><strong>Hari Istirahat (6 hari kerja/minggu):</strong> Jam 1-7 = 2x, Jam 8 = 3x, Jam 9+ = 4x</p>
-            <p><strong>Upah per jam</strong> = 1/173 × upah sebulan</p>
+            <p><strong>Upah per jam</strong> = 1/{hourlyDivisor} × upah sebulan (parameter divisor.hourly_wage)</p>
           </div>
         </div>
       </CardContent>

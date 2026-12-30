@@ -229,6 +229,10 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
                 <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
                 <SelectItem value="izin_khusus">Izin Khusus</SelectItem>
                 <SelectItem value="izin_tanpa_upah">Izin Tanpa Upah (per hari)</SelectItem>
+                <SelectItem value="istirahat_panjang">Istirahat Panjang (hari kalender)</SelectItem>
+                <SelectItem value="cuti_melahirkan">Cuti Melahirkan (karyawati, hari kalender)</SelectItem>
+                <SelectItem value="istirahat_keguguran">Istirahat Keguguran (karyawati, hari kalender)</SelectItem>
+                <SelectItem value="istirahat_haid">Istirahat Haid (karyawati)</SelectItem>
               </SelectContent>
             </Select>
           </div>

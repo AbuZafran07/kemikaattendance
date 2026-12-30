@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Wallet, Info, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { logApprovalAction } from "@/lib/approvalAuditLog";
 const parseLocalDate = (s: string): Date => {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
@@ -24,6 +25,14 @@ import { useTranslation } from "react-i18next";
 import { computePkwtCompensation, countCompletedMonths, isValidIsoDate, translateContractRpcError } from "@/lib/contractExtension";
 import { loadPkwtCompensationContext, type PkwtCompensationContext } from "@/lib/contractPolicyData";
 import { PkwtCompensationFields, compensationSubmitError, type PkwtCompensationValue } from "@/components/PkwtCompensationFields";
+import { loadContractStarts } from "@/lib/contractPolicyData";
+import { parseSeveranceTable, parseTenureMonths } from "@/lib/severanceReserve";
+import {
+  computeSeverance, serviceStartDate, settlementReasonOptions, severanceOverrideError, type SettlementReason,
+} from "@/lib/severance";
+import type { SeveranceRow, TenureMonths } from "@/lib/policyParameters";
+import type { Json } from "@/integrations/supabase/types";
+import logo from "@/assets/logo.png";
 
 interface Props {
   open: boolean;
@@ -178,6 +187,76 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
   }, [open, employee?.resign_date]);
   const leaveShortfall = availableLeaveDays === null || leaveDivisor === null ? null : getLeaveShortfall(remainingLeaveDays, availableLeaveDays, getFullMonthlyWage(withFixedAttendanceForDate(employee || {}, fixedAttendanceActive), "basic_plus_fixed", bpjsConfig), leaveDivisor);
 
+  // ── Pesangon otomatis (UU 27/2026 Ps 232–249): rekomendasi sistem, bisa dikoreksi HR dengan alasan ──
+  const [sevPolicy, setSevPolicy] = useState<{
+    table: Record<string, SeveranceRow>; pesangon: TenureMonths[]; upmk: TenureMonths[]; separation: TenureMonths[]; absentPercent: number | null;
+  } | null>(null);
+  const [serviceStart, setServiceStart] = useState<string | null>(null);
+  const [reasonLabel, setReasonLabel] = useState("");
+  const [uphAnnualDays, setUphAnnualDays] = useState(0);
+  const [uphLongDays, setUphLongDays] = useState(0);
+  const [travelHome, setTravelHome] = useState(0);
+  const [otherRights, setOtherRights] = useState(0);
+  const [finalAmountText, setFinalAmountText] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
+  useEffect(() => {
+    if (!open || !employee?.id || !employee?.resign_date) { setSevPolicy(null); return; }
+    let cancelled = false;
+    const d = employee.resign_date as string;
+    (async () => {
+      const [table, pesangon, upmk, separation, absent, starts, longLeave] = await Promise.all([
+        getPolicyParameter("compensation.severance_table", d),
+        getPolicyParameter("compensation.severance_pesangon_months", d),
+        getPolicyParameter("compensation.severance_upmk_months", d),
+        getPolicyParameter("compensation.separation_pay_table", d),
+        getPolicyParameter<number>("compensation.separation_pay_absent_percent", d),
+        loadContractStarts(employee.id).catch(() => [] as string[]),
+        supabase.from("long_leave_entitlements").select("days_total, days_used").eq("user_id", employee.id).in("status", ["active", "deferred"]),
+      ]);
+      if (cancelled) return;
+      setSevPolicy({
+        table: parseSeveranceTable(table), pesangon: parseTenureMonths(pesangon), upmk: parseTenureMonths(upmk),
+        separation: parseTenureMonths(separation), absentPercent: typeof absent === "number" ? absent : null,
+      });
+      setServiceStart(serviceStartDate(employee.join_date, starts));
+      setUphLongDays((longLeave.data ?? []).reduce((sum, r) => sum + Math.max(0, r.days_total - r.days_used), 0));
+      setReasonLabel(""); setTravelHome(0); setOtherRights(0); setFinalAmountText(""); setOverrideReason("");
+    })().catch(() => { if (!cancelled) setSevPolicy(null); });
+    return () => { cancelled = true; };
+  }, [open, employee?.id, employee?.resign_date, employee?.join_date]);
+  const reasonOptions = useMemo(() => (sevPolicy ? settlementReasonOptions(sevPolicy.table) : []), [sevPolicy]);
+  const selectedReason: SettlementReason | null = reasonOptions.find((o) => o.label === reasonLabel) ?? null;
+  const settlementWage = getFullMonthlyWage(withFixedAttendanceForDate(employee || {}, fixedAttendanceActive), "basic_plus_fixed", bpjsConfig);
+  const severance = useMemo(() => {
+    if (!sevPolicy || !selectedReason || !employee?.resign_date || leaveDivisor === null) return null;
+    return computeSeverance({
+      fixedWage: settlementWage, serviceStart, resignDate: employee.resign_date, reason: selectedReason,
+      pesangonTable: sevPolicy.pesangon, upmkTable: sevPolicy.upmk, separationTable: sevPolicy.separation,
+      absentPercent: sevPolicy.absentPercent ?? 0, annualLeaveDays: uphAnnualDays, longLeaveDays: uphLongDays,
+      leaveDivisor, travelHome, otherRights,
+    });
+  }, [sevPolicy, selectedReason, employee?.resign_date, leaveDivisor, settlementWage, serviceStart, uphAnnualDays, uphLongDays, travelHome, otherRights]);
+  // Sisa cuti tahunan dipakai sebagai hari kerja s/d resign; yang diuangkan di UPH hanya sisa yang tidak
+  // tertampung (bila tanggal terakhir masuk diisi). HR dapat mengubah jumlah harinya.
+  useEffect(() => { setUphAnnualDays(leaveShortfall ? leaveShortfall.days : 0); }, [leaveShortfall?.days]);
+  // Nominal akhir mengikuti rekomendasi sampai HR mengubahnya.
+  useEffect(() => { if (severance) { setFinalAmountText(String(severance.total)); setOverrideReason(""); } }, [severance?.total]);
+  const finalAmount = finalAmountText.trim() === "" ? (severance?.total ?? 0) : Number(finalAmountText);
+  const isOverride = !!severance && Math.round(finalAmount) !== severance.total;
+  const sevError = severance ? severanceOverrideError(severance.total, finalAmount, overrideReason) : null;
+  useEffect(() => { setPesangonAmount(severance ? Math.max(0, Math.round(finalAmount) || 0) : 0); }, [severance, finalAmount]);
+
+  const downloadPdf = async () => {
+    if (!severance || !employee?.resign_date) return;
+    const { generateFinalSettlementPDF } = await import("@/lib/finalSettlementPdfGenerator");
+    await generateFinalSettlementPDF({
+      employeeName: employee.full_name, nik: employee.nik, jabatan: employee.jabatan, departemen: employee.departemen,
+      resignDate: employee.resign_date, periodLabel: `${MONTHS[month - 1]} ${year}`, breakdown: severance,
+      finalAmount: Math.round(finalAmount), overrideReason: isOverride ? overrideReason.trim() : null,
+      loanPayoff: totalDeduction, netAmount: netSettlement,
+    }, logo);
+  };
+
   const handleSave = async () => {
     if (!employee?.id) return;
     if (!resignDate) {
@@ -188,13 +267,24 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
       toast({ title: t(compError), variant: "destructive" });
       return;
     }
+    if (!severance) {
+      toast({ title: t("severance.errors.reasonMissing"), variant: "destructive" });
+      return;
+    }
+    if (sevError) {
+      toast({ title: t(sevError), variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const breakdown: string[] = [
         `[Final Settlement ${MONTHS[month - 1]} ${year}]`,
         `Resign: ${format(resignDate, "dd MMM yyyy")}`,
-        `Sisa cuti ${remainingLeaveDays} hari dipakai sbg hari kerja s/d tgl resign (tidak diuangkan)`,
-        `Pesangon/uang pisah: ${formatRp(pesangonAmount)}`,
+        `Sisa cuti ${remainingLeaveDays} hari dipakai sbg hari kerja s/d tgl resign; diuangkan di UPH: ${severance.uph.annualLeaveDays} hari cuti tahunan + ${severance.uph.longLeaveDays} hari istirahat panjang`,
+        `Alasan: ${severance.reason}`,
+        `Rekomendasi UP ${formatRp(severance.up.amount)} + UPMK ${formatRp(severance.upmk.amount)} + UPH ${formatRp(severance.uph.amount)} + uang pisah ${formatRp(severance.separation.amount)} = ${formatRp(severance.total)}`,
+        `Pesangon/uang pisah dibayar: ${formatRp(pesangonAmount)}`,
+        ...(isOverride ? [`Koreksi HR: ${overrideReason.trim()}`] : []),
         `Pelunasan pinjaman: ${formatRp(loanPayoff)}`,
       ];
       if (notes.trim()) breakdown.push(`Catatan: ${notes.trim()}`);
@@ -218,16 +308,32 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         remaining_leave_days: remainingLeaveDays,
         net_amount: netSettlement,
         notes: mergedNotes,
+        severance_reason: severance.reason,
+        severance_detail: {
+          ...severance, recommended: severance.total, final_amount: pesangonAmount,
+          override_reason: isOverride ? overrideReason.trim() : null,
+        } as unknown as Json,
         status: "pending",
         created_by: user?.id ?? null,
       };
 
-      if ((existing as any)?.id) {
-        const { error } = await supabase.from("final_settlements" as any).update(payload).eq("id", (existing as any).id);
+      let settlementId: string | null = (existing as { id?: string } | null)?.id ?? null;
+      if (settlementId) {
+        const { error } = await supabase.from("final_settlements" as any).update(payload).eq("id", settlementId);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("final_settlements" as any).insert(payload);
+        const { data: inserted, error } = await supabase.from("final_settlements" as any).insert(payload).select("id").maybeSingle();
         if (error) throw error;
+        settlementId = (inserted as { id?: string } | null)?.id ?? null;
+      }
+
+      if (isOverride && user?.id) {
+        await logApprovalAction({
+          request_type: "final_settlement", request_id: settlementId ?? employee.id, action_type: "severance_override",
+          performed_by: user.id, target_user_id: employee.id,
+          details: { reason: severance.reason, recommended: severance.total, final_amount: pesangonAmount },
+          notes: overrideReason.trim(),
+        });
       }
 
       if (endingContract && compRecommendation && compCtx && comp.enabled) {
@@ -276,7 +382,8 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
             Catatan Final Settlement (pesangon/uang pisah & pelunasan pinjaman) disimpan
             <b> terpisah dari payroll bulanan</b>. Slip Juni/Juli tetap berisi gaji prorata saja,
             sementara nilai settlement diekspor lewat <b>e-Payroll Final Settlement</b> di halaman Payroll.
-            Sisa cuti <b>tidak diuangkan</b> — dipakai sebagai hari kerja s/d tanggal resign.
+            Sisa cuti dipakai sebagai hari kerja s/d tanggal resign; sisa yang tidak tertampung dan istirahat panjang
+            yang belum diambil diuangkan sebagai uang penggantian hak (UPH).
           </DialogDescription>
         </DialogHeader>
 
@@ -332,19 +439,74 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
               <Input id="last-work-date" type="date" max={employee.resign_date || undefined} value={lastWorkDate} onChange={e => setLastWorkDate(e.target.value)} />
               <p className="text-xs text-muted-foreground">Harus ada persetujuan tertulis karyawan bahwa cuti diambil sebelum tanggal resign.</p>
               {availableLeaveDays !== null && <p className="text-sm">Hari kerja tersedia setelah tanggal terakhir masuk: {availableLeaveDays} hari.</p>}
-              {leaveShortfall && leaveShortfall.days > 0 && <Alert><AlertDescription>Sisa cuti {leaveShortfall.days} hari belum tertampung sebelum tanggal resign; selisihnya perlu dibayar tunai (upah per hari = (gaji pokok + tunjangan tetap) / {leaveDivisor}). Nominal catatan: <strong>{formatRp(leaveShortfall.amount)}</strong>. Tidak ditambahkan ke pembayaran otomatis.</AlertDescription></Alert>}
+              {leaveShortfall && leaveShortfall.days > 0 && <Alert><AlertDescription>Sisa cuti {leaveShortfall.days} hari belum tertampung sebelum tanggal resign; selisihnya perlu dibayar tunai (upah per hari = (gaji pokok + tunjangan tetap) / {leaveDivisor}). Nominal: <strong>{formatRp(leaveShortfall.amount)}</strong>. Jumlah hari ini otomatis masuk ke uang penggantian hak (UPH) di bawah.</AlertDescription></Alert>}
             </div>
             <Separator />
 
-            {/* Pesangon */}
-            <div className="space-y-1">
-              <Label>Pesangon / Uang pisah (UU 6/2023 + PP 35/2021)</Label>
-              <Input
-                type="number" min={0}
-                value={pesangonAmount}
-                onChange={(e) => setPesangonAmount(Math.max(0, Number(e.target.value) || 0))}
-              />
-              <p className="text-xs text-muted-foreground">Isi sesuai perhitungan HR (kosongkan = 0 bila tidak ada).</p>
+            {/* Pesangon otomatis (UU 27/2026 Ps 232–249) */}
+            <div className="space-y-3 rounded-md border p-3">
+              <div className="space-y-1">
+                <Label>{t("severance.reason")}</Label>
+                <Select value={reasonLabel} onValueChange={setReasonLabel}>
+                  <SelectTrigger><SelectValue placeholder={t("severance.reasonPlaceholder")} /></SelectTrigger>
+                  <SelectContent>
+                    {reasonOptions.map((o) => <SelectItem key={o.label} value={o.label}>{o.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {!sevPolicy && <p className="text-xs text-muted-foreground">{t("severance.loading")}</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>{t("severance.annualLeaveDays")}</Label>
+                  <Input type="number" min={0} value={uphAnnualDays} onChange={(e) => setUphAnnualDays(Math.max(0, Number(e.target.value) || 0))} />
+                </div>
+                <div className="space-y-1">
+                  <Label>{t("severance.longLeaveDays")}</Label>
+                  <Input type="number" min={0} value={uphLongDays} onChange={(e) => setUphLongDays(Math.max(0, Number(e.target.value) || 0))} />
+                </div>
+                <div className="space-y-1">
+                  <Label>{t("severance.travelHome")}</Label>
+                  <Input type="number" min={0} value={travelHome} onChange={(e) => setTravelHome(Math.max(0, Number(e.target.value) || 0))} />
+                </div>
+                <div className="space-y-1">
+                  <Label>{t("severance.otherRights")}</Label>
+                  <Input type="number" min={0} value={otherRights} onChange={(e) => setOtherRights(Math.max(0, Number(e.target.value) || 0))} />
+                </div>
+              </div>
+              {severance && (
+                <div className="text-sm space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    {t("severance.basis", { wage: formatRp(severance.wage), years: severance.years, start: severance.serviceStart ?? "-" })}
+                  </p>
+                  {([
+                    ["up", t("severance.up"), `${severance.up.factor} × ${severance.up.months} ${t("severance.monthsWage")}`, severance.up.amount],
+                    ["upmk", t("severance.upmk"), `${severance.upmk.factor} × ${severance.upmk.months} ${t("severance.monthsWage")}`, severance.upmk.amount],
+                    ["uph", t("severance.uph"), t("severance.uphFormula", { days: severance.uph.annualLeaveDays + severance.uph.longLeaveDays, divisor: severance.uph.leaveDivisor }), severance.uph.amount],
+                    ["sep", t("severance.separation"), `${severance.separation.factor} × ${severance.separation.months} ${t("severance.monthsWage")}`, severance.separation.amount],
+                  ] as [string, string, string, number][]).map(([k, label, formula, amount]) => (
+                    <div key={k} className="flex justify-between gap-2">
+                      <span>{label} <span className="text-xs text-muted-foreground">({formula})</span></span>
+                      <span>{formatRp(amount)}</span>
+                    </div>
+                  ))}
+                  <div className="flex justify-between font-medium border-t pt-1">
+                    <span>{t("severance.recommended")}</span><span>{formatRp(severance.total)}</span>
+                  </div>
+                </div>
+              )}
+              <div className="space-y-1">
+                <Label>{t("severance.finalAmount")}</Label>
+                <Input type="number" min={0} value={finalAmountText} disabled={!severance} onChange={(e) => setFinalAmountText(e.target.value)} />
+              </div>
+              {isOverride && (
+                <div className="space-y-1">
+                  <Label>{t("severance.overrideReason")} <span className="text-destructive">*</span></Label>
+                  <Textarea rows={2} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} />
+                </div>
+              )}
+              {severance && (
+                <Button type="button" variant="outline" size="sm" onClick={downloadPdf}>{t("severance.downloadPdf")}</Button>
+              )}
             </div>
 
             {endingContract && compRecommendation && compCtx && (
@@ -421,7 +583,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Batal</Button>
-          <Button onClick={handleSave} disabled={saving || loading || !resignDate}>
+          <Button onClick={handleSave} disabled={saving || loading || !resignDate || !severance || !!sevError}>
             {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Simpan ke Payroll Override
           </Button>

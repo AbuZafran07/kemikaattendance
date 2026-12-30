@@ -737,7 +737,8 @@
     "errMonth": "Exceeds monthly overtime limit ({{max}}h). Remaining: {{left}}h",
     "errAdvance": "Overtime must be requested at least {{n}} days in advance",
     "errWeekend": "Weekend overtime is not allowed",
-    "errHoliday": "Holiday overtime is not allowed"
+    "errHoliday": "Holiday overtime is not allowed",
+    "errHolidayMax": "Overtime on a rest day or holiday is limited to {{n}} hours ({{days}}-day work week)"
   },
   "travelRequest": {
     "title": "Request Business Travel",
@@ -2034,7 +2035,11 @@
         "hybrid": "Hybrid"
       },
       "fromYears": "Service from (years)",
-      "wageMonths": "Months of wage"
+      "wageMonths": "Months of wage",
+      "fromMonth": "From month",
+      "toMonth": "To month",
+      "percentPaid": "Pay (%)",
+      "payScheduleHint": "Leave \"to month\" empty on the last row for \"onwards\". Months outside the table are paid 100%."
     },
     "errors": {
       "AKSES_DITOLAK": "Only admin or HR can change policy parameters.",
@@ -2079,7 +2084,8 @@
       "/dashboard/settings/ptkp": "PTKP settings",
       "/dashboard/settings/pph21-brackets": "Progressive PPh 21 rates",
       "/dashboard/settings/biaya-jabatan": "Position cost (biaya jabatan)",
-      "/dashboard/settings/holidays": "Holidays & office events"
+      "/dashboard/settings/holidays": "Holidays & office events",
+      "/dashboard/settings/overtime": "Overtime policy"
     },
     "groups": {
       "wage": {
@@ -2121,6 +2127,10 @@
       "holiday": {
         "title": "Holidays",
         "desc": "National holidays & collective leave per year"
+      },
+      "overtime": {
+        "title": "Overtime",
+        "desc": "Overtime hour limits on rest days and holidays"
       }
     },
     "params": {
@@ -2186,6 +2196,46 @@
         "unpaid_leave_quota_days": {
           "label": "Unpaid leave quota (days/year)",
           "desc": "Maximum unpaid leave days per year"
+        },
+        "long_leave_years": {
+          "label": "Long leave: service multiple (years)",
+          "desc": "Long leave is granted at every multiple of this service length (Law 27/2026 Art. 118)"
+        },
+        "long_leave_days": {
+          "label": "Long leave: length (calendar days)",
+          "desc": "Length of fully paid long leave"
+        },
+        "long_leave_claim_months": {
+          "label": "Long leave: deadline to take (months)",
+          "desc": "From the grant date; expires afterwards unless deferred at the Company's written request"
+        },
+        "long_leave_split_max": {
+          "label": "Long leave: maximum splits",
+          "desc": "Long leave can be split into this many parts"
+        },
+        "maternity_months": {
+          "label": "Maternity leave (months)",
+          "desc": "Base maternity leave length (Law 27/2026 Art. 120–124, Law 4/2024)"
+        },
+        "maternity_extension_months": {
+          "label": "Maternity leave extension (months)",
+          "desc": "For special conditions, doctor's letter required"
+        },
+        "maternity_pay_schedule": {
+          "label": "Pay during maternity leave",
+          "desc": "Percentage of fixed wage per month since leave start; used by payroll"
+        },
+        "miscarriage_days": {
+          "label": "Miscarriage leave (calendar days)",
+          "desc": "Default length; can follow the doctor's or midwife's letter"
+        },
+        "menstrual_days": {
+          "label": "Menstrual leave (days per cycle)",
+          "desc": "First and second day, full pay"
+        },
+        "long_sick_pay_schedule": {
+          "label": "Pay during long-term illness",
+          "desc": "Percentage of fixed wage per month since the illness episode began (Company Regulation Art. 12(6)); used by payroll"
         }
       },
       "fine": {
@@ -2257,6 +2307,38 @@
           "label": "Long-service pay (UPMK) months by length of service",
           "desc": "Service ≥ N full years → N months of wage (long-service pay)"
         }
+      },
+      "compensation.separation_pay_table": {
+        "label": "Separation pay table",
+        "desc": "Minimum service (years) → months of fixed wage. Resignation 1×, 5-day absence multiplied by the percentage below (Company Rules art. 34–35)."
+      },
+      "compensation.separation_pay_absent_percent": {
+        "label": "Separation pay for 5-day absence (%)",
+        "desc": "Percentage of separation pay for termination due to 5 consecutive working days of absence."
+      },
+      "overtime.max_hours_holiday": {
+        "label": "Maximum overtime hours on rest days/holidays",
+        "desc": "For a 5-day work week (Law 27/2026: 12 hours). A 6-day work week is automatically 1 hour less. Collective leave counts as a normal working day."
+      },
+      "discipline.written_warning_at": {
+        "label": "Written warning at occurrence #",
+        "desc": "When fines are enabled: the occurrence within the payroll period that is not fined (fine cap reached) and receives a written warning."
+      },
+      "discipline.sp1_at": {
+        "label": "SP1 at occurrence #",
+        "desc": "Occurrence within the payroll period that receives SP1 (when not fined). Each SP escalates one level from the currently active SP."
+      },
+      "discipline.sp2_at": {
+        "label": "SP2 at occurrence #",
+        "desc": "Occurrence within the payroll period that receives SP2 (when not fined)."
+      },
+      "discipline.sp3_at": {
+        "label": "SP3 at occurrence #",
+        "desc": "Occurrence within the payroll period that receives SP3 (when not fined)."
+      },
+      "discipline.sp_valid_months": {
+        "label": "Warning letter validity (months)",
+        "desc": "Warning letters issued within this period count as active for escalating the next letter."
       }
     }
   },
@@ -2334,7 +2416,9 @@
     "line": {
       "mangkir": "Unexcused absence deduction ({{days}} days)",
       "izin_tanpa_upah": "Unpaid leave ({{days}} days, {{hours}} hours)",
-      "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)"
+      "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)",
+      "cuti_melahirkan": "Maternity leave pay adjustment, month {{months}} ({{percents}})",
+      "sakit_berkepanjangan": "Long-term illness pay adjustment (month {{months}}, {{percents}})"
     },
     "preview": {
       "button": "Preview absences",
@@ -2601,6 +2685,122 @@
       "label": "Emergency / force majeure",
       "noAttachment": "no proof attached yet",
       "failed": "Category could not be saved"
+    }
+  },
+  "longLeave": {
+    "option": "Long leave ({{n}} calendar days left)",
+    "totalCalendar": "Total: {{n}} calendar days (weekends and holidays count), full pay",
+    "status": {
+      "active": "Active",
+      "used": "Taken",
+      "expired": "Expired",
+      "deferred": "Deferred"
+    },
+    "card": {
+      "title": "Long leave",
+      "remaining": "{{remaining}} of {{total}} calendar days left",
+      "pending": "{{n}} days waiting for approval",
+      "window": "Can be taken from {{from}} to {{until}}",
+      "note": "Full pay. Taking long leave cancels your annual leave for the year you take it (Law 27/2026 Art. 118(4))."
+    },
+    "confirm": {
+      "title": "Annual leave will be cancelled",
+      "desc": "Taking long leave cancels your remaining {{year}} annual leave ({{n}} days). Continue?",
+      "cancel": "Cancel",
+      "ok": "Continue"
+    },
+    "errors": {
+      "notice": "Submit long leave at least {{n}} calendar days in advance.",
+      "remaining": "Not enough long leave left. Remaining: {{n}} calendar days.",
+      "split": "Long leave can be taken at most {{n}} times.",
+      "ISTIRAHAT_PANJANG_BELUM_BERLAKU": "Long leave does not apply on that date yet.",
+      "ISTIRAHAT_PANJANG_TIDAK_ADA_HAK": "You do not have an active long leave entitlement.",
+      "ISTIRAHAT_PANJANG_DI_LUAR_MASA_HAK": "Long leave dates must be within the entitlement period.",
+      "TANGGAL_TIDAK_VALID": "Invalid dates."
+    },
+    "report": {
+      "remaining": "Long Leave Remaining (days)",
+      "expires": "Long Leave Deadline"
+    }
+  },
+  "womenLeave": {
+    "gender": {
+      "label": "Gender",
+      "unset": "Not set",
+      "L": "Male",
+      "P": "Female",
+      "hint": "Maternity, miscarriage, and menstrual leave appear only for female employees."
+    },
+    "type": {
+      "cuti_melahirkan": "Maternity leave",
+      "istirahat_keguguran": "Miscarriage leave",
+      "istirahat_haid": "Menstrual leave"
+    },
+    "maternity": {
+      "mode": "Request type",
+      "base": "Maternity leave ({{n}} months)",
+      "extension": "Extension ({{n}} months, doctor's letter required)",
+      "baseHint": "End date follows the maternity leave length. Does not reduce annual leave.",
+      "extensionHint": "The extension continues an approved maternity leave. Attach a doctor's letter."
+    },
+    "miscarriageHint": "Default {{n}} calendar days, can follow the doctor's or midwife's letter (required). Full pay.",
+    "menstrualHint": "At most {{n}} days per cycle, a statement is enough. Full pay.",
+    "totalCalendar": "Total: {{n}} calendar days. Does not reduce annual leave and is not counted as absence.",
+    "attachmentLabel": "Doctor's or midwife's letter",
+    "errors": {
+      "maternityMax": "Maternity leave is at most {{n}} months. Request an extension with a doctor's letter if needed.",
+      "extensionMax": "A maternity leave extension is at most {{n}} months.",
+      "menstrualMax": "Menstrual leave is at most {{n}} days per cycle.",
+      "attachment": "Attach a doctor's or midwife's letter.",
+      "KHUSUS_KARYAWATI": "This leave type is only for female employees. Contact HR if your gender data is wrong.",
+      "CUTI_UU27_BELUM_BERLAKU": "This leave type does not apply on that date yet.",
+      "CUTI_MELAHIRKAN_INDUK_TIDAK_VALID": "The maternity leave to extend was not found or is not approved.",
+      "PERPANJANGAN_HARUS_BERSAMBUNG": "The extension must start the day after maternity leave ends.",
+      "PERPANJANGAN_SUDAH_DIAJUKAN": "This maternity leave has already been extended.",
+      "PERPANJANGAN_TIDAK_BERLAKU": "There is no approved maternity leave to extend.",
+      "ISTIRAHAT_HAID_BERURUTAN": "Menstrual leave for this cycle has already been requested."
+    }
+  },
+  "longSick": {
+    "flag": {
+      "label": "Long-term illness",
+      "hint": "Admin/HR only, doctor's letter required. Consecutive flagged requests count as one episode for tiered pay.",
+      "marked": "Marked as long-term illness",
+      "unmarked": "Long-term illness flag removed",
+      "failed": "Could not change the flag"
+    },
+    "dashboard": {
+      "title": "Long-term illness",
+      "desc": "Ongoing episodes and this month's pay",
+      "since": "Since {{date}}",
+      "month": "Month {{month}} · pay {{percent}}%",
+      "approaching": "Approaching {{n}} months",
+      "exceeded": "Over {{n}} months (termination basis, severance 2× / service pay 2×)"
+    }
+  },
+  "severance": {
+    "reason": "Reason for termination",
+    "reasonPlaceholder": "Select a reason",
+    "loading": "Loading severance tables…",
+    "annualLeaveDays": "Unused annual leave paid out (days)",
+    "longLeaveDays": "Unused long leave (days)",
+    "travelHome": "Travel home to place of hire (Rp)",
+    "otherRights": "Other rights under contract/company rules (Rp)",
+    "basis": "Fixed wage {{wage}} · {{years}} full years of service since {{start}}",
+    "up": "Severance pay (UP)",
+    "upmk": "Long service pay (UPMK)",
+    "uph": "Compensation of rights (UPH)",
+    "separation": "Separation pay",
+    "monthsWage": "months' wage",
+    "uphFormula": "{{days}} days × wage ÷ {{divisor}} + travel home + other rights",
+    "recommended": "System recommendation",
+    "finalAmount": "Final amount paid (Rp)",
+    "overrideReason": "Reason for adjusting the amount",
+    "downloadPdf": "Download breakdown PDF",
+    "errors": {
+      "amount": "Final amount is invalid",
+      "reasonRequired": "The final amount differs from the recommendation; enter a reason",
+      "reasonMissing": "Select the reason for termination first"
     }
   }
 }

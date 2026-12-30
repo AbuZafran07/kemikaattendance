@@ -22,6 +22,18 @@ import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
 import { notifyAdmins, NotificationTemplates, formatLeaveTypeForNotification } from "@/lib/notifications";
+import { useTranslation } from "react-i18next";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { LongLeaveCard } from "@/components/leave/LongLeaveCard";
+import { useLongLeave } from "@/hooks/useLongLeave";
+import { countCalendarDays, forfeitsAnnualLeave, translateLongLeaveError } from "@/lib/longLeave";
+import {
+  canRequestWomenLeave, endAfterDays, isWomenLeaveType, maternityEndDate, maternityExtensionRange, translateWomenLeaveError,
+  type MaternityBase,
+} from "@/lib/womenLeave";
 
 interface Holiday {
   id: string;
@@ -97,6 +109,7 @@ const describeLeaveSubmitError = (error: unknown): string => {
 
 const LeaveRequest = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { profile } = useAuth();
   const { toast } = useToast();
   const { policy, isLoading: isPolicyLoading } = useLeavePolicy();
@@ -118,6 +131,15 @@ const LeaveRequest = () => {
   >(null);
 
   const isAnnualLeaveInactive = profile?.annual_leave_quota === 0 && profile?.remaining_leave === 0;
+  // Istirahat panjang (UU 27/2026 Ps 118): hak & konfirmasi gugurnya cuti tahunan sebelum kirim.
+  const longLeave = useLongLeave(profile?.id);
+  const [forfeitConfirm, setForfeitConfirm] = useState<{ year: number; days: number; data: LeaveRequestFormData } | null>(null);
+  // Cuti melahirkan / keguguran / haid (UU 27/2026 Ps 120–124): hanya karyawati.
+  const womenLeaveAllowed = canRequestWomenLeave(profile?.gender);
+  const [maternityMode, setMaternityMode] = useState<"base" | "extension">("base");
+  const [maternityBases, setMaternityBases] = useState<MaternityBase[]>([]);
+  const [womenParams, setWomenParams] = useState<{ maternity: number | null; extension: number | null; miscarriage: number | null; menstrual: number | null }>(
+    { maternity: null, extension: null, miscarriage: null, menstrual: null });
 
   const form = useForm<LeaveRequestFormData>({
     resolver: zodResolver(leaveRequestSchema),
@@ -184,6 +206,57 @@ const LeaveRequest = () => {
     return () => { cancelled = true; };
   }, [startDate]);
   const minNoticeDays = noticeDaysParam ?? policy.min_days_advance_request;
+
+  // Parameter cuti karyawati pada tanggal mulai (atau hari ini).
+  useEffect(() => {
+    if (!womenLeaveAllowed) return;
+    let cancelled = false;
+    const date = startDate || new Date().toISOString().slice(0, 10);
+    const num = (v: unknown) => (typeof v === "number" && v >= 0 ? v : null);
+    Promise.all(["leave.maternity_months", "leave.maternity_extension_months", "leave.miscarriage_days", "leave.menstrual_days"]
+      .map((k) => getPolicyParameter<number>(k, date).catch(() => null)))
+      .then(([maternity, extension, miscarriage, menstrual]) => {
+        if (!cancelled) setWomenParams({ maternity: num(maternity), extension: num(extension), miscarriage: num(miscarriage), menstrual: num(menstrual) });
+      });
+    return () => { cancelled = true; };
+  }, [womenLeaveAllowed, startDate]);
+  // Cuti melahirkan dasar yang disetujui dan belum diperpanjang (untuk pengajuan perpanjangan).
+  useEffect(() => {
+    if (!womenLeaveAllowed || !profile?.id) return;
+    let cancelled = false;
+    supabase.from("leave_requests").select("id, start_date, end_date, maternity_parent_id, status")
+      .eq("user_id", profile.id).eq("leave_type", "cuti_melahirkan").in("status", ["pending", "approved"])
+      .then(({ data }) => {
+        if (cancelled) return;
+        const rows = data ?? [];
+        const extended = new Set(rows.map((r) => r.maternity_parent_id).filter(Boolean));
+        setMaternityBases(rows.filter((r) => !r.maternity_parent_id && r.status === "approved" && !extended.has(r.id)));
+      });
+    return () => { cancelled = true; };
+  }, [womenLeaveAllowed, profile?.id]);
+  const maternityBase = maternityBases[0] ?? null;
+  const maternityExtension = maternityBase && womenParams.maternity != null
+    ? maternityExtensionRange(maternityBase, womenParams.maternity, womenParams.extension ?? 0) : null;
+  const isMaternityExtension = leaveType === "cuti_melahirkan" && maternityMode === "extension";
+  const needsWomenAttachment = leaveType === "istirahat_keguguran" || isMaternityExtension;
+
+  // Tanggal otomatis: cuti melahirkan (dasar/perpanjangan) dan default keguguran/haid dari parameter.
+  useEffect(() => {
+    if (leaveType === "cuti_melahirkan") {
+      if (isMaternityExtension) {
+        if (maternityExtension) {
+          if (form.getValues("startDate") !== maternityExtension.start) form.setValue("startDate", maternityExtension.start, { shouldValidate: true });
+          if (form.getValues("endDate") !== maternityExtension.end) form.setValue("endDate", maternityExtension.end, { shouldValidate: true });
+        }
+      } else if (startDate && womenParams.maternity) {
+        const end = maternityEndDate(startDate, womenParams.maternity);
+        if (form.getValues("endDate") !== end) form.setValue("endDate", end, { shouldValidate: true });
+      }
+    } else if (leaveType === "istirahat_keguguran" && startDate && womenParams.miscarriage && !form.getValues("endDate")) {
+      form.setValue("endDate", endAfterDays(startDate, womenParams.miscarriage), { shouldValidate: true });
+    }
+  }, [leaveType, isMaternityExtension, maternityExtension, startDate, womenParams, form]);
+  useEffect(() => { if (leaveType !== "cuti_melahirkan") setMaternityMode("base"); }, [leaveType]);
 
   // Kuota izin tanpa upah (server): tahun tanggal mulai, atau tahun berjalan.
   const unpaidYear = startDate ? Number(startDate.slice(0, 4)) : new Date().getFullYear();
@@ -294,7 +367,7 @@ const LeaveRequest = () => {
   // Reset pilihan izin khusus & lampiran saat pindah ke jenis cuti lain
   useEffect(() => {
     if (leaveType !== "izin_khusus") form.setValue("specialLeaveTypeId", undefined);
-    if (leaveType !== "izin_khusus" && leaveType !== "sakit") setAttachmentFile(null);
+    if (leaveType !== "izin_khusus" && leaveType !== "sakit" && leaveType !== "cuti_melahirkan" && leaveType !== "istirahat_keguguran") setAttachmentFile(null);
     if (leaveType !== "sakit") setSickLetter("");
   }, [leaveType, form]);
 
@@ -304,6 +377,8 @@ const LeaveRequest = () => {
     countLeaveWorkingDays(start, end, holidayList);
 
   const totalDays = useMemo(() => {
+    // Istirahat panjang: hari kalender (libur & akhir pekan tetap terhitung).
+    if (leaveType === "istirahat_panjang" || isWomenLeaveType(leaveType)) return countCalendarDays(startDate, endDate);
     // Izin khusus: jatah tetap per-kejadian (kalender), bukan hitungan hari kerja
     if (leaveType === "izin_khusus" && selectedSpecialType && !selectedSpecialType.manual_duration) {
       return selectedSpecialType.default_duration_days + extensionDays;
@@ -322,7 +397,7 @@ const LeaveRequest = () => {
 
     // Check advance request days (except for sick leave, lupa_absen, and izin khusus/life-event
     // yang sering tidak bisa direncanakan jauh hari, mis. duka atau melahirkan)
-    if (leaveType !== "sakit" && leaveType !== "lupa_absen" && leaveType !== "izin_khusus") {
+    if (leaveType !== "sakit" && leaveType !== "lupa_absen" && leaveType !== "izin_khusus" && !isWomenLeaveType(leaveType)) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const selectedDate = new Date(startDate);
@@ -333,8 +408,8 @@ const LeaveRequest = () => {
       }
     }
 
-    // Check max consecutive days (izin khusus punya jatah tetap per-kejadian, di luar kebijakan ini)
-    if (leaveType !== "izin_khusus" && totalDays > policy.max_consecutive_days) {
+    // Check max consecutive days (izin khusus & istirahat panjang punya jatah sendiri, di luar kebijakan ini)
+    if (leaveType !== "izin_khusus" && leaveType !== "istirahat_panjang" && !isWomenLeaveType(leaveType) && totalDays > policy.max_consecutive_days) {
       errors.push(`Maksimal cuti berturut-turut adalah ${policy.max_consecutive_days} hari`);
     }
 
@@ -344,6 +419,27 @@ const LeaveRequest = () => {
         errors.push("Jenis izin khusus harus dipilih");
       } else if ((selectedSpecialType.requires_document || selectedSpecialType.manual_duration) && !attachmentFile) {
         errors.push(`Lampiran dokumen pendukung wajib diunggah untuk "${selectedSpecialType.name}"`);
+      }
+    }
+
+    if (leaveType === "istirahat_panjang") {
+      const ent = longLeave?.entitlement;
+      if (!ent || !longLeave?.usableToday) {
+        errors.push(t("longLeave.errors.ISTIRAHAT_PANJANG_TIDAK_ADA_HAK"));
+      } else {
+        if (startDate < ent.eligible_date || endDate > ent.expires_date) errors.push(t("longLeave.errors.ISTIRAHAT_PANJANG_DI_LUAR_MASA_HAK"));
+        if (totalDays > longLeave.remaining) errors.push(t("longLeave.errors.remaining", { n: longLeave.remaining }));
+      }
+    }
+
+    if (isWomenLeaveType(leaveType)) {
+      if (!womenLeaveAllowed) errors.push(t("womenLeave.errors.KHUSUS_KARYAWATI"));
+      const param = leaveType === "cuti_melahirkan" ? womenParams.maternity : leaveType === "istirahat_keguguran" ? womenParams.miscarriage : womenParams.menstrual;
+      if (param == null) errors.push(t("womenLeave.errors.CUTI_UU27_BELUM_BERLAKU"));
+      if (isMaternityExtension && !maternityExtension) errors.push(t("womenLeave.errors.PERPANJANGAN_TIDAK_BERLAKU"));
+      if (needsWomenAttachment && !attachmentFile) errors.push(t("womenLeave.errors.attachment"));
+      if (leaveType === "istirahat_haid" && womenParams.menstrual != null && totalDays > womenParams.menstrual) {
+        errors.push(t("womenLeave.errors.menstrualMax", { n: womenParams.menstrual }));
       }
     }
 
@@ -394,7 +490,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus]);
+  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus, longLeave, t, womenLeaveAllowed, womenParams, isMaternityExtension, maternityExtension, needsWomenAttachment]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi
@@ -456,6 +552,19 @@ const LeaveRequest = () => {
   const quotaInfo = getQuotaInfo();
 
   const onSubmit = async (data: LeaveRequestFormData) => {
+    if (validationErrors.length === 0 && !yearBreakdownError && data.leaveType === "istirahat_panjang"
+        && forfeitsAnnualLeave(data.startDate, longLeave?.otherStartDates ?? [])) {
+      // Ps 118 ayat 4: konfirmasi sisa cuti tahunan tahun pengambilan yang akan gugur.
+      const year = Number(data.startDate.slice(0, 4));
+      const { data: preview } = await supabase.rpc("preview_leave_allocation", { p_start: data.startDate, p_end: data.startDate });
+      const row = (preview as { breakdown?: { year: number; available: number }[] } | null)?.breakdown?.find((b) => b.year === year);
+      setForfeitConfirm({ year, days: Math.max(0, row?.available ?? 0), data });
+      return;
+    }
+    await submitRequest(data);
+  };
+
+  const submitRequest = async (data: LeaveRequestFormData) => {
     if (validationErrors.length > 0) {
       toast({
         title: "Validasi Gagal",
@@ -478,7 +587,7 @@ const LeaveRequest = () => {
     try {
       let attachmentPath: string | null = null;
 
-      if ((data.leaveType === "izin_khusus" || needsSickLetterFile) && attachmentFile && profile?.id) {
+      if ((data.leaveType === "izin_khusus" || needsSickLetterFile || needsWomenAttachment) && attachmentFile && profile?.id) {
         const fileExt = attachmentFile.name.split(".").pop();
         const filePath = `${profile.id}/${Date.now()}.${fileExt}`;
         const { error: uploadError } = await supabase.storage
@@ -501,6 +610,7 @@ const LeaveRequest = () => {
           unpaid_hours: isHourlyUnpaid ? unpaidHours : null,
           sick_letter: data.leaveType === "sakit" && sickRulesActive ? sickLetter || null : null,
           special_leave_extension_days: data.leaveType === "izin_khusus" ? extensionDays : 0,
+          maternity_parent_id: isMaternityExtension ? maternityBase?.id ?? null : null,
           reason: data.reason || "",
           delegated_to: data.leaveType === "lupa_absen" ? null : data.delegatedTo || null,
           delegation_notes: data.leaveType === "lupa_absen" ? null : data.delegationNotes || null,
@@ -525,9 +635,10 @@ const LeaveRequest = () => {
 
       navigate("/employee");
     } catch (error: any) {
+      const longLeaveError = translateLongLeaveError(String(error?.message ?? "")) ?? translateWomenLeaveError(String(error?.message ?? ""));
       toast({
         title: "Gagal Mengirim",
-        description: describeLeaveSubmitError(error),
+        description: longLeaveError ? t(longLeaveError.key, longLeaveError.values) : describeLeaveSubmitError(error),
         variant: "destructive",
       });
     } finally {
@@ -566,6 +677,8 @@ const LeaveRequest = () => {
                     </AlertDescription>
                   </Alert>
                 )}
+
+                <LongLeaveCard summary={longLeave} />
 
                 <Alert className="mb-4">
                   <Info className="h-4 w-4" />
@@ -613,6 +726,18 @@ const LeaveRequest = () => {
                               </SelectItem>
                               <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
                               <SelectItem value="izin_khusus">Izin Khusus (pernikahan, duka, dll)</SelectItem>
+                              {womenLeaveAllowed && (
+                                <>
+                                  <SelectItem value="cuti_melahirkan">{t("womenLeave.type.cuti_melahirkan")}</SelectItem>
+                                  <SelectItem value="istirahat_keguguran">{t("womenLeave.type.istirahat_keguguran")}</SelectItem>
+                                  <SelectItem value="istirahat_haid">{t("womenLeave.type.istirahat_haid")}</SelectItem>
+                                </>
+                              )}
+                              {longLeave?.usableToday && (
+                                <SelectItem value="istirahat_panjang">
+                                  {t("longLeave.option", { n: longLeave.remaining })}
+                                </SelectItem>
+                              )}
                               {unpaidStatus?.active && (
                                 <SelectItem value="izin_tanpa_upah">
                                   Izin Tanpa Upah (Sisa: {unpaidStatus.remaining_days}/{unpaidStatus.quota_days} hari)
@@ -673,6 +798,28 @@ const LeaveRequest = () => {
                       </div>
                     )}
 
+                    {leaveType === "cuti_melahirkan" && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium leading-none">{t("womenLeave.maternity.mode")}</Label>
+                        <Select value={maternityMode} onValueChange={(v) => setMaternityMode(v as "base" | "extension")}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="base">{t("womenLeave.maternity.base", { n: womenParams.maternity ?? "-" })}</SelectItem>
+                            <SelectItem value="extension" disabled={!maternityExtension}>
+                              {t("womenLeave.maternity.extension", { n: womenParams.extension ?? "-" })}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">{t(isMaternityExtension ? "womenLeave.maternity.extensionHint" : "womenLeave.maternity.baseHint")}</p>
+                      </div>
+                    )}
+                    {leaveType === "istirahat_keguguran" && (
+                      <p className="text-xs text-muted-foreground">{t("womenLeave.miscarriageHint", { n: womenParams.miscarriage ?? "-" })}</p>
+                    )}
+                    {leaveType === "istirahat_haid" && (
+                      <p className="text-xs text-muted-foreground">{t("womenLeave.menstrualHint", { n: womenParams.menstrual ?? "-" })}</p>
+                    )}
+
                     <FormField
                       control={form.control}
                       name="startDate"
@@ -680,7 +827,7 @@ const LeaveRequest = () => {
                         <FormItem>
                           <FormLabel>Tanggal Mulai</FormLabel>
                           <FormControl>
-                            <Input type="date" {...field} />
+                            <Input type="date" {...field} readOnly={isMaternityExtension} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -694,7 +841,7 @@ const LeaveRequest = () => {
                         <FormItem>
                           <FormLabel>Tanggal Selesai</FormLabel>
                           <FormControl>
-                            <Input type="date" {...field} readOnly={(leaveType === "izin_khusus" && !selectedSpecialType?.manual_duration) || isHourlyUnpaid} />
+                            <Input type="date" {...field} readOnly={(leaveType === "izin_khusus" && !selectedSpecialType?.manual_duration) || isHourlyUnpaid || leaveType === "cuti_melahirkan"} />
                           </FormControl>
                           {leaveType === "izin_khusus" && selectedSpecialType?.manual_duration ? (
                             <p className="text-xs text-muted-foreground">
@@ -704,6 +851,10 @@ const LeaveRequest = () => {
                             <p className="text-xs text-muted-foreground">
                               Total: {totalDays} hari kerja (otomatis, jatah untuk jenis izin ini)
                             </p>
+                          ) : isWomenLeaveType(leaveType) ? (
+                            totalDays > 0 && <p className="text-xs text-muted-foreground">{t("womenLeave.totalCalendar", { n: totalDays })}</p>
+                          ) : leaveType === "istirahat_panjang" ? (
+                            totalDays > 0 && <p className="text-xs text-muted-foreground">{t("longLeave.totalCalendar", { n: totalDays })}</p>
                           ) : totalDays > 0 && (
                             <p className="text-xs text-muted-foreground">
                               Total: {totalDays} hari kerja (tidak termasuk Sabtu, Minggu & libur nasional)
@@ -801,6 +952,18 @@ const LeaveRequest = () => {
                         <p className="text-xs text-muted-foreground">
                           Contoh: surat nikah, akta kelahiran/kematian, atau dokumen pendukung lainnya (gambar/PDF).
                         </p>
+                      </div>
+                    )}
+
+                    {needsWomenAttachment && (
+                      <div className="space-y-2">
+                        <Label htmlFor="women-attachment" className="text-sm font-medium leading-none">
+                          {t("womenLeave.attachmentLabel")} <span className="text-destructive">*</span>
+                        </Label>
+                        <div className="flex items-center gap-2">
+                          <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+                          <Input id="women-attachment" type="file" accept="image/*,.pdf" onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)} />
+                        </div>
                       </div>
                     )}
 
@@ -905,6 +1068,23 @@ const LeaveRequest = () => {
           </CardContent>
         </Card>
       </div>
+
+      <AlertDialog open={!!forfeitConfirm} onOpenChange={(open) => { if (!open) setForfeitConfirm(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("longLeave.confirm.title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("longLeave.confirm.desc", { year: forfeitConfirm?.year, n: forfeitConfirm?.days })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("longLeave.confirm.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { const d = forfeitConfirm?.data; setForfeitConfirm(null); if (d) void submitRequest(d); }}>
+              {t("longLeave.confirm.ok")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <EmployeeBottomNav />
     </div>

@@ -737,7 +737,8 @@
     "errMonth": "Melebihi batas lembur bulanan ({{max}} jam). Sisa kuota: {{left}} jam",
     "errAdvance": "Pengajuan lembur harus minimal {{n}} hari sebelumnya",
     "errWeekend": "Lembur di hari weekend tidak diperbolehkan",
-    "errHoliday": "Lembur di hari libur nasional tidak diperbolehkan"
+    "errHoliday": "Lembur di hari libur nasional tidak diperbolehkan",
+    "errHolidayMax": "Lembur di hari istirahat/libur maksimal {{n}} jam (minggu kerja {{days}} hari)"
   },
   "travelRequest": {
     "title": "Ajukan Perjalanan Dinas",
@@ -2034,7 +2035,11 @@
         "hybrid": "Hybrid"
       },
       "fromYears": "Masa kerja mulai (tahun)",
-      "wageMonths": "Bulan upah"
+      "wageMonths": "Bulan upah",
+      "fromMonth": "Dari bulan ke-",
+      "toMonth": "Sampai bulan ke-",
+      "percentPaid": "Upah dibayar (%)",
+      "payScheduleHint": "Kosongkan \"sampai bulan ke-\" pada baris terakhir untuk \"seterusnya\". Bulan di luar tabel dibayar 100%."
     },
     "errors": {
       "AKSES_DITOLAK": "Hanya admin atau HR yang boleh mengubah parameter kebijakan.",
@@ -2079,7 +2084,8 @@
       "/dashboard/settings/ptkp": "Pengaturan PTKP",
       "/dashboard/settings/pph21-brackets": "Tarif PPh 21 Progresif",
       "/dashboard/settings/biaya-jabatan": "Biaya Jabatan",
-      "/dashboard/settings/holidays": "Hari Libur & Event Kantor"
+      "/dashboard/settings/holidays": "Hari Libur & Event Kantor",
+      "/dashboard/settings/overtime": "Kebijakan Lembur"
     },
     "groups": {
       "wage": {
@@ -2121,6 +2127,10 @@
       "holiday": {
         "title": "Libur",
         "desc": "Libur nasional & cuti bersama per tahun"
+      },
+      "overtime": {
+        "title": "Lembur",
+        "desc": "Batas jam lembur hari istirahat dan libur"
       }
     },
     "params": {
@@ -2186,6 +2196,46 @@
         "unpaid_leave_quota_days": {
           "label": "Kuota izin tanpa upah (hari/tahun)",
           "desc": "Batas hari izin tanpa upah per tahun"
+        },
+        "long_leave_years": {
+          "label": "Istirahat panjang: kelipatan masa kerja (tahun)",
+          "desc": "Hak istirahat panjang timbul setiap kelipatan masa kerja ini (UU 27/2026 Ps 118)"
+        },
+        "long_leave_days": {
+          "label": "Istirahat panjang: lama (hari kalender)",
+          "desc": "Lama istirahat panjang dengan upah penuh"
+        },
+        "long_leave_claim_months": {
+          "label": "Istirahat panjang: batas waktu ambil (bulan)",
+          "desc": "Sejak hak timbul; lewat batas hangus kecuali ditunda atas permintaan tertulis Perusahaan"
+        },
+        "long_leave_split_max": {
+          "label": "Istirahat panjang: maksimal pengambilan (kali)",
+          "desc": "Istirahat panjang boleh dipecah sebanyak ini"
+        },
+        "maternity_months": {
+          "label": "Cuti melahirkan (bulan)",
+          "desc": "Lama cuti melahirkan dasar (UU 27/2026 Ps 120–124, UU 4/2024)"
+        },
+        "maternity_extension_months": {
+          "label": "Perpanjangan cuti melahirkan (bulan)",
+          "desc": "Bila kondisi khusus, wajib surat dokter"
+        },
+        "maternity_pay_schedule": {
+          "label": "Upah selama cuti melahirkan",
+          "desc": "Persentase upah tetap per bulan ke-n sejak mulai cuti; dipakai payroll"
+        },
+        "miscarriage_days": {
+          "label": "Istirahat keguguran (hari kalender)",
+          "desc": "Lama default; boleh sesuai surat dokter/bidan"
+        },
+        "menstrual_days": {
+          "label": "Istirahat haid (hari per siklus)",
+          "desc": "Hari pertama dan kedua haid, upah penuh"
+        },
+        "long_sick_pay_schedule": {
+          "label": "Upah selama sakit berkepanjangan",
+          "desc": "Persentase upah tetap per bulan ke-n sejak mulai episode sakit (PP Kemika Pasal 12 ayat 6); dipakai payroll"
         }
       },
       "fine": {
@@ -2257,6 +2307,38 @@
           "label": "Tabel bulan upah UPMK per masa kerja",
           "desc": "Masa kerja ≥ N tahun penuh → N bulan upah (uang penghargaan masa kerja)"
         }
+      },
+      "compensation.separation_pay_table": {
+        "label": "Tabel uang pisah",
+        "desc": "Masa kerja minimal (tahun) → bulan upah tetap. Mengundurkan diri 1×, mangkir 5 hari dikali persentase di bawah (PP Pasal 34–35)."
+      },
+      "compensation.separation_pay_absent_percent": {
+        "label": "Uang pisah untuk mangkir 5 hari (%)",
+        "desc": "Persentase uang pisah untuk PHK karena mangkir 5 hari kerja berturut-turut."
+      },
+      "overtime.max_hours_holiday": {
+        "label": "Jam lembur maksimal hari istirahat/libur",
+        "desc": "Untuk minggu kerja 5 hari (UU 27/2026: 12 jam). Minggu kerja 6 hari otomatis 1 jam lebih sedikit. Cuti bersama dihitung hari kerja biasa."
+      },
+      "discipline.written_warning_at": {
+        "label": "Teguran tertulis pada kejadian ke-",
+        "desc": "Bila denda aktif: urutan pelanggaran dalam periode payroll yang tidak didenda (batas denda tercapai) dan mendapat teguran tertulis."
+      },
+      "discipline.sp1_at": {
+        "label": "SP1 pada kejadian ke-",
+        "desc": "Urutan pelanggaran dalam periode payroll yang mendapat SP1 (bila tidak didenda). SP naik satu tingkat dari SP yang masih aktif."
+      },
+      "discipline.sp2_at": {
+        "label": "SP2 pada kejadian ke-",
+        "desc": "Urutan pelanggaran dalam periode payroll yang mendapat SP2 (bila tidak didenda)."
+      },
+      "discipline.sp3_at": {
+        "label": "SP3 pada kejadian ke-",
+        "desc": "Urutan pelanggaran dalam periode payroll yang mendapat SP3 (bila tidak didenda)."
+      },
+      "discipline.sp_valid_months": {
+        "label": "Masa berlaku SP (bulan)",
+        "desc": "SP yang diterbitkan dalam jangka ini dianggap masih aktif untuk kenaikan tingkat SP berikutnya."
       }
     }
   },
@@ -2334,7 +2416,9 @@
     "line": {
       "mangkir": "Potongan tidak masuk kerja ({{days}} hari)",
       "izin_tanpa_upah": "Izin tanpa upah ({{days}} hari, {{hours}} jam)",
-      "koreksi_mangkir": "Koreksi mangkir periode {{period}} ({{days}} hari)"
+      "koreksi_mangkir": "Koreksi mangkir periode {{period}} ({{days}} hari)",
+      "cuti_melahirkan": "Penyesuaian upah cuti melahirkan bulan ke-{{months}} ({{percents}})",
+      "sakit_berkepanjangan": "Penyesuaian upah sakit berkepanjangan (bulan ke-{{months}}, {{percents}})"
     },
     "preview": {
       "button": "Pratinjau mangkir",
@@ -2601,6 +2685,122 @@
       "label": "Darurat / keadaan memaksa",
       "noAttachment": "belum ada lampiran bukti",
       "failed": "Kategori gagal disimpan"
+    }
+  },
+  "longLeave": {
+    "option": "Istirahat Panjang (sisa {{n}} hari kalender)",
+    "totalCalendar": "Total: {{n}} hari kalender (akhir pekan & libur tetap terhitung), upah penuh",
+    "status": {
+      "active": "Aktif",
+      "used": "Sudah diambil",
+      "expired": "Hangus",
+      "deferred": "Ditunda"
+    },
+    "card": {
+      "title": "Istirahat Panjang",
+      "remaining": "Sisa {{remaining}} dari {{total}} hari kalender",
+      "pending": "{{n}} hari masih menunggu persetujuan",
+      "window": "Bisa diambil {{from}} s.d. {{until}}",
+      "note": "Upah penuh. Mengambil istirahat panjang menggugurkan cuti tahunan pada tahun pengambilannya (UU 27/2026 Ps 118 ayat 4)."
+    },
+    "confirm": {
+      "title": "Cuti tahunan akan gugur",
+      "desc": "Mengambil istirahat panjang menggugurkan sisa cuti tahunan {{year}} ({{n}} hari). Lanjutkan?",
+      "cancel": "Batal",
+      "ok": "Lanjutkan"
+    },
+    "errors": {
+      "notice": "Istirahat panjang diajukan paling lambat {{n}} hari kalender sebelumnya.",
+      "remaining": "Sisa hak istirahat panjang tidak cukup. Sisa: {{n}} hari kalender.",
+      "split": "Istirahat panjang hanya boleh diambil maksimal {{n}} kali.",
+      "ISTIRAHAT_PANJANG_BELUM_BERLAKU": "Istirahat panjang belum berlaku untuk tanggal tersebut.",
+      "ISTIRAHAT_PANJANG_TIDAK_ADA_HAK": "Anda belum memiliki hak istirahat panjang yang aktif.",
+      "ISTIRAHAT_PANJANG_DI_LUAR_MASA_HAK": "Tanggal istirahat panjang harus di dalam masa berlaku hak.",
+      "TANGGAL_TIDAK_VALID": "Tanggal tidak valid."
+    },
+    "report": {
+      "remaining": "Sisa Istirahat Panjang (hari)",
+      "expires": "Batas Ambil Istirahat Panjang"
+    }
+  },
+  "womenLeave": {
+    "gender": {
+      "label": "Jenis kelamin",
+      "unset": "Belum diisi",
+      "L": "Laki-laki",
+      "P": "Perempuan",
+      "hint": "Cuti melahirkan, keguguran, dan haid hanya muncul untuk karyawati."
+    },
+    "type": {
+      "cuti_melahirkan": "Cuti Melahirkan",
+      "istirahat_keguguran": "Istirahat Keguguran",
+      "istirahat_haid": "Istirahat Haid"
+    },
+    "maternity": {
+      "mode": "Jenis pengajuan",
+      "base": "Cuti melahirkan ({{n}} bulan)",
+      "extension": "Perpanjangan ({{n}} bulan, wajib surat dokter)",
+      "baseHint": "Tanggal selesai otomatis sesuai lama cuti melahirkan. Tidak memotong cuti tahunan.",
+      "extensionHint": "Perpanjangan bersambung dari cuti melahirkan yang sudah disetujui. Lampirkan surat dokter."
+    },
+    "miscarriageHint": "Default {{n}} hari kalender, boleh disesuaikan dengan surat dokter/bidan (wajib dilampirkan). Upah penuh.",
+    "menstrualHint": "Maksimal {{n}} hari per siklus, cukup pernyataan. Upah penuh.",
+    "totalCalendar": "Total: {{n}} hari kalender. Tidak memotong cuti tahunan dan tidak dihitung mangkir.",
+    "attachmentLabel": "Surat dokter/bidan",
+    "errors": {
+      "maternityMax": "Cuti melahirkan maksimal {{n}} bulan. Ajukan perpanjangan dengan surat dokter bila diperlukan.",
+      "extensionMax": "Perpanjangan cuti melahirkan maksimal {{n}} bulan.",
+      "menstrualMax": "Istirahat haid maksimal {{n}} hari per siklus.",
+      "attachment": "Lampirkan surat dokter/bidan.",
+      "KHUSUS_KARYAWATI": "Jenis cuti ini hanya untuk karyawati. Hubungi HR bila data jenis kelamin belum sesuai.",
+      "CUTI_UU27_BELUM_BERLAKU": "Jenis cuti ini belum berlaku untuk tanggal tersebut.",
+      "CUTI_MELAHIRKAN_INDUK_TIDAK_VALID": "Cuti melahirkan yang diperpanjang tidak ditemukan atau belum disetujui.",
+      "PERPANJANGAN_HARUS_BERSAMBUNG": "Perpanjangan harus dimulai sehari setelah cuti melahirkan berakhir.",
+      "PERPANJANGAN_SUDAH_DIAJUKAN": "Perpanjangan cuti melahirkan ini sudah diajukan.",
+      "PERPANJANGAN_TIDAK_BERLAKU": "Belum ada cuti melahirkan yang disetujui untuk diperpanjang.",
+      "ISTIRAHAT_HAID_BERURUTAN": "Istirahat haid untuk siklus ini sudah diajukan."
+    }
+  },
+  "longSick": {
+    "flag": {
+      "label": "Sakit berkepanjangan",
+      "hint": "Hanya admin/HR, wajib surat dokter terlampir. Pengajuan bertanda yang bersambung dihitung satu episode untuk upah bertahap.",
+      "marked": "Ditandai sakit berkepanjangan",
+      "unmarked": "Penanda sakit berkepanjangan dihapus",
+      "failed": "Gagal mengubah penanda"
+    },
+    "dashboard": {
+      "title": "Sakit berkepanjangan",
+      "desc": "Episode yang masih berjalan dan upah bulan ini",
+      "since": "Sejak {{date}}",
+      "month": "Bulan ke-{{month}} · upah {{percent}}%",
+      "approaching": "Mendekati {{n}} bulan",
+      "exceeded": "Melewati {{n}} bulan (dasar PHK, pesangon 2× / UPMK 2×)"
+    }
+  },
+  "severance": {
+    "reason": "Alasan berakhirnya hubungan kerja",
+    "reasonPlaceholder": "Pilih alasan",
+    "loading": "Memuat tabel pesangon…",
+    "annualLeaveDays": "Sisa cuti tahunan diuangkan (hari)",
+    "longLeaveDays": "Sisa istirahat panjang (hari)",
+    "travelHome": "Biaya pulang ke tempat diterima kerja (Rp)",
+    "otherRights": "Hak lain di PK/PP (Rp)",
+    "basis": "Upah tetap {{wage}} · masa kerja {{years}} tahun penuh sejak {{start}}",
+    "up": "Uang pesangon (UP)",
+    "upmk": "Uang penghargaan masa kerja (UPMK)",
+    "uph": "Uang penggantian hak (UPH)",
+    "separation": "Uang pisah",
+    "monthsWage": "bln upah",
+    "uphFormula": "{{days}} hari × upah ÷ {{divisor}} + biaya pulang + hak lain",
+    "recommended": "Rekomendasi sistem",
+    "finalAmount": "Nominal akhir dibayar (Rp)",
+    "overrideReason": "Alasan koreksi nominal",
+    "downloadPdf": "Unduh PDF rincian",
+    "errors": {
+      "amount": "Nominal akhir tidak valid",
+      "reasonRequired": "Nominal akhir berbeda dari rekomendasi, isi alasan koreksi",
+      "reasonMissing": "Pilih alasan berakhirnya hubungan kerja terlebih dahulu"
     }
   }
 }

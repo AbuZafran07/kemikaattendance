@@ -11,6 +11,7 @@
 //   BPJS, THR, dasar lembur, pesangon tetap memakai upah tetap penuh.
 // Contoh: upah tetap 5.923.000, 1 hari mangkir, pembagi 21 → round(5.923.000 ÷ 21) = 282.048.
 import { listWorkingDates, type Holiday } from "./holidays";
+import { describeReducedPay, type ReducedPayDetail } from "./leavePaySchedule";
 
 export interface DateRange {
   start: string;
@@ -201,16 +202,30 @@ export interface UnpaidWageStoredRow {
   hari_koreksi_mangkir?: number | null;
   koreksi_mangkir?: number | null;
   koreksi_mangkir_periode?: string | null;
+  /** Cuti melahirkan bulan dengan upah < 100% (UU 27/2026, leave.maternity_pay_schedule). */
+  potongan_cuti_melahirkan?: number | null;
+  hari_cuti_melahirkan_75?: number | null;
+  cuti_melahirkan_detail?: unknown;
+  /** Sakit berkepanjangan bulan ke-5 dst. (leave.long_sick_pay_schedule). */
+  potongan_sakit_berkepanjangan?: number | null;
+  hari_sakit_berkepanjangan?: number | null;
+  sakit_berkepanjangan_detail?: unknown;
 }
 
 export interface UnpaidWageLine {
-  kind: "mangkir" | "izin_tanpa_upah" | "koreksi_mangkir";
+  kind: "mangkir" | "izin_tanpa_upah" | "koreksi_mangkir" | "cuti_melahirkan" | "sakit_berkepanjangan";
   /** Nilai negatif = mengurangi penghasilan (koreksi negatif → positif, pengembalian). */
   amount: number;
   days: number;
   hours: number;
   period: string | null;
+  /** Bulan ke-n & persen upah untuk penyesuaian cuti melahirkan/sakit berkepanjangan, mis. "5–6" & "75%". */
+  months?: string;
+  percents?: string;
 }
+
+const detailRows = (v: unknown): ReducedPayDetail[] =>
+  Array.isArray(v) ? v.filter((d): d is ReducedPayDetail => !!d && typeof d === "object" && typeof (d as ReducedPayDetail).month === "number") : [];
 
 /** Baris slip "Potongan tidak masuk kerja (n hari)" dsb. Hanya baris yang bernilai. */
 export function getUnpaidWageLines(row: UnpaidWageStoredRow): UnpaidWageLine[] {
@@ -225,6 +240,14 @@ export function getUnpaidWageLines(row: UnpaidWageStoredRow): UnpaidWageLine[] {
   if (n(row.koreksi_mangkir) !== 0) {
     lines.push({ kind: "koreksi_mangkir", amount: -n(row.koreksi_mangkir), days: n(row.hari_koreksi_mangkir), hours: 0, period: row.koreksi_mangkir_periode ?? null });
   }
+  if (n(row.potongan_cuti_melahirkan) !== 0) {
+    lines.push({ kind: "cuti_melahirkan", amount: -n(row.potongan_cuti_melahirkan), days: n(row.hari_cuti_melahirkan_75), hours: 0, period: null,
+      ...describeReducedPay(detailRows(row.cuti_melahirkan_detail)) });
+  }
+  if (n(row.potongan_sakit_berkepanjangan) !== 0) {
+    lines.push({ kind: "sakit_berkepanjangan", amount: -n(row.potongan_sakit_berkepanjangan), days: n(row.hari_sakit_berkepanjangan), hours: 0, period: null,
+      ...describeReducedPay(detailRows(row.sakit_berkepanjangan_detail)) });
+  }
   return lines;
 }
 
@@ -238,6 +261,8 @@ export function formatPayrollPeriodLabel(period: string | null | undefined): str
 
 /** Label Bahasa Indonesia untuk slip PDF. */
 export function unpaidWageLineLabel(line: UnpaidWageLine): string {
+  if (line.kind === "cuti_melahirkan") return `Penyesuaian upah cuti melahirkan bulan ke-${line.months} (${line.percents})`;
+  if (line.kind === "sakit_berkepanjangan") return `Penyesuaian upah sakit berkepanjangan (bulan ke-${line.months}, ${line.percents})`;
   if (line.kind === "mangkir") return `Potongan tidak masuk kerja (${line.days} hari)`;
   // Dibuat ringkas agar muat di kolom slip PDF.
   if (line.kind === "koreksi_mangkir") return `Koreksi mangkir periode ${formatPayrollPeriodLabel(line.period).slice(0, 3)} ${line.period?.slice(0, 4) ?? ""}`.trim();

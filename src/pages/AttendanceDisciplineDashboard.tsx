@@ -11,6 +11,7 @@ import {
   Users, Clock, CheckCircle2, AlertTriangle, TrendingUp, FileWarning, Lock, ClipboardList, ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { disciplineLevelBadge, isSevereWarning } from "@/lib/fineDiscipline";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import DisciplinaryLettersCard from "@/components/DisciplinaryLettersCard";
@@ -189,8 +190,10 @@ const AttendanceDisciplineDashboard = () => {
                 <SelectContent>
                   <SelectItem value="all">Semua Level</SelectItem>
                   <SelectItem value="none">Tidak Ada</SelectItem>
+                  <SelectItem value="teguran">Teguran</SelectItem>
                   <SelectItem value="sp1">SP1</SelectItem>
                   <SelectItem value="sp2">SP2</SelectItem>
+                  <SelectItem value="sp3">SP3</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -232,8 +235,8 @@ const AttendanceDisciplineDashboard = () => {
                         <TableCell>{row.rolling_violations}</TableCell>
                         <TableCell>
                           {row.warning_level ? (
-                            <Badge variant={row.warning_level === "sp2" ? "destructive" : "secondary"}>
-                              {row.warning_level.toUpperCase()}
+                            <Badge variant={isSevereWarning(row.warning_level) ? "destructive" : "secondary"}>
+                              {disciplineLevelBadge(row.warning_level)}
                             </Badge>
                           ) : (
                             <span className="text-muted-foreground text-sm">-</span>

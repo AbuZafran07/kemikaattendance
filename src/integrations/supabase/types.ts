@@ -512,9 +512,14 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
+          discipline_level: string | null
+          fine_amount: number
+          fined: boolean
           id: string
           is_counted: boolean
           late_reason_id: string | null
+          period_end: string | null
+          period_occurrence: number | null
           source: string
           user_id: string
           violation_date: string
@@ -526,9 +531,14 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          discipline_level?: string | null
+          fine_amount?: number
+          fined?: boolean
           id?: string
           is_counted?: boolean
           late_reason_id?: string | null
+          period_end?: string | null
+          period_occurrence?: number | null
           source?: string
           user_id: string
           violation_date: string
@@ -539,9 +549,14 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          discipline_level?: string | null
+          fine_amount?: number
+          fined?: boolean
           id?: string
           is_counted?: boolean
           late_reason_id?: string | null
+          period_end?: string | null
+          period_occurrence?: number | null
           source?: string
           user_id?: string
           violation_date?: string
@@ -877,6 +892,7 @@ export type Database = {
       }
       disciplinary_actions: {
         Row: {
+          basis: string
           created_at: string
           document_url: string | null
           id: string
@@ -885,10 +901,12 @@ export type Database = {
           status: string
           user_id: string
           violation_count_at_issuance: number
+          violation_id: string | null
           warning_type: string
         }
         ComputedFields: never
         Insert: {
+          basis?: string
           created_at?: string
           document_url?: string | null
           id?: string
@@ -897,9 +915,11 @@ export type Database = {
           status?: string
           user_id: string
           violation_count_at_issuance: number
+          violation_id?: string | null
           warning_type: string
         }
         Update: {
+          basis?: string
           created_at?: string
           document_url?: string | null
           id?: string
@@ -908,6 +928,7 @@ export type Database = {
           status?: string
           user_id?: string
           violation_count_at_issuance?: number
+          violation_id?: string | null
           warning_type?: string
         }
         Relationships: []
@@ -1205,6 +1226,8 @@ export type Database = {
           pesangon_amount: number
           remaining_leave_days: number
           resign_date: string | null
+          severance_detail: Json
+          severance_reason: string | null
           status: string
           updated_at: string
           user_id: string
@@ -1223,6 +1246,8 @@ export type Database = {
           pesangon_amount?: number
           remaining_leave_days?: number
           resign_date?: string | null
+          severance_detail?: Json
+          severance_reason?: string | null
           status?: string
           updated_at?: string
           user_id: string
@@ -1240,6 +1265,8 @@ export type Database = {
           pesangon_amount?: number
           remaining_leave_days?: number
           resign_date?: string | null
+          severance_detail?: Json
+          severance_reason?: string | null
           status?: string
           updated_at?: string
           user_id?: string
@@ -1757,6 +1784,11 @@ export type Database = {
           end_date: string
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
+          long_leave_entitlement_id: string | null
+          long_sick: boolean
+          long_sick_marked_at: string | null
+          long_sick_marked_by: string | null
+          maternity_parent_id: string | null
           reason: string
           rejection_reason: string | null
           sick_letter: string | null
@@ -1783,6 +1815,11 @@ export type Database = {
           end_date: string
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
+          long_leave_entitlement_id?: string | null
+          long_sick?: boolean
+          long_sick_marked_at?: string | null
+          long_sick_marked_by?: string | null
+          maternity_parent_id?: string | null
           reason: string
           rejection_reason?: string | null
           sick_letter?: string | null
@@ -1808,6 +1845,11 @@ export type Database = {
           end_date?: string
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
+          long_leave_entitlement_id?: string | null
+          long_sick?: boolean
+          long_sick_marked_at?: string | null
+          long_sick_marked_by?: string | null
+          maternity_parent_id?: string | null
           reason?: string
           rejection_reason?: string | null
           sick_letter?: string | null
@@ -1880,6 +1922,113 @@ export type Database = {
             columns: ["payroll_period_id"]
             isOneToOne: false
             referencedRelation: "payroll_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      long_leave_entitlements: {
+        Row: {
+          annual_leave_forfeited_year: number | null
+          created_at: string
+          cycle_no: number
+          days_total: number
+          days_used: number
+          deferred_reason: string | null
+          eligible_date: string
+          expires_date: string
+          id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_leave_forfeited_year?: number | null
+          created_at?: string
+          cycle_no: number
+          days_total: number
+          days_used?: number
+          deferred_reason?: string | null
+          eligible_date: string
+          expires_date: string
+          id?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          annual_leave_forfeited_year?: number | null
+          created_at?: string
+          cycle_no?: number
+          days_total?: number
+          days_used?: number
+          deferred_reason?: string | null
+          eligible_date?: string
+          expires_date?: string
+          id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "long_leave_entitlements_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      long_leave_forfeitures: {
+        Row: {
+          created_at: string
+          days: number
+          entitlement_id: string
+          id: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          days: number
+          entitlement_id: string
+          id?: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          days?: number
+          entitlement_id?: string
+          id?: string
+          leave_request_id?: string
+          user_id?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "long_leave_forfeitures_entitlement_id_fkey"
+            columns: ["entitlement_id"]
+            isOneToOne: false
+            referencedRelation: "long_leave_entitlements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "long_leave_forfeitures_leave_request_id_fkey"
+            columns: ["leave_request_id"]
+            isOneToOne: false
+            referencedRelation: "leave_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "long_leave_forfeitures_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1965,10 +2114,15 @@ export type Database = {
           bruto_basis: string
           bruto_income: number
           created_at: string
+          cuti_melahirkan_detail: Json
           deduction_notes: string | null
+          denda_disiplin: number
+          denda_disiplin_detail: Json
+          hari_cuti_melahirkan_75: number
           hari_izin_tanpa_upah: number
           hari_koreksi_mangkir: number
           hari_mangkir: number
+          hari_sakit_berkepanjangan: number
           id: string
           insentif_kinerja: number
           insentif_penjualan: number
@@ -1981,16 +2135,20 @@ export type Database = {
           other_deduction: number
           overtime_hours: number
           overtime_total: number
+          pengembalian_denda: number
           pengembalian_employee: number
           period_id: string
           pkp: number
+          potongan_cuti_melahirkan: number
           potongan_izin_tanpa_upah: number
           potongan_mangkir: number
+          potongan_sakit_berkepanjangan: number
           pph21_mode: string
           pph21_monthly: number
           pph21_ter_rate: number | null
           ptkp_status: string
           ptkp_value: number
+          sakit_berkepanjangan_detail: Json
           take_home_pay: number
           thr: number
           tunjangan_jabatan: number
@@ -2000,9 +2158,6 @@ export type Database = {
           tunjangan_operasional: number
           tunjangan_perjalanan_dinas: number
           user_id: string
-          denda_disiplin: number
-          denda_disiplin_detail: Json
-          pengembalian_denda: number
         }
         ComputedFields: never
         Insert: {
@@ -2020,10 +2175,15 @@ export type Database = {
           bruto_basis?: string
           bruto_income?: number
           created_at?: string
+          cuti_melahirkan_detail?: Json
           deduction_notes?: string | null
+          denda_disiplin?: number
+          denda_disiplin_detail?: Json
+          hari_cuti_melahirkan_75?: number
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
+          hari_sakit_berkepanjangan?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -2036,16 +2196,20 @@ export type Database = {
           other_deduction?: number
           overtime_hours?: number
           overtime_total?: number
+          pengembalian_denda?: number
           pengembalian_employee?: number
           period_id: string
           pkp?: number
+          potongan_cuti_melahirkan?: number
           potongan_izin_tanpa_upah?: number
           potongan_mangkir?: number
+          potongan_sakit_berkepanjangan?: number
           pph21_mode?: string
           pph21_monthly?: number
           pph21_ter_rate?: number | null
           ptkp_status?: string
           ptkp_value?: number
+          sakit_berkepanjangan_detail?: Json
           take_home_pay?: number
           thr?: number
           tunjangan_jabatan?: number
@@ -2055,9 +2219,6 @@ export type Database = {
           tunjangan_operasional?: number
           tunjangan_perjalanan_dinas?: number
           user_id: string
-          denda_disiplin?: number
-          denda_disiplin_detail?: Json
-          pengembalian_denda?: number
         }
         Update: {
           allowance?: number
@@ -2074,10 +2235,15 @@ export type Database = {
           bruto_basis?: string
           bruto_income?: number
           created_at?: string
+          cuti_melahirkan_detail?: Json
           deduction_notes?: string | null
+          denda_disiplin?: number
+          denda_disiplin_detail?: Json
+          hari_cuti_melahirkan_75?: number
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
+          hari_sakit_berkepanjangan?: number
           id?: string
           insentif_kinerja?: number
           insentif_penjualan?: number
@@ -2090,16 +2256,20 @@ export type Database = {
           other_deduction?: number
           overtime_hours?: number
           overtime_total?: number
+          pengembalian_denda?: number
           pengembalian_employee?: number
           period_id?: string
           pkp?: number
+          potongan_cuti_melahirkan?: number
           potongan_izin_tanpa_upah?: number
           potongan_mangkir?: number
+          potongan_sakit_berkepanjangan?: number
           pph21_mode?: string
           pph21_monthly?: number
           pph21_ter_rate?: number | null
           ptkp_status?: string
           ptkp_value?: number
+          sakit_berkepanjangan_detail?: Json
           take_home_pay?: number
           thr?: number
           tunjangan_jabatan?: number
@@ -2109,9 +2279,6 @@ export type Database = {
           tunjangan_operasional?: number
           tunjangan_perjalanan_dinas?: number
           user_id?: string
-          denda_disiplin?: number
-          denda_disiplin_detail?: Json
-          pengembalian_denda?: number
         }
         Relationships: [
           {
@@ -2629,6 +2796,7 @@ export type Database = {
           email: string
           fcm_token: string | null
           full_name: string
+          gender: string | null
           id: string
           jabatan: string
           join_date: string
@@ -2671,6 +2839,7 @@ export type Database = {
           email: string
           fcm_token?: string | null
           full_name: string
+          gender?: string | null
           id: string
           jabatan: string
           join_date?: string
@@ -2712,6 +2881,7 @@ export type Database = {
           email?: string
           fcm_token?: string | null
           full_name?: string
+          gender?: string | null
           id?: string
           jabatan?: string
           join_date?: string
@@ -3419,6 +3589,10 @@ export type Database = {
         }
         Returns: string
       }
+      defer_long_leave: {
+        Args: { p_id: string; p_new_expires: string; p_reason: string }
+        Returns: undefined
+      }
       ensure_leave_balance: {
         Args: { p_user_id: string; p_year: number }
         Returns: undefined
@@ -3531,6 +3705,7 @@ export type Database = {
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
       grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
+      grant_long_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -3722,6 +3897,10 @@ export type Database = {
         Args: { p_category: string; p_late_reason_id: string }
         Returns: undefined
       }
+      set_long_sick_flag: {
+        Args: { p_flag: boolean; p_request_id: string }
+        Returns: undefined
+      }
       set_unlock_letter_document: {
         Args: { p_document_url: string; p_letter_id: string }
         Returns: undefined
@@ -3883,6 +4062,10 @@ export type Database = {
         | "lupa_absen"
         | "izin_khusus"
         | "izin_tanpa_upah"
+        | "istirahat_panjang"
+        | "cuti_melahirkan"
+        | "istirahat_keguguran"
+        | "istirahat_haid"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -4020,6 +4203,10 @@ export const Constants = {
         "lupa_absen",
         "izin_khusus",
         "izin_tanpa_upah",
+        "istirahat_panjang",
+        "cuti_melahirkan",
+        "istirahat_keguguran",
+        "istirahat_haid",
       ],
     },
   },

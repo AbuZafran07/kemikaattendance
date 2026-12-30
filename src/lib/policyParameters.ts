@@ -16,7 +16,8 @@ export type PolicyValueKind =
   | "grade_ranges"
   | "fine_tiers"
   | "severance_table"
-  | "tenure_months";
+  | "tenure_months"
+  | "pay_schedule";
 
 export interface PolicyParameterDefinition {
   key: string;
@@ -56,6 +57,12 @@ export interface TenureMonths {
   from_years: number;
   months: number;
 }
+/** Bulan ke-from_month s.d. to_month (null = seterusnya) sejak tanggal mulai dibayar percent% upah. */
+export interface PayScheduleTier {
+  from_month: number;
+  to_month: number | null;
+  percent: number;
+}
 export interface SeveranceRow {
   pesangon: number;
   upmk: number;
@@ -67,6 +74,7 @@ export const POLICY_GROUPS = [
   { key: "wage" },
   { key: "allowance" },
   { key: "divisor" },
+  { key: "overtime", links: ["/dashboard/settings/overtime"] },
   { key: "leave", links: ["/dashboard/settings/special-leave-types", "/dashboard/settings/leave"] },
   { key: "attendance", links: ["/dashboard/settings/work-hours", "/dashboard/settings/attendance-discipline"] },
   { key: "fine" },
@@ -217,6 +225,24 @@ export function validatePolicyValue(
         if (item.from_years < 0 || item.months < 0) return "DI_BAWAH_MINIMUM";
         if (item.from_years <= prev) return "RENTANG_TIDAK_URUT";
         prev = item.from_years;
+      }
+      return null;
+    }
+    case "pay_schedule": {
+      if (!Array.isArray(value) || value.length === 0) return "DAFTAR_KOSONG";
+      let prev: number | null = 0;
+      for (const item of value) {
+        if (prev === null) return "RENTANG_TIDAK_URUT"; // baris setelah "seterusnya"
+        if (!isPlainObject(item) || !isNumber(item.from_month) || !isNumber(item.percent)) return "HARUS_ANGKA";
+        const rawTo = item.to_month ?? null;
+        if (rawTo !== null && !isNumber(rawTo)) return "HARUS_ANGKA";
+        const to = rawTo as number | null;
+        if (!Number.isInteger(item.from_month) || (to !== null && !Number.isInteger(to))) return "HARUS_BILANGAN_BULAT";
+        if (item.from_month < 1) return "DI_BAWAH_MINIMUM";
+        if (item.percent < 0 || item.percent > 100) return "PERSEN_0_100";
+        if (item.from_month <= prev) return "RENTANG_TIDAK_URUT";
+        if (to !== null && to < item.from_month) return "RENTANG_TIDAK_URUT";
+        prev = to;
       }
       return null;
     }

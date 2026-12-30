@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ShieldAlert, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { disciplineLevelBadge, isSevereWarning } from "@/lib/fineDiscipline";
 
 interface EmployeeDisciplineSummaryProps {
   userId: string;
@@ -136,8 +137,8 @@ const EmployeeDisciplineSummary = ({ userId, accountStatus }: EmployeeDiscipline
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               {summary.activeWarnings.map((w) => (
-                <Badge key={w} variant={w === "sp2" ? "destructive" : "secondary"}>
-                  {w.toUpperCase()}
+                <Badge key={w} variant={isSevereWarning(w) ? "destructive" : "secondary"}>
+                  {disciplineLevelBadge(w)}
                 </Badge>
               ))}
               <Badge variant={accountStatus === "locked" ? "destructive" : "outline"}>

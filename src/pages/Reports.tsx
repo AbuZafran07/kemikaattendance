@@ -377,6 +377,13 @@ export default function Reports() {
         const formatCurrencyVal = (v: any) =>
           v == null || v === "" ? 0 : Number(v);
 
+        // Istirahat panjang (UU 27/2026 Ps 118): hak yang masih bisa dipakai per karyawan.
+        const { data: longLeaveRows } = await supabase
+          .from("long_leave_entitlements")
+          .select("user_id, days_total, days_used, expires_date, status")
+          .in("status", ["active", "deferred"]);
+        const longLeaveByUser = new Map((longLeaveRows || []).map((r) => [r.user_id, r]));
+
         const mapEmployee = (emp: any) => ({
           NIK: emp.nik || "-",
           "Nama Lengkap": emp.full_name || "-",
@@ -392,6 +399,11 @@ export default function Reports() {
           "Tanggal Resign": emp.status === "Resigned" && emp.resign_date ? emp.resign_date : "-",
           "Kuota Cuti Tahunan": emp.annual_leave_quota ?? 0,
           "Sisa Cuti": emp.remaining_leave ?? 0,
+          [t("longLeave.report.remaining")]: (() => {
+            const ll = longLeaveByUser.get(emp.id);
+            return ll ? Math.max(0, ll.days_total - ll.days_used) : 0;
+          })(),
+          [t("longLeave.report.expires")]: longLeaveByUser.get(emp.id)?.expires_date ?? "-",
           NPWP: emp.npwp || "-",
           "Status PTKP": emp.ptkp_status || "-",
           "Gaji Pokok": formatCurrencyVal(emp.basic_salary),

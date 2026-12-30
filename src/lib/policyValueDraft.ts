@@ -8,6 +8,7 @@ export type RegionRow = { region: string; amount: string };
 export type GradeRow = { grade: string; min: string; mid: string; max: string };
 export type FineRow = { from_occurrence: string; amount: string };
 export type TenureRow = { from_years: string; months: string };
+export type PayScheduleRow = { from_month: string; to_month: string; percent: string };
 export type SeveranceDraftRow = { reason: string; pesangon: string; upmk: string; uang_pisah: string };
 
 export type PolicyDraft =
@@ -19,7 +20,8 @@ export type PolicyDraft =
   | { kind: "grade_ranges"; rows: GradeRow[] }
   | { kind: "fine_tiers"; rows: FineRow[] }
   | { kind: "severance_table"; rows: SeveranceDraftRow[] }
-  | { kind: "tenure_months"; rows: TenureRow[] };
+  | { kind: "tenure_months"; rows: TenureRow[] }
+  | { kind: "pay_schedule"; rows: PayScheduleRow[] };
 
 /** Teks angka → number. Menerima "700.000", "700000", "1,75"; kosong → null. */
 export function parseDraftNumber(text: string, decimal = false): number | null {
@@ -85,6 +87,14 @@ export function toDraft(kind: PolicyValueKind, value: unknown): PolicyDraft {
           return { from_years: str(o.from_years), months: decStr(o.months) };
         }),
       };
+    case "pay_schedule":
+      return {
+        kind,
+        rows: (Array.isArray(value) ? value : []).map((r) => {
+          const o = obj(r);
+          return { from_month: str(o.from_month), to_month: str(o.to_month), percent: decStr(o.percent) };
+        }),
+      };
   }
 }
 
@@ -128,6 +138,13 @@ export function fromDraft(draft: PolicyDraft): unknown {
       );
     case "tenure_months":
       return draft.rows.map((r) => ({ from_years: parseDraftNumber(r.from_years), months: parseDraftNumber(r.months, true) }));
+    case "pay_schedule":
+      // Bulan akhir kosong = seterusnya (null).
+      return draft.rows.map((r) => ({
+        from_month: parseDraftNumber(r.from_month),
+        to_month: r.to_month.trim() ? parseDraftNumber(r.to_month) : null,
+        percent: parseDraftNumber(r.percent, true),
+      }));
   }
 }
 
@@ -181,6 +198,13 @@ export function formatPolicyValue(
         .map((r) => {
           const o = obj(r);
           return `≥${o.from_years} th: ${Number(o.months).toLocaleString("id-ID")} bln`;
+        })
+        .join("; ");
+    case "pay_schedule":
+      return (Array.isArray(value) ? value : [])
+        .map((r) => {
+          const o = obj(r);
+          return `bln ${o.from_month}${o.to_month == null ? "+" : o.to_month === o.from_month ? "" : `–${o.to_month}`}: ${o.percent}%`;
         })
         .join("; ");
   }

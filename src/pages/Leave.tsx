@@ -17,6 +17,9 @@ import ApprovalReasonDialog from "@/components/ApprovalReasonDialog";
 import AdminCreateLeaveDialog from "@/components/AdminCreateLeaveDialog";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
 import logger from "@/lib/logger";
+import { useTranslation } from "react-i18next";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 // Menerjemahkan pesan server dari deduct_leave_balance/block_leave_request_expired_year
 // (migration 0019) menjadi teks ramah untuk HR, tanpa menampilkan error mentah.
@@ -53,6 +56,7 @@ const Leave = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const { userRole } = useAuth();
+  const { t } = useTranslation();
   const { toast } = useToast();
   const isAdmin = userRole === "admin";
   
@@ -395,8 +399,24 @@ const Leave = () => {
       sakit: "Sakit",
       lupa_absen: "Lupa Absen",
       izin_tanpa_upah: "Izin Tanpa Upah",
+      istirahat_panjang: "Istirahat Panjang",
+      cuti_melahirkan: "Cuti Melahirkan",
+      istirahat_keguguran: "Istirahat Keguguran",
+      istirahat_haid: "Istirahat Haid",
     };
     return typeMap[type] || type;
+  };
+
+  // Sakit berkepanjangan (PP Kemika Pasal 12 ayat 6): hanya admin/HR, wajib surat dokter terlampir.
+  const toggleLongSick = async (requestId: string, flag: boolean) => {
+    const { error } = await supabase.rpc("set_long_sick_flag", { p_request_id: requestId, p_flag: flag });
+    if (error) {
+      toast({ title: t("longSick.flag.failed"), description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: t(flag ? "longSick.flag.marked" : "longSick.flag.unmarked") });
+    setDetailRequest((d) => (d && d.id === requestId ? { ...d, long_sick: flag } : d));
+    fetchLeaveRequests();
   };
 
   // Surat dokter menyusul tidak datang sampai batas: proses sebagai sakit tanpa surat (PP 2027).
@@ -660,6 +680,19 @@ const Leave = () => {
                     {detailRequest.sick_letter === "letter_pending" && detailRequest.sick_letter_due ? `, batas ${detailRequest.sick_letter_due}` : ""}
                     {detailRequest.unpaid_days > 0 ? ` · ${detailRequest.unpaid_days} hari izin tanpa upah` : ""}
                   </p>
+                  {(userRole === "admin" || userRole === "hr") && detailRequest.leave_type === "sakit" && detailRequest.attachment_url && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <Checkbox
+                        id="long-sick-flag"
+                        checked={!!detailRequest.long_sick}
+                        onCheckedChange={(v) => toggleLongSick(detailRequest.id, v === true)}
+                      />
+                      <Label htmlFor="long-sick-flag" className="text-sm">{t("longSick.flag.label")}</Label>
+                    </div>
+                  )}
+                  {(userRole === "admin" || userRole === "hr") && detailRequest.leave_type === "sakit" && (
+                    <p className="text-xs text-muted-foreground">{t("longSick.flag.hint")}</p>
+                  )}
                   {isAdmin && detailRequest.status === "pending" && detailRequest.sick_letter === "letter_pending" && (
                     <Button size="sm" variant="outline" onClick={() => markSickWithoutLetter(detailRequest.id)}>
                       Jadikan sakit tanpa surat

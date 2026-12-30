@@ -1224,6 +1224,7 @@ export type Database = {
           period_month: number
           period_year: number
           pesangon_amount: number
+          pph21_final_pesangon: number
           remaining_leave_days: number
           resign_date: string | null
           severance_detail: Json
@@ -1244,6 +1245,7 @@ export type Database = {
           period_month: number
           period_year: number
           pesangon_amount?: number
+          pph21_final_pesangon?: number
           remaining_leave_days?: number
           resign_date?: string | null
           severance_detail?: Json
@@ -1263,6 +1265,7 @@ export type Database = {
           period_month?: number
           period_year?: number
           pesangon_amount?: number
+          pph21_final_pesangon?: number
           remaining_leave_days?: number
           resign_date?: string | null
           severance_detail?: Json

@@ -2039,7 +2039,16 @@
       "fromMonth": "Dari bulan ke-",
       "toMonth": "Sampai bulan ke-",
       "percentPaid": "Upah dibayar (%)",
-      "payScheduleHint": "Kosongkan \"sampai bulan ke-\" pada baris terakhir untuk \"seterusnya\". Bulan di luar tabel dibayar 100%."
+      "payScheduleHint": "Kosongkan \"sampai bulan ke-\" pada baris terakhir untuk \"seterusnya\". Bulan di luar tabel dibayar 100%.",
+      "upTo": "Bruto sampai (Rp)",
+      "taxRate": "Tarif (%)",
+      "taxBracketsHint": "Setiap lapisan dikenai tarifnya atas bagian bruto di lapisan itu. Baris terakhir tanpa batas atas.",
+      "options": {
+        "up": "Uang pesangon (UP)",
+        "upmk": "Uang penghargaan masa kerja (UPMK)",
+        "uph": "Uang penggantian hak (UPH)",
+        "separation": "Uang pisah"
+      }
     },
     "errors": {
       "AKSES_DITOLAK": "Hanya admin atau HR yang boleh mengubah parameter kebijakan.",
@@ -2068,7 +2077,8 @@
       "RENTANG_TIDAK_URUT": "Urutan tidak benar (minimum ≤ titik tengah ≤ maksimum, kejadian naik).",
       "JENIS_TIDAK_DIKENAL": "Jenis nilai tidak dikenal.",
       "unknown": "Gagal menyimpan parameter.",
-      "MAKS_2_DESIMAL": "Maksimal 2 angka desimal (sen)."
+      "MAKS_2_DESIMAL": "Maksimal 2 angka desimal (sen).",
+      "LAPISAN_TERAKHIR_TANPA_BATAS": "Baris terakhir harus tanpa batas atas (kosongkan \"bruto sampai\")."
     },
     "payrollWarning": {
       "title": "Parameter kebijakan belum lengkap untuk periode ini",
@@ -2122,7 +2132,7 @@
       },
       "bpjs_tax": {
         "title": "BPJS & pajak",
-        "desc": "Tarif BPJS, PTKP, dan tarif PPh 21 dikelola di menunya masing-masing"
+        "desc": "PPh 21 final pesangon. Tarif BPJS, PTKP, dan tarif PPh 21 bulanan dikelola di menunya masing-masing"
       },
       "holiday": {
         "title": "Libur",
@@ -2339,6 +2349,16 @@
       "discipline.sp_valid_months": {
         "label": "Masa berlaku SP (bulan)",
         "desc": "SP yang diterbitkan dalam jangka ini dianggap masih aktif untuk kenaikan tingkat SP berikutnya."
+      },
+      "tax": {
+        "severance_final_brackets": {
+          "label": "Tarif PPh 21 final pesangon",
+          "desc": "Lapisan tarif progresif atas jumlah bruto pesangon, UPMK, dan UPH yang dibayar sekaligus (PP 68/2009). Kosongkan batas atas di baris terakhir untuk \"seterusnya\"."
+        },
+        "severance_final_components": {
+          "label": "Komponen kena PPh 21 final",
+          "desc": "Komponen final settlement yang masuk dasar PPh final. Hapus centang bila konsultan pajak menyatakan komponen tersebut dikenai PPh 21 biasa."
+        }
       }
     }
   },
@@ -2801,6 +2821,37 @@
       "amount": "Nominal akhir tidak valid",
       "reasonRequired": "Nominal akhir berbeda dari rekomendasi, isi alasan koreksi",
       "reasonMissing": "Pilih alasan berakhirnya hubungan kerja terlebih dahulu"
+    },
+    "tax": {
+      "notice": "PPh 21 final pesangon dihitung otomatis sesuai PP 68/2009. Konfirmasi ke konsultan pajak bila ada pembayaran bertahap (> 2 tahun pajak).",
+      "missing": "Tarif PPh 21 final pesangon (tax.severance_final_brackets) belum diisi untuk tanggal resign ini. Isi di Pengaturan Kebijakan → BPJS & pajak.",
+      "paidLocked": "Final settlement karyawan ini sudah dibayar dan tidak bisa diubah.",
+      "gross": "Bruto pesangon / uang pisah",
+      "base": "Dasar PPh final ({{components}})",
+      "layer": "{{from}} – {{to}} × {{rate}}% atas {{taxable}}",
+      "onwards": "seterusnya",
+      "pph": "PPh 21 final pesangon",
+      "net": "Neto diterima",
+      "save": "Simpan final settlement",
+      "components": {
+        "up": "UP",
+        "upmk": "UPMK",
+        "uph": "UPH",
+        "separation": "uang pisah"
+      }
+    },
+    "slip": {
+      "title": "Bukti potong PPh 21 final pesangon (1721-VI) — {{year}}",
+      "desc": "Terpisah dari 1721-A1. Pesangon, UPMK, dan UPH tidak digabung ke penghasilan teratur maupun PPh 21 TER.",
+      "empty": "Belum ada final settlement dengan PPh 21 final pada tahun ini.",
+      "number": "Nomor",
+      "name": "Nama",
+      "resignDate": "Tanggal resign",
+      "base": "Penghasilan bruto",
+      "tax": "PPh 21 final",
+      "status": "Status",
+      "paid": "Dibayar",
+      "pending": "Belum dibayar"
     }
   }
 }

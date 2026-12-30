@@ -23,7 +23,8 @@ export function usePolicyValueLabels() {
     () => ({
       yes: t("policyParams.editor.yes"),
       no: t("policyParams.editor.no"),
-      workType: (v: string) => t(`policyParams.editor.workTypes.${v}`, { defaultValue: v }),
+      workType: (v: string) =>
+        t(`policyParams.editor.options.${v}`, { defaultValue: t(`policyParams.editor.workTypes.${v}`, { defaultValue: v }) }),
     }),
     [t],
   );

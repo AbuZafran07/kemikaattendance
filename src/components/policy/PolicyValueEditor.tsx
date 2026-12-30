@@ -113,7 +113,7 @@ export const PolicyValueEditor = ({ draft, onChange, allowedValues, disabled }: 
                   })
                 }
               />
-              {t(`policyParams.editor.workTypes.${option}`, { defaultValue: option })}
+              {t(`policyParams.editor.options.${option}`, { defaultValue: t(`policyParams.editor.workTypes.${option}`, { defaultValue: option }) })}
             </label>
           ))}
         </div>
@@ -202,6 +202,22 @@ export const PolicyValueEditor = ({ draft, onChange, allowedValues, disabled }: 
             onChange={(rows) => onChange({ ...draft, rows })}
           />
           <p className="text-xs text-muted-foreground">{e("payScheduleHint")}</p>
+        </div>
+      );
+    case "tax_brackets":
+      return (
+        <div className="space-y-1">
+          <RowsEditor
+            rows={draft.rows}
+            disabled={disabled}
+            empty={{ up_to: "", rate: "" }}
+            fields={[
+              { name: "up_to", label: e("upTo"), numeric: true },
+              { name: "rate", label: e("taxRate"), numeric: true },
+            ]}
+            onChange={(rows) => onChange({ ...draft, rows })}
+          />
+          <p className="text-xs text-muted-foreground">{e("taxBracketsHint")}</p>
         </div>
       );
   }

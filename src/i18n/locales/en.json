@@ -2039,7 +2039,16 @@
       "fromMonth": "From month",
       "toMonth": "To month",
       "percentPaid": "Pay (%)",
-      "payScheduleHint": "Leave \"to month\" empty on the last row for \"onwards\". Months outside the table are paid 100%."
+      "payScheduleHint": "Leave \"to month\" empty on the last row for \"onwards\". Months outside the table are paid 100%.",
+      "upTo": "Gross up to (Rp)",
+      "taxRate": "Rate (%)",
+      "taxBracketsHint": "Each layer's rate applies to the part of the gross amount within that layer. The last row has no upper limit.",
+      "options": {
+        "up": "Severance pay (UP)",
+        "upmk": "Service pay (UPMK)",
+        "uph": "Compensation of rights (UPH)",
+        "separation": "Separation pay"
+      }
     },
     "errors": {
       "AKSES_DITOLAK": "Only admin or HR can change policy parameters.",
@@ -2068,7 +2077,8 @@
       "RENTANG_TIDAK_URUT": "Wrong order (minimum ≤ midpoint ≤ maximum, occurrences ascending).",
       "JENIS_TIDAK_DIKENAL": "Unknown value type.",
       "unknown": "Failed to save the parameter.",
-      "MAKS_2_DESIMAL": "At most 2 decimal places (cents)."
+      "MAKS_2_DESIMAL": "At most 2 decimal places (cents).",
+      "LAPISAN_TERAKHIR_TANPA_BATAS": "The last row must have no upper limit (leave \"gross up to\" empty)."
     },
     "payrollWarning": {
       "title": "Policy parameters are incomplete for this period",
@@ -2122,7 +2132,7 @@
       },
       "bpjs_tax": {
         "title": "BPJS & tax",
-        "desc": "BPJS rates, PTKP and PPh 21 rates are managed in their own menus"
+        "desc": "Final tax on severance. BPJS rates, PTKP and monthly PPh 21 rates are managed in their own menus"
       },
       "holiday": {
         "title": "Holidays",
@@ -2339,6 +2349,16 @@
       "discipline.sp_valid_months": {
         "label": "Warning letter validity (months)",
         "desc": "Warning letters issued within this period count as active for escalating the next letter."
+      },
+      "tax": {
+        "severance_final_brackets": {
+          "label": "Severance final tax brackets",
+          "desc": "Progressive rate layers on the gross lump-sum severance, service pay and compensation of rights (PP 68/2009). Leave the upper limit of the last row empty for \"and above\"."
+        },
+        "severance_final_components": {
+          "label": "Components subject to final tax",
+          "desc": "Final settlement components included in the final tax base. Untick a component if the tax consultant says it falls under regular PPh 21."
+        }
       }
     }
   },
@@ -2801,6 +2821,37 @@
       "amount": "Final amount is invalid",
       "reasonRequired": "The final amount differs from the recommendation; enter a reason",
       "reasonMissing": "Select the reason for termination first"
+    },
+    "tax": {
+      "notice": "Final income tax (PPh 21) on severance is calculated automatically under PP 68/2009. Check with a tax consultant if payment is spread over more than 2 tax years.",
+      "missing": "Severance final tax brackets (tax.severance_final_brackets) are not set for this resignation date. Set them in Policy Settings → BPJS & tax.",
+      "paidLocked": "This employee's final settlement has been paid and can no longer be changed.",
+      "gross": "Gross severance / separation pay",
+      "base": "Final tax base ({{components}})",
+      "layer": "{{from}} – {{to}} × {{rate}}% on {{taxable}}",
+      "onwards": "and above",
+      "pph": "Final PPh 21 on severance",
+      "net": "Net received",
+      "save": "Save final settlement",
+      "components": {
+        "up": "severance",
+        "upmk": "service pay",
+        "uph": "compensation of rights",
+        "separation": "separation pay"
+      }
+    },
+    "slip": {
+      "title": "Final PPh 21 withholding slip on severance (1721-VI) — {{year}}",
+      "desc": "Separate from 1721-A1. Severance, service pay and compensation of rights are not combined with regular income or monthly TER tax.",
+      "empty": "No final settlement with final PPh 21 in this year yet.",
+      "number": "Number",
+      "name": "Name",
+      "resignDate": "Resignation date",
+      "base": "Gross income",
+      "tax": "Final PPh 21",
+      "status": "Status",
+      "paid": "Paid",
+      "pending": "Not paid"
     }
   }
 }

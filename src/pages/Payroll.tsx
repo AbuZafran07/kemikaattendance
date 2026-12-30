@@ -2199,7 +2199,7 @@ const Payroll = () => {
 
       const { data: settlements, error } = await (supabase as any)
         .from("final_settlements")
-        .select("id, user_id, net_amount, status, pesangon_amount, loan_payoff")
+        .select("id, user_id, net_amount, status")
         .eq("status", "pending")
         .gt("net_amount", 0);
       if (error) throw error;

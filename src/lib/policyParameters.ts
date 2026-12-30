@@ -17,7 +17,8 @@ export type PolicyValueKind =
   | "fine_tiers"
   | "severance_table"
   | "tenure_months"
-  | "pay_schedule";
+  | "pay_schedule"
+  | "tax_brackets";
 
 export interface PolicyParameterDefinition {
   key: string;
@@ -63,6 +64,11 @@ export interface PayScheduleTier {
   to_month: number | null;
   percent: number;
 }
+/** Lapisan tarif progresif: jumlah bruto s.d. up_to (null = seterusnya) dikenai rate persen. */
+export interface TaxBracket {
+  up_to: number | null;
+  rate: number;
+}
 export interface SeveranceRow {
   pesangon: number;
   upmk: number;
@@ -80,6 +86,7 @@ export const POLICY_GROUPS = [
   { key: "fine" },
   { key: "contract" },
   { key: "compensation" },
+  { key: "board" },
   {
     key: "bpjs_tax",
     links: [
@@ -245,6 +252,22 @@ export function validatePolicyValue(
         prev = to;
       }
       return null;
+    }
+    case "tax_brackets": {
+      // [{up_to, rate}] urut naik; up_to null (seterusnya) wajib dan hanya di baris terakhir.
+      if (!Array.isArray(value) || value.length === 0) return "DAFTAR_KOSONG";
+      let prev: number | null = 0;
+      for (const item of value) {
+        if (prev === null) return "RENTANG_TIDAK_URUT";
+        if (!isPlainObject(item) || !isNumber(item.rate)) return "HARUS_ANGKA";
+        const rawUpTo = item.up_to ?? null;
+        if (rawUpTo !== null && !isNumber(rawUpTo)) return "HARUS_ANGKA";
+        if (rawUpTo !== null && !Number.isInteger(rawUpTo)) return "HARUS_BILANGAN_BULAT";
+        if (item.rate < 0 || item.rate > 100) return "PERSEN_0_100";
+        if (rawUpTo !== null && (rawUpTo as number) <= prev) return "RENTANG_TIDAK_URUT";
+        prev = rawUpTo as number | null;
+      }
+      return prev === null ? null : "LAPISAN_TERAKHIR_TANPA_BATAS";
     }
     default:
       return "JENIS_TIDAK_DIKENAL";

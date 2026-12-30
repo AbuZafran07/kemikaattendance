@@ -28,9 +28,10 @@ import { PkwtCompensationFields, compensationSubmitError, type PkwtCompensationV
 import { loadContractStarts } from "@/lib/contractPolicyData";
 import { parseSeveranceTable, parseTenureMonths } from "@/lib/severanceReserve";
 import {
-  computeSeverance, serviceStartDate, settlementReasonOptions, severanceOverrideError, type SettlementReason,
+  computeSettlementTax, computeSeverance, parseSeveranceTaxComponents, parseTaxBrackets, serviceStartDate, settlementReasonOptions,
+  severanceOverrideError, type SettlementReason, type SeveranceTaxComponent,
 } from "@/lib/severance";
-import type { SeveranceRow, TenureMonths } from "@/lib/policyParameters";
+import type { SeveranceRow, TaxBracket, TenureMonths } from "@/lib/policyParameters";
 import type { Json } from "@/integrations/supabase/types";
 import logo from "@/assets/logo.png";
 
@@ -158,7 +159,6 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
 
   const totalBonus = Math.max(0, pesangonAmount || 0);
   const totalDeduction = Math.max(0, loanPayoff || 0);
-  const netSettlement = totalBonus - totalDeduction;
   const availableLeaveDays = useMemo(() => {
     if (!lastWorkDate || !resignDate || parseLocalDate(lastWorkDate) > resignDate) return null;
     const day = parseLocalDate(lastWorkDate);
@@ -190,7 +190,9 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
   // ── Pesangon otomatis (UU 27/2026 Ps 232–249): rekomendasi sistem, bisa dikoreksi HR dengan alasan ──
   const [sevPolicy, setSevPolicy] = useState<{
     table: Record<string, SeveranceRow>; pesangon: TenureMonths[]; upmk: TenureMonths[]; separation: TenureMonths[]; absentPercent: number | null;
+    taxBrackets: TaxBracket[]; taxComponents: SeveranceTaxComponent[];
   } | null>(null);
+  const [existingStatus, setExistingStatus] = useState<string | null>(null);
   const [serviceStart, setServiceStart] = useState<string | null>(null);
   const [reasonLabel, setReasonLabel] = useState("");
   const [uphAnnualDays, setUphAnnualDays] = useState(0);
@@ -204,7 +206,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
     let cancelled = false;
     const d = employee.resign_date as string;
     (async () => {
-      const [table, pesangon, upmk, separation, absent, starts, longLeave] = await Promise.all([
+      const [table, pesangon, upmk, separation, absent, starts, longLeave, brackets, taxComponents, existing] = await Promise.all([
         getPolicyParameter("compensation.severance_table", d),
         getPolicyParameter("compensation.severance_pesangon_months", d),
         getPolicyParameter("compensation.severance_upmk_months", d),
@@ -212,12 +214,18 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         getPolicyParameter<number>("compensation.separation_pay_absent_percent", d),
         loadContractStarts(employee.id).catch(() => [] as string[]),
         supabase.from("long_leave_entitlements").select("days_total, days_used").eq("user_id", employee.id).in("status", ["active", "deferred"]),
+        // PPh 21 final pesangon: parameter yang berlaku pada tanggal resign (tanggal PHK).
+        getPolicyParameter("tax.severance_final_brackets", d),
+        getPolicyParameter("tax.severance_final_components", d),
+        supabase.from("final_settlements").select("status").eq("user_id", employee.id).maybeSingle(),
       ]);
       if (cancelled) return;
       setSevPolicy({
         table: parseSeveranceTable(table), pesangon: parseTenureMonths(pesangon), upmk: parseTenureMonths(upmk),
         separation: parseTenureMonths(separation), absentPercent: typeof absent === "number" ? absent : null,
+        taxBrackets: parseTaxBrackets(brackets), taxComponents: parseSeveranceTaxComponents(taxComponents),
       });
+      setExistingStatus(existing.data?.status ?? null);
       setServiceStart(serviceStartDate(employee.join_date, starts));
       setUphLongDays((longLeave.data ?? []).reduce((sum, r) => sum + Math.max(0, r.days_total - r.days_used), 0));
       setReasonLabel(""); setTravelHome(0); setOtherRights(0); setFinalAmountText(""); setOverrideReason("");
@@ -245,6 +253,17 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
   const isOverride = !!severance && Math.round(finalAmount) !== severance.total;
   const sevError = severance ? severanceOverrideError(severance.total, finalAmount, overrideReason) : null;
   useEffect(() => { setPesangonAmount(severance ? Math.max(0, Math.round(finalAmount) || 0) : 0); }, [severance, finalAmount]);
+  // PPh 21 final pesangon (PP 68/2009) atas komponen di tax.severance_final_components, memakai nominal final.
+  const taxMissing = !!sevPolicy && sevPolicy.taxBrackets.length === 0;
+  const settlementTax = useMemo(() => {
+    if (!severance || !sevPolicy || taxMissing || sevError) return null;
+    return computeSettlementTax({
+      breakdown: severance, finalAmount, taxedComponents: sevPolicy.taxComponents, brackets: sevPolicy.taxBrackets, loanPayoff: totalDeduction,
+    });
+  }, [severance, sevPolicy, taxMissing, sevError, finalAmount, totalDeduction]);
+  const pph21Final = settlementTax?.tax ?? 0;
+  const netSettlement = totalBonus - pph21Final - totalDeduction;
+  const isPaid = existingStatus === "paid";
 
   const downloadPdf = async () => {
     if (!severance || !employee?.resign_date) return;
@@ -253,7 +272,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
       employeeName: employee.full_name, nik: employee.nik, jabatan: employee.jabatan, departemen: employee.departemen,
       resignDate: employee.resign_date, periodLabel: `${MONTHS[month - 1]} ${year}`, breakdown: severance,
       finalAmount: Math.round(finalAmount), overrideReason: isOverride ? overrideReason.trim() : null,
-      loanPayoff: totalDeduction, netAmount: netSettlement,
+      loanPayoff: totalDeduction, netAmount: netSettlement, tax: settlementTax,
     }, logo);
   };
 
@@ -275,6 +294,14 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
       toast({ title: t(sevError), variant: "destructive" });
       return;
     }
+    if (isPaid) {
+      toast({ title: t("severance.tax.paidLocked"), variant: "destructive" });
+      return;
+    }
+    if (!settlementTax) {
+      toast({ title: t("severance.tax.missing"), variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       const breakdown: string[] = [
@@ -283,7 +310,8 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         `Sisa cuti ${remainingLeaveDays} hari dipakai sbg hari kerja s/d tgl resign; diuangkan di UPH: ${severance.uph.annualLeaveDays} hari cuti tahunan + ${severance.uph.longLeaveDays} hari istirahat panjang`,
         `Alasan: ${severance.reason}`,
         `Rekomendasi UP ${formatRp(severance.up.amount)} + UPMK ${formatRp(severance.upmk.amount)} + UPH ${formatRp(severance.uph.amount)} + uang pisah ${formatRp(severance.separation.amount)} = ${formatRp(severance.total)}`,
-        `Pesangon/uang pisah dibayar: ${formatRp(pesangonAmount)}`,
+        `Pesangon/uang pisah dibayar (bruto): ${formatRp(pesangonAmount)}`,
+        `PPh 21 final pesangon (PP 68/2009) atas ${formatRp(settlementTax.taxBase)}: ${formatRp(pph21Final)}`,
         ...(isOverride ? [`Koreksi HR: ${overrideReason.trim()}`] : []),
         `Pelunasan pinjaman: ${formatRp(loanPayoff)}`,
       ];
@@ -307,11 +335,24 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         loan_payoff: totalDeduction,
         remaining_leave_days: remainingLeaveDays,
         net_amount: netSettlement,
+        pph21_final_pesangon: pph21Final,
         notes: mergedNotes,
         severance_reason: severance.reason,
         severance_detail: {
           ...severance, recommended: severance.total, final_amount: pesangonAmount,
           override_reason: isOverride ? overrideReason.trim() : null,
+          tax: {
+            basis: "PP 68/2009; PMK 16/PMK.03/2010",
+            brackets: sevPolicy?.taxBrackets ?? [],
+            final_components: settlementTax.components,
+            taxed_components: settlementTax.taxedComponents,
+            tax_base: settlementTax.taxBase,
+            layers: settlementTax.layers,
+            pph21_final_pesangon: pph21Final,
+            gross: totalBonus,
+            loan_payoff: totalDeduction,
+            net: netSettlement,
+          },
         } as unknown as Json,
         status: "pending",
         created_by: user?.id ?? null,
@@ -433,7 +474,9 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
               </AlertDescription>
             </Alert>
 
-            <Alert><Info className="h-4 w-4" /><AlertDescription>PPh 21 atas pesangon dihitung terpisah (tarif khusus), konfirmasikan ke konsultan pajak sebelum dibayarkan.</AlertDescription></Alert>
+            <Alert><Info className="h-4 w-4" /><AlertDescription>{t("severance.tax.notice")}</AlertDescription></Alert>
+            {isPaid && <Alert variant="destructive"><AlertDescription>{t("severance.tax.paidLocked")}</AlertDescription></Alert>}
+            {taxMissing && <Alert variant="destructive"><AlertDescription>{t("severance.tax.missing")}</AlertDescription></Alert>}
             <div className="space-y-2">
               <Label htmlFor="last-work-date">Tanggal terakhir masuk kerja sebelum cuti</Label>
               <Input id="last-work-date" type="date" max={employee.resign_date || undefined} value={lastWorkDate} onChange={e => setLastWorkDate(e.target.value)} />
@@ -553,11 +596,27 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
 
             {/* Summary */}
             <div className="rounded-md border p-3 bg-muted/40 text-sm space-y-1">
-              <div className="flex justify-between"><span>Pesangon / uang pisah</span><span>{formatRp(pesangonAmount)}</span></div>
-              <div className="flex justify-between font-medium"><span>Total Bonus (bonus_lainnya)</span><span>{formatRp(totalBonus)}</span></div>
+              <div className="flex justify-between font-medium"><span>{t("severance.tax.gross")}</span><span>{formatRp(totalBonus)}</span></div>
+              {settlementTax && (
+                <div className="space-y-0.5 pl-2 text-xs text-muted-foreground">
+                  <div className="flex justify-between">
+                    <span>{t("severance.tax.base", { components: settlementTax.taxedComponents.map((c) => t(`severance.tax.components.${c}`)).join(", ") || "—" })}</span>
+                    <span>{formatRp(settlementTax.taxBase)}</span>
+                  </div>
+                  {settlementTax.layers.filter((l) => l.taxable > 0).map((l) => (
+                    <div key={l.from} className="flex justify-between">
+                      <span>{t("severance.tax.layer", {
+                        from: formatRp(l.from), to: l.to === null ? t("severance.tax.onwards") : formatRp(l.to), rate: l.rate, taxable: formatRp(l.taxable),
+                      })}</span>
+                      <span>{formatRp(l.tax)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex justify-between text-destructive"><span>{t("severance.tax.pph")}</span><span>− {formatRp(pph21Final)}</span></div>
               <div className="flex justify-between text-destructive"><span>Pelunasan pinjaman</span><span>− {formatRp(totalDeduction)}</span></div>
               <Separator className="my-1" />
-              <div className="flex justify-between font-semibold text-base"><span>Net Final Settlement</span><span>{formatRp(netSettlement)}</span></div>
+              <div className="flex justify-between font-semibold text-base"><span>{t("severance.tax.net")}</span><span>{formatRp(netSettlement)}</span></div>
               <Separator className="my-1" />
               <div className="flex justify-between text-sm">
                 <span>THP prorata {MONTHS[month - 1]} {year} (otomatis dari payroll)</span>
@@ -583,9 +642,9 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Batal</Button>
-          <Button onClick={handleSave} disabled={saving || loading || !resignDate || !severance || !!sevError}>
+          <Button onClick={handleSave} disabled={saving || loading || !resignDate || !severance || !!sevError || !settlementTax || isPaid}>
             {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Simpan ke Payroll Override
+            {t("severance.tax.save")}
           </Button>
         </DialogFooter>
       </DialogContent>

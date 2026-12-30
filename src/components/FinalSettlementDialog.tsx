@@ -33,6 +33,7 @@ import {
 } from "@/lib/severance";
 import type { SeveranceRow, TaxBracket, TenureMonths } from "@/lib/policyParameters";
 import type { Json } from "@/integrations/supabase/types";
+import { hasEmployeeRights } from "@/lib/employmentRelation";
 import logo from "@/assets/logo.png";
 
 interface Props {
@@ -193,6 +194,9 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
     taxBrackets: TaxBracket[]; taxComponents: SeveranceTaxComponent[];
   } | null>(null);
   const [existingStatus, setExistingStatus] = useState<string | null>(null);
+  // Komisaris (dan Direksi bila board.directors_get_employee_rights = Tidak) bukan pekerja: tanpa pesangon otomatis (0047).
+  const [directorsGetRights, setDirectorsGetRights] = useState(true);
+  const nonWorker = !!employee && !hasEmployeeRights(employee, directorsGetRights);
   const [serviceStart, setServiceStart] = useState<string | null>(null);
   const [reasonLabel, setReasonLabel] = useState("");
   const [uphAnnualDays, setUphAnnualDays] = useState(0);
@@ -206,7 +210,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
     let cancelled = false;
     const d = employee.resign_date as string;
     (async () => {
-      const [table, pesangon, upmk, separation, absent, starts, longLeave, brackets, taxComponents, existing] = await Promise.all([
+      const [table, pesangon, upmk, separation, absent, starts, longLeave, brackets, taxComponents, existing, directorsRights] = await Promise.all([
         getPolicyParameter("compensation.severance_table", d),
         getPolicyParameter("compensation.severance_pesangon_months", d),
         getPolicyParameter("compensation.severance_upmk_months", d),
@@ -218,6 +222,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         getPolicyParameter("tax.severance_final_brackets", d),
         getPolicyParameter("tax.severance_final_components", d),
         supabase.from("final_settlements").select("status").eq("user_id", employee.id).maybeSingle(),
+        getPolicyParameter<boolean>("board.directors_get_employee_rights", d).catch(() => null),
       ]);
       if (cancelled) return;
       setSevPolicy({
@@ -226,6 +231,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         taxBrackets: parseTaxBrackets(brackets), taxComponents: parseSeveranceTaxComponents(taxComponents),
       });
       setExistingStatus(existing.data?.status ?? null);
+      setDirectorsGetRights(directorsRights !== false);
       setServiceStart(serviceStartDate(employee.join_date, starts));
       setUphLongDays((longLeave.data ?? []).reduce((sum, r) => sum + Math.max(0, r.days_total - r.days_used), 0));
       setReasonLabel(""); setTravelHome(0); setOtherRights(0); setFinalAmountText(""); setOverrideReason("");
@@ -236,14 +242,14 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
   const selectedReason: SettlementReason | null = reasonOptions.find((o) => o.label === reasonLabel) ?? null;
   const settlementWage = getFullMonthlyWage(withFixedAttendanceForDate(employee || {}, fixedAttendanceActive), "basic_plus_fixed", bpjsConfig);
   const severance = useMemo(() => {
-    if (!sevPolicy || !selectedReason || !employee?.resign_date || leaveDivisor === null) return null;
+    if (nonWorker || !sevPolicy || !selectedReason || !employee?.resign_date || leaveDivisor === null) return null;
     return computeSeverance({
       fixedWage: settlementWage, serviceStart, resignDate: employee.resign_date, reason: selectedReason,
       pesangonTable: sevPolicy.pesangon, upmkTable: sevPolicy.upmk, separationTable: sevPolicy.separation,
       absentPercent: sevPolicy.absentPercent ?? 0, annualLeaveDays: uphAnnualDays, longLeaveDays: uphLongDays,
       leaveDivisor, travelHome, otherRights,
     });
-  }, [sevPolicy, selectedReason, employee?.resign_date, leaveDivisor, settlementWage, serviceStart, uphAnnualDays, uphLongDays, travelHome, otherRights]);
+  }, [nonWorker, sevPolicy, selectedReason, employee?.resign_date, leaveDivisor, settlementWage, serviceStart, uphAnnualDays, uphLongDays, travelHome, otherRights]);
   // Sisa cuti tahunan dipakai sebagai hari kerja s/d resign; yang diuangkan di UPH hanya sisa yang tidak
   // tertampung (bila tanggal terakhir masuk diisi). HR dapat mengubah jumlah harinya.
   useEffect(() => { setUphAnnualDays(leaveShortfall ? leaveShortfall.days : 0); }, [leaveShortfall?.days]);
@@ -284,6 +290,10 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
     }
     if (compError) {
       toast({ title: t(compError), variant: "destructive" });
+      return;
+    }
+    if (nonWorker) {
+      toast({ title: t("severance.nonWorker"), variant: "destructive" });
       return;
     }
     if (!severance) {
@@ -377,7 +387,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
         });
       }
 
-      if (endingContract && compRecommendation && compCtx && comp.enabled) {
+      if (endingContract && compRecommendation && compCtx && comp.enabled && !nonWorker) {
         const { error: compErr } = await supabase.rpc("record_pkwt_compensation", {
           p_employee_id: employee.id,
           p_contract_number: employee.contract_number ?? "",
@@ -487,10 +497,11 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
             <Separator />
 
             {/* Pesangon otomatis (UU 27/2026 Ps 232–249) */}
+            {nonWorker && <Alert variant="destructive"><AlertDescription>{t("severance.nonWorker")}</AlertDescription></Alert>}
             <div className="space-y-3 rounded-md border p-3">
               <div className="space-y-1">
                 <Label>{t("severance.reason")}</Label>
-                <Select value={reasonLabel} onValueChange={setReasonLabel}>
+                <Select value={reasonLabel} onValueChange={setReasonLabel} disabled={nonWorker}>
                   <SelectTrigger><SelectValue placeholder={t("severance.reasonPlaceholder")} /></SelectTrigger>
                   <SelectContent>
                     {reasonOptions.map((o) => <SelectItem key={o.label} value={o.label}>{o.label}</SelectItem>)}
@@ -552,7 +563,7 @@ export const FinalSettlementDialog = ({ open, onOpenChange, employee }: Props) =
               )}
             </div>
 
-            {endingContract && compRecommendation && compCtx && (
+            {endingContract && compRecommendation && compCtx && !nonWorker && (
               <PkwtCompensationFields
                 idPrefix="settlement-comp"
                 contractLabel={t("contract.compensation.contract", {

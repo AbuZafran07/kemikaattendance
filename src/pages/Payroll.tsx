@@ -41,6 +41,7 @@ import { loadPolicyEffectiveConfig, loadPolicyParameterSnapshot } from "@/lib/po
 import { getMissingRequiredParameters, getPayrollPeriodEndDate, requirePolicyNumber, resolvePolicyValue } from "@/lib/policyParameters";
 import { getWageScaleWarnings, previousWageFromChanges, summarizeWageWarnings, wageBaseline, type WageComponents } from "@/lib/wageScale";
 import { loadWageChangesSince, wageScalePolicyFromValues } from "@/lib/wageScaleData";
+import { loadNonWorkerIds } from "@/lib/employmentRelationData";
 import {
   calculatePayroll,
   getTaxableBruto, getEmployerBpjs, getPphLabel, isResignTaxPeriod, splitBpjsKtEmployee,
@@ -1275,7 +1276,9 @@ const Payroll = () => {
           const since = new Date(`${prevEnd}T23:59:59.999+07:00`).toISOString();
           const changes = await loadWageChangesSince(since);
           const fixedWageOf = (p: WageComponents) => getFullMonthlyWage(withFixedAttendanceForDate(p, fixedAttendanceActive), "basic_plus_fixed", bpjsConfig);
-          const rows = emps.map((e) => {
+          // Komisaris (dan Direksi bila board.directors_get_employee_rights = Tidak) bukan pekerja: tanpa peringatan UMK/grade.
+          const nonWorkerIds = await loadNonWorkerIds(policyDate).catch(() => new Set<string>());
+          const rows = emps.filter((e) => !nonWorkerIds.has(e.id)).map((e) => {
             const prev = previousWageFromChanges(e, changes.filter((c) => c.employee_id === e.id), since);
             return {
               name: e.full_name,

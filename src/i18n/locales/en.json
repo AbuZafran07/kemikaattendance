@@ -2141,6 +2141,10 @@
       "overtime": {
         "title": "Overtime",
         "desc": "Overtime hour limits on rest days and holidays"
+      },
+      "board": {
+        "title": "Directors & Commissioners",
+        "desc": "Commissioners are not employees; directors' rights follow the shareholders' decision"
       }
     },
     "params": {
@@ -2359,6 +2363,12 @@
           "label": "Components subject to final tax",
           "desc": "Final settlement components included in the final tax base. Untick a component if the tax consultant says it falls under regular PPh 21."
         }
+      },
+      "board": {
+        "directors_get_employee_rights": {
+          "label": "Directors get employee rights",
+          "desc": "Yes: directors keep long leave, automatic annual leave, severance and other employee rights as today. No: treated like commissioners (not employees). Change according to the shareholders' decision."
+        }
       }
     }
   },
@@ -2480,7 +2490,8 @@
       "alreadyPermanent": "This employee is already permanent.",
       "accessDenied": "Only admin or HR can change employee contracts.",
       "raw": "{{message}}",
-      "unknown": "Something went wrong while saving the contract."
+      "unknown": "Something went wrong while saving the contract.",
+      "notWorker": "Commissioners/Directors without employee rights get no PKWT compensation."
     },
     "limit": {
       "summary": "Total PKWT after extension: {{months}} months of the {{max}}-month limit (Law No. 27 of 2026)",
@@ -2852,6 +2863,14 @@
       "status": "Status",
       "paid": "Paid",
       "pending": "Not paid"
-    }
+    },
+    "nonWorker": "This person is recorded as a Commissioner/Director without employee rights (not an employee), so there is no automatic severance, service pay, compensation of rights, separation pay or PKWT compensation."
+  },
+  "employmentRelation": {
+    "label": "Employment relation",
+    "pekerja": "Employee",
+    "direksi": "Director",
+    "komisaris": "Commissioner (not an employee)",
+    "hint": "Commissioners get no statutory employee rights (long leave, automatic annual leave, absence/fines/warning letters, severance, PKWT compensation). Directors follow Policy Settings → Directors & Commissioners."
   }
 }

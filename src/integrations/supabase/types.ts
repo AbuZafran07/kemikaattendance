@@ -1941,6 +1941,7 @@ export type Database = {
           expires_date: string
           id: string
           status: string
+          status_note: string | null
           updated_at: string
           user_id: string
         }
@@ -1956,6 +1957,7 @@ export type Database = {
           expires_date: string
           id?: string
           status?: string
+          status_note?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1970,6 +1972,7 @@ export type Database = {
           expires_date?: string
           id?: string
           status?: string
+          status_note?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -2797,6 +2800,7 @@ export type Database = {
           created_at: string
           departemen: string
           email: string
+          employment_relation: string
           fcm_token: string | null
           full_name: string
           gender: string | null
@@ -2840,6 +2844,7 @@ export type Database = {
           created_at?: string
           departemen: string
           email: string
+          employment_relation?: string
           fcm_token?: string | null
           full_name: string
           gender?: string | null
@@ -2882,6 +2887,7 @@ export type Database = {
           created_at?: string
           departemen?: string
           email?: string
+          employment_relation?: string
           fcm_token?: string | null
           full_name?: string
           gender?: string | null
@@ -3685,6 +3691,7 @@ export type Database = {
         Args: { p_month: string; p_user_id: string }
         Returns: number
       }
+      get_non_worker_ids: { Args: { p_date?: string }; Returns: string[] }
       get_office_locations: { Args: Record<PropertyKey, never>; Returns: Json }
       get_payroll_wage_bases: {
         Args: Record<PropertyKey, never>
@@ -3721,8 +3728,13 @@ export type Database = {
         Returns: number
       }
       is_admin_account: { Args: { p_user_id: string }; Returns: boolean }
+      is_commissioner: { Args: { p_user_id: string }; Returns: boolean }
       is_discipline_admin: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_non_worker: {
+        Args: { p_date?: string; p_user_id: string }
         Returns: boolean
       }
       is_vehicle_manager: { Args: { p_uid: string }; Returns: boolean }

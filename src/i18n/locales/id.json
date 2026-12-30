@@ -2141,6 +2141,10 @@
       "overtime": {
         "title": "Lembur",
         "desc": "Batas jam lembur hari istirahat dan libur"
+      },
+      "board": {
+        "title": "Direksi & Komisaris",
+        "desc": "Komisaris bukan pekerja; hak Direksi sesuai keputusan RUPS"
       }
     },
     "params": {
@@ -2359,6 +2363,12 @@
           "label": "Komponen kena PPh 21 final",
           "desc": "Komponen final settlement yang masuk dasar PPh final. Hapus centang bila konsultan pajak menyatakan komponen tersebut dikenai PPh 21 biasa."
         }
+      },
+      "board": {
+        "directors_get_employee_rights": {
+          "label": "Direksi mendapat hak pekerja",
+          "desc": "Ya: Direksi tetap mendapat istirahat panjang, cuti tahunan otomatis, pesangon, dan hak pekerja lain seperti saat ini. Tidak: diperlakukan sama dengan Komisaris (bukan pekerja). Ubah sesuai keputusan RUPS."
+        }
       }
     }
   },
@@ -2480,7 +2490,8 @@
       "alreadyPermanent": "Karyawan ini sudah berstatus karyawan tetap.",
       "accessDenied": "Hanya admin atau HR yang boleh mengubah kontrak karyawan.",
       "raw": "{{message}}",
-      "unknown": "Terjadi kesalahan saat menyimpan kontrak."
+      "unknown": "Terjadi kesalahan saat menyimpan kontrak.",
+      "notWorker": "Komisaris/Direksi tanpa hak pekerja tidak mendapat kompensasi PKWT."
     },
     "limit": {
       "summary": "Total masa PKWT setelah perpanjangan: {{months}} bulan dari batas {{max}} bulan (UU No. 27 Tahun 2026)",
@@ -2852,6 +2863,14 @@
       "status": "Status",
       "paid": "Dibayar",
       "pending": "Belum dibayar"
-    }
+    },
+    "nonWorker": "Karyawan ini tercatat sebagai Komisaris/Direksi tanpa hak pekerja (bukan pekerja), sehingga tidak ada pesangon, UPMK, UPH, uang pisah, atau kompensasi PKWT otomatis."
+  },
+  "employmentRelation": {
+    "label": "Hubungan kerja",
+    "pekerja": "Pekerja",
+    "direksi": "Direksi",
+    "komisaris": "Komisaris (bukan pekerja)",
+    "hint": "Komisaris tidak mendapat hak normatif pekerja (istirahat panjang, cuti tahunan otomatis, mangkir/denda/SP, pesangon, kompensasi PKWT). Direksi mengikuti Pengaturan Kebijakan → Direksi & Komisaris."
   }
 }

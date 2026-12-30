@@ -60,6 +60,8 @@ import { loadProbationPolicy, todayWib } from "@/lib/contractPolicyData";
 import { getFullMonthlyWage } from "@/lib/payrollPolicy";
 import { findGrade, getWageScaleWarnings, wageBaseline, type WageWarning } from "@/lib/wageScale";
 import { loadBpjsConfig, loadWageScalePolicy, type WageScalePolicy } from "@/lib/wageScaleData";
+import { EMPLOYMENT_RELATIONS, employmentRelationOf, hasEmployeeRights } from "@/lib/employmentRelation";
+import { getPolicyParameter } from "@/lib/policyParameterData";
 import type { BPJSRatesConfig } from "@/lib/payrollCalculation";
 
 const Employees = () => {
@@ -95,6 +97,7 @@ const Employees = () => {
     maxMonths: null, minPercent: null, umkByRegion: null,
   });
   const [wageScalePolicy, setWageScalePolicy] = useState<WageScalePolicy>({ gradeRanges: [], umkByRegion: {}, basicMinPercent: null });
+  const [directorsGetRights, setDirectorsGetRights] = useState(true);
   const [bpjsWageConfig, setBpjsWageConfig] = useState<BPJSRatesConfig | undefined>(undefined);
 
   const [formData, setFormData] = useState({
@@ -136,6 +139,7 @@ const Employees = () => {
     probation_end_date: "",
     wage_grade: "",
     gender: "",
+    employment_relation: "pekerja",
     npwp: "",
     bank_name: "",
     bank_account_number: "",
@@ -169,6 +173,9 @@ const Employees = () => {
     Promise.all([loadWageScalePolicy(todayWib()), loadBpjsConfig()])
       .then(([policy, bpjs]) => { if (!cancelled) { setWageScalePolicy(policy); setBpjsWageConfig(bpjs); } })
       .catch(() => undefined);
+    getPolicyParameter<boolean>("board.directors_get_employee_rights", todayWib())
+      .then((v) => { if (!cancelled) setDirectorsGetRights(v !== false); })
+      .catch(() => undefined);
     return () => { cancelled = true; };
   }, [isEditDialogOpen]);
 
@@ -184,6 +191,8 @@ const Employees = () => {
   /** Peringatan skala upah untuk isian form edit; akun super admin tidak dinilai. */
   const editWageWarnings = (withPrevious: boolean): WageWarning[] => {
     if (!editingEmployee || adminAccountIds.has(editingEmployee.id)) return [];
+    // Komisaris (dan Direksi bila parameter = Tidak) bukan pekerja: tanpa peringatan UMK/grade.
+    if (!hasEmployeeRights({ employment_relation: editFormData.employment_relation }, directorsGetRights)) return [];
     const prevWage = fixedWageOf(editingEmployee);
     return getWageScaleWarnings({
       fixedWage: fixedWageOf(editFormData),
@@ -492,6 +501,7 @@ const Employees = () => {
           probation_end_date: editFormData.contract_type === "contract" ? null : editFormData.probation_end_date || null,
           wage_grade: editFormData.wage_grade || null,
           gender: editFormData.gender || null,
+          employment_relation: editFormData.employment_relation || "pekerja",
           annual_leave_quota: editFormData.leave_active ? (Number(editFormData.annual_leave_quota) || 12) : 0,
           remaining_leave: editFormData.leave_active ? (Number(editFormData.remaining_leave) || 0) : 0,
           npwp: result.data.npwp || null,
@@ -561,6 +571,7 @@ const Employees = () => {
       probation_end_date: employee.probation_end_date || "",
       wage_grade: employee.wage_grade || "",
       gender: employee.gender || "",
+      employment_relation: employmentRelationOf(employee),
       npwp: employee.npwp || "",
       bank_name: employee.bank_name || "",
       bank_account_number: employee.bank_account_number || "",
@@ -618,6 +629,7 @@ const Employees = () => {
       probation_end_date: "",
       wage_grade: "",
       gender: "",
+      employment_relation: "pekerja",
       npwp: "",
       bank_name: "",
       bank_account_number: "",
@@ -1307,6 +1319,19 @@ const Employees = () => {
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">{t("womenLeave.gender.hint")}</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit_employment_relation">{t("employmentRelation.label")}</Label>
+                  <Select
+                    value={editFormData.employment_relation || "pekerja"}
+                    onValueChange={(value) => setEditFormData({ ...editFormData, employment_relation: value })}
+                  >
+                    <SelectTrigger id="edit_employment_relation"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {EMPLOYMENT_RELATIONS.map((r) => <SelectItem key={r} value={r}>{t(`employmentRelation.${r}`)}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">{t("employmentRelation.hint")}</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit_wage_grade">{t("wageScale.grade.label")}</Label>

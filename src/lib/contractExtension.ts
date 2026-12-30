@@ -240,6 +240,7 @@ const RPC_ERROR_PATTERNS: Array<[RegExp, string, (m: RegExpMatchArray) => Record
   [/KOMPENSASI_TIDAK_VALID/, "contract.errors.compensationInvalid", () => ({})],
   [/PERIODE_PAYROLL_SUDAH_FINAL/, "contract.errors.periodFinalized", () => ({})],
   [/AKUN_ADMIN_BUKAN_KARYAWAN/, "contract.errors.adminAccount", () => ({})],
+  [/BUKAN_PEKERJA/, "contract.errors.notWorker", () => ({})],
   [/TANGGAL_MULAI_TIDAK_SAMBUNG/, "contract.errors.startNotConnected", () => ({})],
   [/TANGGAL_AKHIR_TIDAK_VALID/, "contract.errors.endBeforeStart", () => ({})],
   [/DATA_KONTRAK_TIDAK_LENGKAP/, "contract.errors.incomplete", () => ({})],

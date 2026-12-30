@@ -77,11 +77,13 @@ export function computeSeveranceReserve(input: SeveranceReserveInput): Severance
 }
 
 /** Karyawan yang dicadangkan: aktif, bukan PKWT (kontrak), bukan akun super admin. */
+/** Karyawan tetap aktif; akun admin dan bukan pekerja (Komisaris, get_non_worker_ids) dikecualikan. */
 export function isReserveEligible(
   p: { id: string; status?: string | null; contract_type?: string | null },
   adminIds: ReadonlySet<string>,
+  nonWorkerIds: ReadonlySet<string> = new Set(),
 ): boolean {
-  return (p.status ?? "Active") === "Active" && p.contract_type !== "contract" && !adminIds.has(p.id);
+  return (p.status ?? "Active") === "Active" && p.contract_type !== "contract" && !adminIds.has(p.id) && !nonWorkerIds.has(p.id);
 }
 
 export function sumReserves(rows: ReadonlyArray<Pick<SeveranceReserve, "pesangon" | "upmk" | "total">>) {

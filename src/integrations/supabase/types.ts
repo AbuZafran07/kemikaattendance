@@ -1757,6 +1757,7 @@ export type Database = {
           end_date: string
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
+          long_leave_entitlement_id: string | null
           reason: string
           rejection_reason: string | null
           sick_letter: string | null
@@ -1783,6 +1784,7 @@ export type Database = {
           end_date: string
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
+          long_leave_entitlement_id?: string | null
           reason: string
           rejection_reason?: string | null
           sick_letter?: string | null
@@ -1808,6 +1810,7 @@ export type Database = {
           end_date?: string
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
+          long_leave_entitlement_id?: string | null
           reason?: string
           rejection_reason?: string | null
           sick_letter?: string | null
@@ -1880,6 +1883,113 @@ export type Database = {
             columns: ["payroll_period_id"]
             isOneToOne: false
             referencedRelation: "payroll_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      long_leave_entitlements: {
+        Row: {
+          annual_leave_forfeited_year: number | null
+          created_at: string
+          cycle_no: number
+          days_total: number
+          days_used: number
+          deferred_reason: string | null
+          eligible_date: string
+          expires_date: string
+          id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_leave_forfeited_year?: number | null
+          created_at?: string
+          cycle_no: number
+          days_total: number
+          days_used?: number
+          deferred_reason?: string | null
+          eligible_date: string
+          expires_date: string
+          id?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          annual_leave_forfeited_year?: number | null
+          created_at?: string
+          cycle_no?: number
+          days_total?: number
+          days_used?: number
+          deferred_reason?: string | null
+          eligible_date?: string
+          expires_date?: string
+          id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "long_leave_entitlements_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      long_leave_forfeitures: {
+        Row: {
+          created_at: string
+          days: number
+          entitlement_id: string
+          id: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          days: number
+          entitlement_id: string
+          id?: string
+          leave_request_id: string
+          user_id: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          days?: number
+          entitlement_id?: string
+          id?: string
+          leave_request_id?: string
+          user_id?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "long_leave_forfeitures_entitlement_id_fkey"
+            columns: ["entitlement_id"]
+            isOneToOne: false
+            referencedRelation: "long_leave_entitlements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "long_leave_forfeitures_leave_request_id_fkey"
+            columns: ["leave_request_id"]
+            isOneToOne: false
+            referencedRelation: "leave_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "long_leave_forfeitures_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3419,6 +3529,10 @@ export type Database = {
         }
         Returns: string
       }
+      defer_long_leave: {
+        Args: { p_id: string; p_new_expires: string; p_reason: string }
+        Returns: undefined
+      }
       ensure_leave_balance: {
         Args: { p_user_id: string; p_year: number }
         Returns: undefined
@@ -3531,6 +3645,7 @@ export type Database = {
       get_work_hours: { Args: Record<PropertyKey, never>; Returns: Json }
       get_work_hours_for_date: { Args: { p_date: string }; Returns: Json }
       grant_first_annual_leave: { Args: { p_today?: string }; Returns: number }
+      grant_long_leave: { Args: { p_today?: string }; Returns: number }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -3883,6 +3998,10 @@ export type Database = {
         | "lupa_absen"
         | "izin_khusus"
         | "izin_tanpa_upah"
+        | "istirahat_panjang"
+        | "cuti_melahirkan"
+        | "istirahat_keguguran"
+        | "istirahat_haid"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -4020,6 +4139,10 @@ export const Constants = {
         "lupa_absen",
         "izin_khusus",
         "izin_tanpa_upah",
+        "istirahat_panjang",
+        "cuti_melahirkan",
+        "istirahat_keguguran",
+        "istirahat_haid",
       ],
     },
   },

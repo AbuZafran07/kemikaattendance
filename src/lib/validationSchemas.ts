@@ -156,7 +156,7 @@ export const employeeEditSchema = z.object({
 });
 
 export const leaveRequestSchema = z.object({
-  leaveType: z.enum(['cuti_tahunan', 'izin', 'sakit', 'lupa_absen', 'izin_khusus', 'izin_tanpa_upah'], {
+  leaveType: z.enum(['cuti_tahunan', 'izin', 'sakit', 'lupa_absen', 'izin_khusus', 'izin_tanpa_upah', 'istirahat_panjang'], {
     required_error: 'Jenis cuti harus dipilih',
   }),
   specialLeaveTypeId: z.string().uuid().optional(),

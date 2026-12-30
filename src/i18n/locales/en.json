@@ -2186,6 +2186,22 @@
         "unpaid_leave_quota_days": {
           "label": "Unpaid leave quota (days/year)",
           "desc": "Maximum unpaid leave days per year"
+        },
+        "long_leave_years": {
+          "label": "Long leave: service multiple (years)",
+          "desc": "Long leave is granted at every multiple of this service length (Law 27/2026 Art. 118)"
+        },
+        "long_leave_days": {
+          "label": "Long leave: length (calendar days)",
+          "desc": "Length of fully paid long leave"
+        },
+        "long_leave_claim_months": {
+          "label": "Long leave: deadline to take (months)",
+          "desc": "From the grant date; expires afterwards unless deferred at the Company's written request"
+        },
+        "long_leave_split_max": {
+          "label": "Long leave: maximum splits",
+          "desc": "Long leave can be split into this many parts"
         }
       },
       "fine": {
@@ -2601,6 +2617,42 @@
       "label": "Emergency / force majeure",
       "noAttachment": "no proof attached yet",
       "failed": "Category could not be saved"
+    }
+  },
+  "longLeave": {
+    "option": "Long leave ({{n}} calendar days left)",
+    "totalCalendar": "Total: {{n}} calendar days (weekends and holidays count), full pay",
+    "status": {
+      "active": "Active",
+      "used": "Taken",
+      "expired": "Expired",
+      "deferred": "Deferred"
+    },
+    "card": {
+      "title": "Long leave",
+      "remaining": "{{remaining}} of {{total}} calendar days left",
+      "pending": "{{n}} days waiting for approval",
+      "window": "Can be taken from {{from}} to {{until}}",
+      "note": "Full pay. Taking long leave cancels your annual leave for the year you take it (Law 27/2026 Art. 118(4))."
+    },
+    "confirm": {
+      "title": "Annual leave will be cancelled",
+      "desc": "Taking long leave cancels your remaining {{year}} annual leave ({{n}} days). Continue?",
+      "cancel": "Cancel",
+      "ok": "Continue"
+    },
+    "errors": {
+      "notice": "Submit long leave at least {{n}} calendar days in advance.",
+      "remaining": "Not enough long leave left. Remaining: {{n}} calendar days.",
+      "split": "Long leave can be taken at most {{n}} times.",
+      "ISTIRAHAT_PANJANG_BELUM_BERLAKU": "Long leave does not apply on that date yet.",
+      "ISTIRAHAT_PANJANG_TIDAK_ADA_HAK": "You do not have an active long leave entitlement.",
+      "ISTIRAHAT_PANJANG_DI_LUAR_MASA_HAK": "Long leave dates must be within the entitlement period.",
+      "TANGGAL_TIDAK_VALID": "Invalid dates."
+    },
+    "report": {
+      "remaining": "Long Leave Remaining (days)",
+      "expires": "Long Leave Deadline"
     }
   }
 }

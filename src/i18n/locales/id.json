@@ -2186,6 +2186,22 @@
         "unpaid_leave_quota_days": {
           "label": "Kuota izin tanpa upah (hari/tahun)",
           "desc": "Batas hari izin tanpa upah per tahun"
+        },
+        "long_leave_years": {
+          "label": "Istirahat panjang: kelipatan masa kerja (tahun)",
+          "desc": "Hak istirahat panjang timbul setiap kelipatan masa kerja ini (UU 27/2026 Ps 118)"
+        },
+        "long_leave_days": {
+          "label": "Istirahat panjang: lama (hari kalender)",
+          "desc": "Lama istirahat panjang dengan upah penuh"
+        },
+        "long_leave_claim_months": {
+          "label": "Istirahat panjang: batas waktu ambil (bulan)",
+          "desc": "Sejak hak timbul; lewat batas hangus kecuali ditunda atas permintaan tertulis Perusahaan"
+        },
+        "long_leave_split_max": {
+          "label": "Istirahat panjang: maksimal pengambilan (kali)",
+          "desc": "Istirahat panjang boleh dipecah sebanyak ini"
         }
       },
       "fine": {
@@ -2601,6 +2617,42 @@
       "label": "Darurat / keadaan memaksa",
       "noAttachment": "belum ada lampiran bukti",
       "failed": "Kategori gagal disimpan"
+    }
+  },
+  "longLeave": {
+    "option": "Istirahat Panjang (sisa {{n}} hari kalender)",
+    "totalCalendar": "Total: {{n}} hari kalender (akhir pekan & libur tetap terhitung), upah penuh",
+    "status": {
+      "active": "Aktif",
+      "used": "Sudah diambil",
+      "expired": "Hangus",
+      "deferred": "Ditunda"
+    },
+    "card": {
+      "title": "Istirahat Panjang",
+      "remaining": "Sisa {{remaining}} dari {{total}} hari kalender",
+      "pending": "{{n}} hari masih menunggu persetujuan",
+      "window": "Bisa diambil {{from}} s.d. {{until}}",
+      "note": "Upah penuh. Mengambil istirahat panjang menggugurkan cuti tahunan pada tahun pengambilannya (UU 27/2026 Ps 118 ayat 4)."
+    },
+    "confirm": {
+      "title": "Cuti tahunan akan gugur",
+      "desc": "Mengambil istirahat panjang menggugurkan sisa cuti tahunan {{year}} ({{n}} hari). Lanjutkan?",
+      "cancel": "Batal",
+      "ok": "Lanjutkan"
+    },
+    "errors": {
+      "notice": "Istirahat panjang diajukan paling lambat {{n}} hari kalender sebelumnya.",
+      "remaining": "Sisa hak istirahat panjang tidak cukup. Sisa: {{n}} hari kalender.",
+      "split": "Istirahat panjang hanya boleh diambil maksimal {{n}} kali.",
+      "ISTIRAHAT_PANJANG_BELUM_BERLAKU": "Istirahat panjang belum berlaku untuk tanggal tersebut.",
+      "ISTIRAHAT_PANJANG_TIDAK_ADA_HAK": "Anda belum memiliki hak istirahat panjang yang aktif.",
+      "ISTIRAHAT_PANJANG_DI_LUAR_MASA_HAK": "Tanggal istirahat panjang harus di dalam masa berlaku hak.",
+      "TANGGAL_TIDAK_VALID": "Tanggal tidak valid."
+    },
+    "report": {
+      "remaining": "Sisa Istirahat Panjang (hari)",
+      "expires": "Batas Ambil Istirahat Panjang"
     }
   }
 }

@@ -55,6 +55,9 @@ Deno.serve(async (req) => {
       // Idempoten: hanya menaikkan saldo tahun berjalan yang kuotanya masih 0.
       const { error: grantLeaveError } = await supabase.rpc("grant_first_annual_leave");
       if (grantLeaveError) console.error("grant_first_annual_leave failed:", grantLeaveError);
+      // Hak istirahat panjang per kelipatan 5 tahun (migration 0040_long_leave.sql). Idempoten.
+      const { error: longLeaveError } = await supabase.rpc("grant_long_leave");
+      if (longLeaveError) console.error("grant_long_leave failed:", longLeaveError);
     } catch (leaveCronError) {
       console.error("Leave balance cron tasks failed:", leaveCronError);
     }

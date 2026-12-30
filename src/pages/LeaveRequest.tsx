@@ -22,6 +22,14 @@ import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
 import logo from "@/assets/logo.png";
 import { EmployeeBottomNav } from "@/components/EmployeeBottomNav";
 import { notifyAdmins, NotificationTemplates, formatLeaveTypeForNotification } from "@/lib/notifications";
+import { useTranslation } from "react-i18next";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { LongLeaveCard } from "@/components/leave/LongLeaveCard";
+import { useLongLeave } from "@/hooks/useLongLeave";
+import { countCalendarDays, forfeitsAnnualLeave, translateLongLeaveError } from "@/lib/longLeave";
 
 interface Holiday {
   id: string;
@@ -97,6 +105,7 @@ const describeLeaveSubmitError = (error: unknown): string => {
 
 const LeaveRequest = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { profile } = useAuth();
   const { toast } = useToast();
   const { policy, isLoading: isPolicyLoading } = useLeavePolicy();
@@ -118,6 +127,9 @@ const LeaveRequest = () => {
   >(null);
 
   const isAnnualLeaveInactive = profile?.annual_leave_quota === 0 && profile?.remaining_leave === 0;
+  // Istirahat panjang (UU 27/2026 Ps 118): hak & konfirmasi gugurnya cuti tahunan sebelum kirim.
+  const longLeave = useLongLeave(profile?.id);
+  const [forfeitConfirm, setForfeitConfirm] = useState<{ year: number; days: number; data: LeaveRequestFormData } | null>(null);
 
   const form = useForm<LeaveRequestFormData>({
     resolver: zodResolver(leaveRequestSchema),
@@ -304,6 +316,8 @@ const LeaveRequest = () => {
     countLeaveWorkingDays(start, end, holidayList);
 
   const totalDays = useMemo(() => {
+    // Istirahat panjang: hari kalender (libur & akhir pekan tetap terhitung).
+    if (leaveType === "istirahat_panjang") return countCalendarDays(startDate, endDate);
     // Izin khusus: jatah tetap per-kejadian (kalender), bukan hitungan hari kerja
     if (leaveType === "izin_khusus" && selectedSpecialType && !selectedSpecialType.manual_duration) {
       return selectedSpecialType.default_duration_days + extensionDays;
@@ -333,8 +347,8 @@ const LeaveRequest = () => {
       }
     }
 
-    // Check max consecutive days (izin khusus punya jatah tetap per-kejadian, di luar kebijakan ini)
-    if (leaveType !== "izin_khusus" && totalDays > policy.max_consecutive_days) {
+    // Check max consecutive days (izin khusus & istirahat panjang punya jatah sendiri, di luar kebijakan ini)
+    if (leaveType !== "izin_khusus" && leaveType !== "istirahat_panjang" && totalDays > policy.max_consecutive_days) {
       errors.push(`Maksimal cuti berturut-turut adalah ${policy.max_consecutive_days} hari`);
     }
 
@@ -344,6 +358,16 @@ const LeaveRequest = () => {
         errors.push("Jenis izin khusus harus dipilih");
       } else if ((selectedSpecialType.requires_document || selectedSpecialType.manual_duration) && !attachmentFile) {
         errors.push(`Lampiran dokumen pendukung wajib diunggah untuk "${selectedSpecialType.name}"`);
+      }
+    }
+
+    if (leaveType === "istirahat_panjang") {
+      const ent = longLeave?.entitlement;
+      if (!ent || !longLeave?.usableToday) {
+        errors.push(t("longLeave.errors.ISTIRAHAT_PANJANG_TIDAK_ADA_HAK"));
+      } else {
+        if (startDate < ent.eligible_date || endDate > ent.expires_date) errors.push(t("longLeave.errors.ISTIRAHAT_PANJANG_DI_LUAR_MASA_HAK"));
+        if (totalDays > longLeave.remaining) errors.push(t("longLeave.errors.remaining", { n: longLeave.remaining }));
       }
     }
 
@@ -394,7 +418,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus]);
+  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus, longLeave, t]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi
@@ -456,6 +480,19 @@ const LeaveRequest = () => {
   const quotaInfo = getQuotaInfo();
 
   const onSubmit = async (data: LeaveRequestFormData) => {
+    if (validationErrors.length === 0 && !yearBreakdownError && data.leaveType === "istirahat_panjang"
+        && forfeitsAnnualLeave(data.startDate, longLeave?.otherStartDates ?? [])) {
+      // Ps 118 ayat 4: konfirmasi sisa cuti tahunan tahun pengambilan yang akan gugur.
+      const year = Number(data.startDate.slice(0, 4));
+      const { data: preview } = await supabase.rpc("preview_leave_allocation", { p_start: data.startDate, p_end: data.startDate });
+      const row = (preview as { breakdown?: { year: number; available: number }[] } | null)?.breakdown?.find((b) => b.year === year);
+      setForfeitConfirm({ year, days: Math.max(0, row?.available ?? 0), data });
+      return;
+    }
+    await submitRequest(data);
+  };
+
+  const submitRequest = async (data: LeaveRequestFormData) => {
     if (validationErrors.length > 0) {
       toast({
         title: "Validasi Gagal",
@@ -525,9 +562,10 @@ const LeaveRequest = () => {
 
       navigate("/employee");
     } catch (error: any) {
+      const longLeaveError = translateLongLeaveError(String(error?.message ?? ""));
       toast({
         title: "Gagal Mengirim",
-        description: describeLeaveSubmitError(error),
+        description: longLeaveError ? t(longLeaveError.key, longLeaveError.values) : describeLeaveSubmitError(error),
         variant: "destructive",
       });
     } finally {
@@ -566,6 +604,8 @@ const LeaveRequest = () => {
                     </AlertDescription>
                   </Alert>
                 )}
+
+                <LongLeaveCard summary={longLeave} />
 
                 <Alert className="mb-4">
                   <Info className="h-4 w-4" />
@@ -613,6 +653,11 @@ const LeaveRequest = () => {
                               </SelectItem>
                               <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
                               <SelectItem value="izin_khusus">Izin Khusus (pernikahan, duka, dll)</SelectItem>
+                              {longLeave?.usableToday && (
+                                <SelectItem value="istirahat_panjang">
+                                  {t("longLeave.option", { n: longLeave.remaining })}
+                                </SelectItem>
+                              )}
                               {unpaidStatus?.active && (
                                 <SelectItem value="izin_tanpa_upah">
                                   Izin Tanpa Upah (Sisa: {unpaidStatus.remaining_days}/{unpaidStatus.quota_days} hari)
@@ -704,6 +749,8 @@ const LeaveRequest = () => {
                             <p className="text-xs text-muted-foreground">
                               Total: {totalDays} hari kerja (otomatis, jatah untuk jenis izin ini)
                             </p>
+                          ) : leaveType === "istirahat_panjang" ? (
+                            totalDays > 0 && <p className="text-xs text-muted-foreground">{t("longLeave.totalCalendar", { n: totalDays })}</p>
                           ) : totalDays > 0 && (
                             <p className="text-xs text-muted-foreground">
                               Total: {totalDays} hari kerja (tidak termasuk Sabtu, Minggu & libur nasional)
@@ -905,6 +952,23 @@ const LeaveRequest = () => {
           </CardContent>
         </Card>
       </div>
+
+      <AlertDialog open={!!forfeitConfirm} onOpenChange={(open) => { if (!open) setForfeitConfirm(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("longLeave.confirm.title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("longLeave.confirm.desc", { year: forfeitConfirm?.year, n: forfeitConfirm?.days })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("longLeave.confirm.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { const d = forfeitConfirm?.data; setForfeitConfirm(null); if (d) void submitRequest(d); }}>
+              {t("longLeave.confirm.ok")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <EmployeeBottomNav />
     </div>

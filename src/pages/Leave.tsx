@@ -395,6 +395,10 @@ const Leave = () => {
       sakit: "Sakit",
       lupa_absen: "Lupa Absen",
       izin_tanpa_upah: "Izin Tanpa Upah",
+      istirahat_panjang: "Istirahat Panjang",
+      cuti_melahirkan: "Cuti Melahirkan",
+      istirahat_keguguran: "Istirahat Keguguran",
+      istirahat_haid: "Istirahat Haid",
     };
     return typeMap[type] || type;
   };

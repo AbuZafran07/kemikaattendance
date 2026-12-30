@@ -1,3 +1,4 @@
+import { getFineSlipLines } from "@/lib/disciplineFine";
 import jsPDF from "jspdf";
 import { getTaxableBruto, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "./payrollCalculation";
 import { getLegacyAttendanceAllowance } from "@/lib/payrollPolicy";
@@ -86,6 +87,10 @@ export interface PayslipData extends UnpaidWageStoredRow {
   loan_deduction: number;
   other_deduction: number;
   pph21_monthly: number;
+  // Denda disiplin (PP 2027 Pasal 8) & pengembalian denda — setelah PPh 21. 0/kosong untuk payroll lama.
+  denda_disiplin?: number;
+  denda_disiplin_detail?: unknown;
+  pengembalian_denda?: number;
   // Totals
   bruto_income: number;
   bruto_basis?: string;
@@ -168,6 +173,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
   const estimateLabel = employeeBpjs.estimated ? " (perkiraan)" : "";
 
   const unpaidLines = getUnpaidWageLines(data);
+  const fineLines = getFineSlipLines(data);
 
   // Income items
   const incomeItems: [string, number][] = [
@@ -190,6 +196,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     ["Tunjangan Perjalanan Dinas", data.tunjangan_perjalanan_dinas || 0],
     ["Kompensasi PKWT", data.kompensasi_pkwt || 0],
     ["Pengembalian Employee", data.pengembalian_employee || 0],
+    ...(fineLines.refund ? [[fineLines.refund.label, fineLines.refund.amount] as [string, number]] : []),
   ];
 
   // Deduction items
@@ -200,6 +207,7 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     ["Pinjaman Karyawan", data.loan_deduction || 0],
     ["Pengembalian Company", data.other_deduction || 0],
     [getPphLabel(data.pph21_monthly), data.pph21_monthly],
+    ...(fineLines.deduction ? [[fineLines.deduction.label, fineLines.deduction.amount] as [string, number]] : []),
   ];
 
   // Section headers with green background
@@ -264,10 +272,12 @@ export async function generatePayslipPDF(data: PayslipData, logoSrc: string, bpj
     + (data.thr || 0) + (data.overtime_total || 0) + (data.insentif_kinerja || 0)
     + (data.insentif_penjualan || 0) + (data.bonus_tahunan || 0) + (data.bonus_lainnya || 0)
     + (data.pengembalian_employee || 0) + (data.tunjangan_perjalanan_dinas || 0) + (data.kompensasi_pkwt || 0)
-    + unpaidLines.reduce((sum, l) => sum + l.amount, 0);
+    + unpaidLines.reduce((sum, l) => sum + l.amount, 0)
+    + (fineLines.refund?.amount ?? 0);
 
   const totalDeduction = data.bpjs_ketenagakerjaan + data.bpjs_kesehatan
-    + (data.loan_deduction || 0) + (data.other_deduction || 0) + data.pph21_monthly;
+    + (data.loan_deduction || 0) + (data.other_deduction || 0) + data.pph21_monthly
+    + (fineLines.deduction?.amount ?? 0);
 
   doc.setFillColor(...HEADER_BG);
   doc.rect(colLeft, y, rightEnd - colLeft, 6, "F");

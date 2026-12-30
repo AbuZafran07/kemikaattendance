@@ -31,6 +31,7 @@ import {
   RotateCcw,
   Car,
   PiggyBank,
+  Gavel,
 } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,7 @@ const navigationGroups = [
       { name: "Laporan PPh 21", href: "/dashboard/reports/pph21", icon: FileText },
       { name: "Laporan BPJS", href: "/dashboard/reports/bpjs", icon: FileText },
       { name: "Cadangan Pesangon", href: "/dashboard/reports/severance-reserve", icon: PiggyBank },
+      { name: "Denda & Dana Kesejahteraan", href: "/dashboard/discipline-fines", icon: Gavel },
     ],
   },
   {

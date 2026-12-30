@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import ApprovalReasonDialog from "@/components/ApprovalReasonDialog";
 import logger from "@/lib/logger";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useTranslation } from "react-i18next";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { approveSelectedLateReasons, selectedPendingIds } from "@/lib/lateReasonApprovalSelection";
 
@@ -24,6 +25,8 @@ interface LateReasonRow {
   status: string;
   submitted_at: string;
   rejection_reason: string | null;
+  category?: string | null;
+  attachment_url?: string | null;
   profile?: { full_name: string; departemen: string | null; photo_url: string | null } | null;
   attendance?: { check_in_time: string; late_minutes: number | null } | null;
 }
@@ -38,6 +41,7 @@ const statusLabel: Record<string, { label: string; variant: "default" | "seconda
 const LateReasonApproval = () => {
   const { userRole } = useAuth();
   const { toast } = useToast();
+  const { t } = useTranslation();
   const isAdmin = userRole === "admin" || userRole === "hr";
 
   const [rows, setRows] = useState<LateReasonRow[]>([]);
@@ -67,6 +71,18 @@ const LateReasonApproval = () => {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  // Kategori darurat (keadaan memaksa) untuk denda disiplin: disetujui + lampiran bukti → tidak didenda.
+  const toggleEmergency = async (row: LateReasonRow, emergency: boolean) => {
+    const { error } = await supabase.rpc("set_late_reason_category", {
+      p_late_reason_id: row.id, p_category: emergency ? "darurat" : "biasa",
+    });
+    if (error) {
+      toast({ title: t("disciplineFine.emergency.failed"), description: error.message, variant: "destructive" });
+      return;
+    }
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, category: emergency ? "darurat" : "biasa" } : r)));
+  };
 
   const fetchLateReasons = async () => {
     setIsLoading(true);
@@ -305,6 +321,21 @@ const LateReasonApproval = () => {
                               {row.status === "rejected" && row.rejection_reason && (
                                 <p className="text-xs text-destructive mt-1">Alasan tolak: {row.rejection_reason}</p>
                               )}
+                              {isAdmin ? (
+                                <label className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
+                                  <Checkbox
+                                    checked={row.category === "darurat"}
+                                    onCheckedChange={(v) => toggleEmergency(row, v === true)}
+                                    aria-label={t("disciplineFine.emergency.label")}
+                                  />
+                                  {t("disciplineFine.emergency.label")}
+                                  {row.category === "darurat" && !row.attachment_url && (
+                                    <span className="text-amber-700 dark:text-amber-300">· {t("disciplineFine.emergency.noAttachment")}</span>
+                                  )}
+                                </label>
+                              ) : row.category === "darurat" ? (
+                                <p className="text-xs text-muted-foreground mt-1">{t("disciplineFine.emergency.label")}</p>
+                              ) : null}
                             </TableCell>
                             <TableCell>
                               <Badge variant={statusLabel[row.status]?.variant || "outline"}>

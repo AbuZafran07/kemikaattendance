@@ -2498,5 +2498,109 @@
     "dashboardTitle": "Cadangan pesangon & UPMK",
     "dashboardDesc": "{{count}} karyawan tetap, per {{date}}",
     "dashboardLink": "Lihat rincian"
+  },
+  "disciplineFine": {
+    "banner": "Aktifkan hanya setelah Peraturan Perusahaan 2027–2029 disahkan Disnaker. Denda berlaku bila parameter \"Denda aktif\" bernilai Ya pada tanggal akhir periode payroll.",
+    "capWarningTitle": "Sebagian denda tidak dipotong",
+    "capWarningDesc": "Total potongan melewati batas persen upah yang dibayarkan; sisa denda tidak dipotong untuk: {{names}}.",
+    "refundLine": "Pengembalian denda disiplin",
+    "deductionLine": "Denda disiplin ({{count}} kejadian)",
+    "type": {
+      "telat": "Terlambat",
+      "tidak_absen_pulang": "Tidak absen pulang",
+      "pulang_cepat": "Pulang cepat tanpa izin"
+    },
+    "excluded": {
+      "alasan_disetujui": "alasan disetujui",
+      "darurat": "keadaan darurat",
+      "alasan_menunggu": "alasan menunggu keputusan",
+      "diizinkan": "ada pengajuan disetujui"
+    },
+    "objection": {
+      "action": "Ajukan keberatan",
+      "title": "Keberatan atas denda",
+      "placeholder": "Jelaskan alasan keberatan (minimal 10 karakter)",
+      "hint": "Keberatan dapat diajukan dalam batas hari kerja setelah slip terbit. Bila disetujui, denda dikembalikan di payroll periode berikutnya.",
+      "submit": "Kirim keberatan",
+      "sent": "Keberatan terkirim, menunggu keputusan admin",
+      "failed": "Keberatan gagal dikirim",
+      "status": {
+        "pending": "Keberatan menunggu",
+        "approved": "Keberatan disetujui",
+        "rejected": "Keberatan ditolak"
+      }
+    },
+    "errors": {
+      "BATAS_KEBERATAN_LEWAT": "Batas pengajuan keberatan ({{days}} hari kerja setelah slip terbit) sudah lewat.",
+      "SLIP_TIDAK_DITEMUKAN": "Slip tidak ditemukan.",
+      "SLIP_BELUM_TERBIT": "Slip belum terbit (payroll belum final).",
+      "KEJADIAN_TANPA_DENDA": "Kejadian ini tidak dikenai denda.",
+      "KEBERATAN_SUDAH_DIAJUKAN": "Keberatan untuk kejadian ini sudah diajukan.",
+      "HANYA_ADMIN": "Hanya akun admin yang dapat memutuskan keberatan.",
+      "CATATAN_WAJIB": "Catatan wajib diisi saat menolak.",
+      "KEBERATAN_TIDAK_MENUNGGU": "Keberatan sudah diputuskan.",
+      "KATEGORI_TIDAK_DIKENAL": "Kategori tidak dikenal.",
+      "ALASAN_PENDEK": "Alasan keberatan minimal 10 karakter.",
+      "raw": "{{message}}"
+    },
+    "preview": {
+      "button": "Pratinjau denda",
+      "title": "Pratinjau denda disiplin periode ini",
+      "description": "Kejadian per karyawan sebelum generate payroll. Batas total potongan dari upah yang dibayarkan diterapkan saat generate.",
+      "loading": "Menghitung kejadian…",
+      "disabled": "Denda disiplin sedang nonaktif: kejadian di bawah ini hanya pratinjau dan tidak dipotong.",
+      "range": "Dihitung {{start}} s.d. {{end}}",
+      "empty": "Tidak ada kejadian disiplin pada periode ini.",
+      "employee": "Karyawan",
+      "count": "Kejadian",
+      "total": "Denda",
+      "events": "Rincian",
+      "pending": "{{count}} alasan telat masih menunggu keputusan",
+      "howToFix": "Koreksi lewat persetujuan alasan telat (tandai darurat bila ada bukti), pengajuan lupa absen, atau izin, lalu generate ulang."
+    },
+    "admin": {
+      "title": "Denda Disiplin & Dana Kesejahteraan",
+      "subtitle": "Keberatan denda dari karyawan dan rekap dana kesejahteraan karyawan.",
+      "objectionsTab": "Keberatan",
+      "objectionsDesc": "Keberatan yang disetujui dikembalikan di payroll periode berikutnya.",
+      "empty": "Belum ada keberatan.",
+      "col": {
+        "employee": "Karyawan",
+        "event": "Kejadian",
+        "amount": "Denda",
+        "reason": "Alasan keberatan",
+        "status": "Status"
+      },
+      "refunded": "Sudah dikembalikan",
+      "refundNext": "Dikembalikan di payroll berikutnya",
+      "approve": "Setujui",
+      "reject": "Tolak",
+      "adminOnly": "Keputusan keberatan hanya dapat diambil oleh akun admin.",
+      "rejectTitle": "Tolak keberatan",
+      "rejectNotes": "Alasan penolakan (wajib)",
+      "decideFailed": "Keputusan gagal disimpan",
+      "approved": "Keberatan disetujui",
+      "rejected": "Keberatan ditolak"
+    },
+    "welfare": {
+      "tab": "Dana Kesejahteraan",
+      "title": "Dana Kesejahteraan Karyawan",
+      "desc": "Total denda disiplin per periode payroll final dikurangi pengembalian, dengan saldo berjalan.",
+      "export": "Ekspor Excel",
+      "empty": "Belum ada denda pada payroll final.",
+      "col": {
+        "period": "Periode",
+        "employees": "Karyawan didenda",
+        "fines": "Denda",
+        "refunds": "Pengembalian",
+        "net": "Bersih",
+        "balance": "Saldo berjalan"
+      }
+    },
+    "emergency": {
+      "label": "Darurat / keadaan memaksa",
+      "noAttachment": "belum ada lampiran bukti",
+      "failed": "Kategori gagal disimpan"
+    }
   }
 }

@@ -1,4 +1,5 @@
 // Pengambilan data untuk mangkir & izin tanpa upah (logika di absence.ts).
+import { isAttendanceExempt } from "@/lib/employeeFilters";
 import { supabase } from "@/integrations/supabase/client";
 import type { Holiday } from "@/lib/holidays";
 import { findAbsentDates, toWibDate, unpaidLeaveInPeriod, type DateRange, type UnpaidLeaveRequest } from "@/lib/absence";
@@ -7,6 +8,7 @@ export interface AbsenceEmployee {
   id: string;
   join_date?: string | null;
   resign_date?: string | null;
+  departemen?: string | null;
 }
 
 export interface EmployeeAbsence {
@@ -95,6 +97,7 @@ export async function loadPeriodAbsence(
         lastCountableDate, holidays,
         attendanceDates: attendanceByUser.get(e.id) ?? new Set(),
         covered: coveredByUser.get(e.id) ?? [],
+        exempt: isAttendanceExempt(e.departemen ?? ""),
       }),
       unpaid: unpaidLeaveInPeriod(leavesByUser.get(e.id) ?? [], periodStart, periodEnd, holidays),
     });

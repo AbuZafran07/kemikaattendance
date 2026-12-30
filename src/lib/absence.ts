@@ -39,10 +39,13 @@ export interface AbsenceInput {
   attendanceDates: ReadonlySet<string>;
   /** Rentang pengajuan yang disetujui (semua jenis cuti/izin/sakit/lupa absen/dinas). */
   covered: readonly DateRange[];
+  /** Direksi/Komisaris (departemen BOD/Komisaris): tidak wajib absen, tidak pernah mangkir. */
+  exempt?: boolean;
 }
 
 /** Tanggal mangkir dalam periode, urut naik. */
 export function findAbsentDates(input: AbsenceInput): string[] {
+  if (input.exempt) return [];
   const start = maxDate(input.periodStart, input.joinDate);
   const end = minDate(input.periodEnd, input.resignDate, input.lastCountableDate);
   if (!start || !end || end < start) return [];

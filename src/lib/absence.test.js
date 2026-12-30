@@ -37,6 +37,11 @@ describe('findAbsentDates', () => {
     expect(findAbsentDates(base)).not.toContain('2026-12-24');
   });
 
+  test('Direksi/Komisaris dikecualikan: tidak pernah mangkir', () => {
+    expect(findAbsentDates({ ...base, exempt: true })).toEqual([]);
+    expect(findAbsentDates({ ...base, exempt: false })).toHaveLength(20);
+  });
+
   test('absensi valid dan pengajuan yang disetujui menutup hari', () => {
     const present = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31',
       '2027-01-07', '2027-01-08', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15',

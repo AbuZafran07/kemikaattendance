@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { ensureWarningLetterDocument } from "@/lib/warningLetterStorage";
 import type { WarningLetterData } from "@/lib/warningLetterPdfGenerator";
+import { disciplineLevelBadge, isSevereWarning } from "@/lib/fineDiscipline";
 
 interface DisciplinaryLettersCardProps {
   userId: string;
@@ -17,6 +18,7 @@ interface DisciplinaryLettersCardProps {
 interface ActionRow {
   id: string;
   warning_type: string;
+  basis?: string | null;
   period_month: string;
   violation_count_at_issuance: number;
   issue_date: string;
@@ -44,7 +46,7 @@ const DisciplinaryLettersCard = ({ userId, employeeName }: DisciplinaryLettersCa
     setIsLoading(true);
     const { data } = await supabase
       .from("disciplinary_actions")
-      .select("id, warning_type, period_month, violation_count_at_issuance, issue_date, status, document_url")
+      .select("id, warning_type, period_month, violation_count_at_issuance, issue_date, status, document_url, basis")
       .eq("user_id", userId)
       .order("issue_date", { ascending: false });
     setActions((data as ActionRow[]) || []);
@@ -72,6 +74,7 @@ const DisciplinaryLettersCard = ({ userId, employeeName }: DisciplinaryLettersCa
         warning_type: action.warning_type,
         period_month: action.period_month,
         violation_count_at_issuance: action.violation_count_at_issuance,
+        basis: action.basis,
         issue_date: action.issue_date,
         employee_name: profile?.full_name || employeeName || "-",
         nik: profile?.nik,
@@ -123,13 +126,13 @@ const DisciplinaryLettersCard = ({ userId, employeeName }: DisciplinaryLettersCa
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant={action.warning_type === "sp2" ? "destructive" : "secondary"}>
-                    {action.warning_type.toUpperCase()}
+                  <Badge variant={isSevereWarning(action.warning_type) ? "destructive" : "secondary"}>
+                    {disciplineLevelBadge(action.warning_type)}
                   </Badge>
                   {action.status !== "active" && <Badge variant="outline">Tidak Aktif</Badge>}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Periode {periodLabel(action.period_month)} • {action.violation_count_at_issuance} pelanggaran
+                  Periode {periodLabel(action.period_month)} • {action.basis === "fine_period" ? `kejadian ke-${action.violation_count_at_issuance}` : `${action.violation_count_at_issuance} pelanggaran`}
                 </p>
               </div>
               <Button

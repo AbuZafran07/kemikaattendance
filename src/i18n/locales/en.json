@@ -2319,6 +2319,26 @@
       "overtime.max_hours_holiday": {
         "label": "Maximum overtime hours on rest days/holidays",
         "desc": "For a 5-day work week (Law 27/2026: 12 hours). A 6-day work week is automatically 1 hour less. Collective leave counts as a normal working day."
+      },
+      "discipline.written_warning_at": {
+        "label": "Written warning at occurrence #",
+        "desc": "When fines are enabled: the occurrence within the payroll period that is not fined (fine cap reached) and receives a written warning."
+      },
+      "discipline.sp1_at": {
+        "label": "SP1 at occurrence #",
+        "desc": "Occurrence within the payroll period that receives SP1 (when not fined). Each SP escalates one level from the currently active SP."
+      },
+      "discipline.sp2_at": {
+        "label": "SP2 at occurrence #",
+        "desc": "Occurrence within the payroll period that receives SP2 (when not fined)."
+      },
+      "discipline.sp3_at": {
+        "label": "SP3 at occurrence #",
+        "desc": "Occurrence within the payroll period that receives SP3 (when not fined)."
+      },
+      "discipline.sp_valid_months": {
+        "label": "Warning letter validity (months)",
+        "desc": "Warning letters issued within this period count as active for escalating the next letter."
       }
     }
   },

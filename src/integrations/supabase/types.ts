@@ -512,9 +512,14 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
+          discipline_level: string | null
+          fine_amount: number
+          fined: boolean
           id: string
           is_counted: boolean
           late_reason_id: string | null
+          period_end: string | null
+          period_occurrence: number | null
           source: string
           user_id: string
           violation_date: string
@@ -526,9 +531,14 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          discipline_level?: string | null
+          fine_amount?: number
+          fined?: boolean
           id?: string
           is_counted?: boolean
           late_reason_id?: string | null
+          period_end?: string | null
+          period_occurrence?: number | null
           source?: string
           user_id: string
           violation_date: string
@@ -539,9 +549,14 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          discipline_level?: string | null
+          fine_amount?: number
+          fined?: boolean
           id?: string
           is_counted?: boolean
           late_reason_id?: string | null
+          period_end?: string | null
+          period_occurrence?: number | null
           source?: string
           user_id?: string
           violation_date?: string
@@ -877,6 +892,7 @@ export type Database = {
       }
       disciplinary_actions: {
         Row: {
+          basis: string
           created_at: string
           document_url: string | null
           id: string
@@ -885,10 +901,12 @@ export type Database = {
           status: string
           user_id: string
           violation_count_at_issuance: number
+          violation_id: string | null
           warning_type: string
         }
         ComputedFields: never
         Insert: {
+          basis?: string
           created_at?: string
           document_url?: string | null
           id?: string
@@ -897,9 +915,11 @@ export type Database = {
           status?: string
           user_id: string
           violation_count_at_issuance: number
+          violation_id?: string | null
           warning_type: string
         }
         Update: {
+          basis?: string
           created_at?: string
           document_url?: string | null
           id?: string
@@ -908,6 +928,7 @@ export type Database = {
           status?: string
           user_id?: string
           violation_count_at_issuance?: number
+          violation_id?: string | null
           warning_type?: string
         }
         Relationships: []

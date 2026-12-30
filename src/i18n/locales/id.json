@@ -2319,6 +2319,26 @@
       "overtime.max_hours_holiday": {
         "label": "Jam lembur maksimal hari istirahat/libur",
         "desc": "Untuk minggu kerja 5 hari (UU 27/2026: 12 jam). Minggu kerja 6 hari otomatis 1 jam lebih sedikit. Cuti bersama dihitung hari kerja biasa."
+      },
+      "discipline.written_warning_at": {
+        "label": "Teguran tertulis pada kejadian ke-",
+        "desc": "Bila denda aktif: urutan pelanggaran dalam periode payroll yang tidak didenda (batas denda tercapai) dan mendapat teguran tertulis."
+      },
+      "discipline.sp1_at": {
+        "label": "SP1 pada kejadian ke-",
+        "desc": "Urutan pelanggaran dalam periode payroll yang mendapat SP1 (bila tidak didenda). SP naik satu tingkat dari SP yang masih aktif."
+      },
+      "discipline.sp2_at": {
+        "label": "SP2 pada kejadian ke-",
+        "desc": "Urutan pelanggaran dalam periode payroll yang mendapat SP2 (bila tidak didenda)."
+      },
+      "discipline.sp3_at": {
+        "label": "SP3 pada kejadian ke-",
+        "desc": "Urutan pelanggaran dalam periode payroll yang mendapat SP3 (bila tidak didenda)."
+      },
+      "discipline.sp_valid_months": {
+        "label": "Masa berlaku SP (bulan)",
+        "desc": "SP yang diterbitkan dalam jangka ini dianggap masih aktif untuk kenaikan tingkat SP berikutnya."
       }
     }
   },

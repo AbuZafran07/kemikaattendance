@@ -1246,6 +1246,55 @@ export type Database = {
         }
         Relationships: []
       }
+      fine_objections: {
+        Row: {
+          amount: number
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_notes: string | null
+          event_date: string
+          event_type: string
+          id: string
+          payroll_id: string
+          reason: string
+          refund_period_id: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_notes?: string | null
+          event_date: string
+          event_type: string
+          id?: string
+          payroll_id: string
+          reason: string
+          refund_period_id?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_notes?: string | null
+          event_date?: string
+          event_type?: string
+          id?: string
+          payroll_id?: string
+          reason?: string
+          refund_period_id?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       geocoding_cache: {
         Row: {
           address: string
@@ -1524,6 +1573,7 @@ export type Database = {
           status: string
           submitted_at: string
           user_id: string
+          category: string
         }
         ComputedFields: never
         Insert: {
@@ -1539,6 +1589,7 @@ export type Database = {
           status?: string
           submitted_at?: string
           user_id: string
+          category?: string
         }
         Update: {
           approved_at?: string | null
@@ -1553,6 +1604,7 @@ export type Database = {
           status?: string
           submitted_at?: string
           user_id?: string
+          category?: string
         }
         Relationships: [
           {
@@ -1948,6 +2000,9 @@ export type Database = {
           tunjangan_operasional: number
           tunjangan_perjalanan_dinas: number
           user_id: string
+          denda_disiplin: number
+          denda_disiplin_detail: Json
+          pengembalian_denda: number
         }
         ComputedFields: never
         Insert: {
@@ -2000,6 +2055,9 @@ export type Database = {
           tunjangan_operasional?: number
           tunjangan_perjalanan_dinas?: number
           user_id: string
+          denda_disiplin?: number
+          denda_disiplin_detail?: Json
+          pengembalian_denda?: number
         }
         Update: {
           allowance?: number
@@ -2051,6 +2109,9 @@ export type Database = {
           tunjangan_operasional?: number
           tunjangan_perjalanan_dinas?: number
           user_id?: string
+          denda_disiplin?: number
+          denda_disiplin_detail?: Json
+          pengembalian_denda?: number
         }
         Relationships: [
           {
@@ -2185,6 +2246,7 @@ export type Database = {
           month: number
           status: string
           year: number
+          finalized_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -2193,6 +2255,7 @@ export type Database = {
           month: number
           status?: string
           year: number
+          finalized_at?: string | null
         }
         Update: {
           created_at?: string
@@ -2200,6 +2263,7 @@ export type Database = {
           month?: number
           status?: string
           year?: number
+          finalized_at?: string | null
         }
         Relationships: []
       }
@@ -3341,6 +3405,10 @@ export type Database = {
         }
         Returns: string
       }
+      decide_fine_objection: {
+        Args: { p_approve: boolean; p_id: string; p_notes?: string }
+        Returns: undefined
+      }
       defer_leave_balance: {
         Args: {
           p_days: number
@@ -3650,6 +3718,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      set_late_reason_category: {
+        Args: { p_category: string; p_late_reason_id: string }
+        Returns: undefined
+      }
       set_unlock_letter_document: {
         Args: { p_document_url: string; p_letter_id: string }
         Returns: undefined
@@ -3664,6 +3736,15 @@ export type Database = {
           days: number
           year: number
         }[]
+      }
+      submit_fine_objection: {
+        Args: {
+          p_event_date: string
+          p_event_type: string
+          p_payroll_id: string
+          p_reason: string
+        }
+        Returns: string
       }
       submit_late_reason: {
         Args: {

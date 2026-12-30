@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Copy, History, Loader2, Lock, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -246,6 +247,11 @@ export default function PolicyParameters() {
                   <CardDescription>{t(`policyParams.groups.${group.key}.desc`)}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
+                  {group.key === "fine" && (
+                    <Alert>
+                      <AlertDescription>{t("disciplineFine.banner")}</AlertDescription>
+                    </Alert>
+                  )}
                   {defs.map(renderParameter)}
                   {links.length > 0 && (
                     <div className="text-sm">

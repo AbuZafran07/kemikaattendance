@@ -98,3 +98,12 @@ test('rekonsiliasi resign K/2 2 bulan: PKP 0, terutang 0, pengembalian 15.578', 
   const totalPengembalian = 15578 + 0 - r.yearlyTax;
   expect(totalPengembalian).toBeCloseTo(15578, 6);
 });
+test('denda disiplin & pengembalian hanya mengubah take home pay setelah PPh 21', () => {
+  const base = { basicSalary:4500000, allowance:451705, overtimeTotal:0, overtimeHours:0, ptkpStatus:'TK/0', month:1, year:2027, terRates:terA, bpjsConfig:config };
+  const plain = calculatePayroll(base);
+  const fined = calculatePayroll({ ...base, fineDeduction: 75000, fineRefund: 25000 });
+  expect(fined.bruto_income).toBe(plain.bruto_income);
+  expect(fined.pph21_monthly).toBe(plain.pph21_monthly);
+  expect(fined.bpjs_ketenagakerjaan).toBe(plain.bpjs_ketenagakerjaan);
+  expect(fined.take_home_pay).toBeCloseTo(plain.take_home_pay - 50000, 6);
+});

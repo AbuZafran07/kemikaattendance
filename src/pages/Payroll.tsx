@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { pickFineFields, type FineSlipFields } from "@/lib/disciplineFine";
+import { FineDetailSection } from "@/components/payroll/FineDetailSection";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +10,10 @@ import { overtimeDayType, type Holiday } from "@/lib/holidays";
 import { computeUnpaidWageRecord, previousPayrollMonth, type UnpaidWageStoredRow } from "@/lib/absence";
 import { UnpaidWageDetailLines } from "@/components/payroll/UnpaidWageDetailLines";
 import { AbsencePreviewDialog } from "@/components/payroll/AbsencePreviewDialog";
-import { loadMangkirCorrections, loadPeriodAbsence, type EmployeeAbsence, type MangkirCorrection } from "@/lib/absenceData";
+import { FinePreviewDialog } from "@/components/payroll/FinePreviewDialog";
+import { lastCountableDateWib, loadMangkirCorrections, loadPeriodAbsence, type EmployeeAbsence, type MangkirCorrection } from "@/lib/absenceData";
+import { applyDeductionCap, computeFine, trimDetailToTotal, type FineEvent } from "@/lib/disciplineFine";
+import { fineSettingsFromValues, linkFineRefunds, loadPendingFineRefunds, loadPeriodFineEvents } from "@/lib/disciplineFineData";
 import {
   getFixedAttendanceWarning, isFixedAttendanceAllowanceActive, isLegacyAttendanceAllowanceActive,
   proratedFixedAttendance, withFixedAttendanceForDate,
@@ -24,7 +29,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Calculator, FileText, Loader2, DollarSign, Users, TrendingUp, Lock, Download, Building2, FileSpreadsheet, Printer, Landmark, AlertTriangle, Gift, Info, Search, ChevronLeft, ChevronRight, ChevronDown, Receipt } from "lucide-react";
+import type { Json } from "@/integrations/supabase/types";
+import { Calculator, FileText, Loader2, DollarSign, Users, TrendingUp, Lock, Download, Building2, FileSpreadsheet, Printer, Landmark, AlertTriangle, Gift, Info, Search, ChevronLeft, ChevronRight, ChevronDown, Receipt, Gavel } from "lucide-react";
 import { exportToExcelFile } from "@/lib/excelExport";
 import BusinessTravelVoucherExportDialog from "@/components/BusinessTravelVoucherExportDialog";
 import { usePph21DecemberExport } from "@/hooks/usePph21DecemberExport";
@@ -181,6 +187,7 @@ const Payroll = () => {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [absencePreviewOpen, setAbsencePreviewOpen] = useState(false);
+  const [finePreviewOpen, setFinePreviewOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<PayrollData | null>(null);
   const [showDeductionDialog, setShowDeductionDialog] = useState(false);
   const [showIncomeDialog, setShowIncomeDialog] = useState(false);
@@ -1312,6 +1319,23 @@ const Payroll = () => {
         });
       }
 
+      // Denda disiplin bertingkat (PP 2027 Pasal 8): hanya bila fine.enabled = true pada tanggal akhir periode
+      // (default nonaktif). Pengembalian denda dari keberatan yang disetujui dibayarkan di periode berikutnya.
+      const fineSettings = fineSettingsFromValues({
+        enabled: resolvePolicyValue(policySnapshot.versions, "fine.enabled", policyDate),
+        tiers: resolvePolicyValue(policySnapshot.versions, "fine.tiers", policyDate),
+        maxPerPeriod: resolvePolicyValue(policySnapshot.versions, "fine.max_per_period", policyDate),
+        maxPercent: resolvePolicyValue(policySnapshot.versions, "fine.max_total_deduction_percent", policyDate),
+      });
+      const finesActive = unpaidRulesActive && fineSettings.enabled;
+      const fineEventsMap = finesActive
+        ? await loadPeriodFineEvents(emps, periodStartStr, periodEndStr, lastCountableDateWib())
+        : new Map<string, FineEvent[]>();
+      const fineRefunds = unpaidRulesActive
+        ? await loadPendingFineRefunds(periodId, emps.map((e) => e.id))
+        : new Map<string, { amount: number; ids: string[] }>();
+      const fineCapSkipped: string[] = [];
+
       const payrollRecords = emps.map((empRaw: any) => {
         const emp = withFixedAttendanceForDate(empRaw, fixedAttendanceActive);
         // Calculate prorate factor for employees joining mid-period AND/OR resigning mid-period
@@ -1421,8 +1445,25 @@ const Payroll = () => {
         const terCategory = ptkpStatus.replace("/I", "");
         const terRatesForEmp = terRatesByCategory.get(terCategory) || terRatesByCategory.get(ptkpStatus) || [];
 
+        // Denda: tingkat per kejadian, batas per periode, lalu total potongan ≤ batas % upah yang dibayarkan.
+        const fine = computeFine(fineEventsMap.get(emp.id) ?? [], fineSettings.tiers, fineSettings.maxPerPeriod);
+        const fineCap = finesActive && fine.total > 0
+          ? applyDeductionCap({
+              fine: fine.total,
+              paidWage: basicSalary + fixedAllowances + attendanceAllowance + overtimeTotal - (unpaidWage?.total ?? 0),
+              loanDeduction: finalLoanDeduction,
+              otherDeduction: finalOtherDeduction,
+              maxPercent: fineSettings.maxDeductionPercent ?? 100,
+            })
+          : { applied: 0, skipped: 0 };
+        if (fineCap.skipped > 0) fineCapSkipped.push(emp.full_name);
+        const fineDetail = trimDetailToTotal(fine.detail, fineCap.applied);
+        const fineRefund = fineRefunds.get(emp.id)?.amount ?? 0;
+
         const result = calculatePayroll({
           basicSalary, allowance: totalAllowance, overtimeTotal, ptkpStatus, overtimeHours,
+          fineDeduction: fineCap.applied,
+          fineRefund,
           fixedAllowance: bpjsFixedAllowance,
           loanDeduction: finalLoanDeduction,
           otherDeduction: finalOtherDeduction,
@@ -1468,11 +1509,22 @@ const Payroll = () => {
           hari_koreksi_mangkir: unpaidWage?.hari_koreksi_mangkir ?? 0,
           koreksi_mangkir: unpaidWage?.koreksi_mangkir ?? 0,
           koreksi_mangkir_periode: unpaidWage && unpaidWage.koreksi_mangkir !== 0 ? mangkirCorrection?.period ?? null : null,
+          denda_disiplin: fineCap.applied,
+          denda_disiplin_detail: fineDetail as unknown as Json,
+          pengembalian_denda: fineRefund,
         };
       });
 
+      if (fineCapSkipped.length > 0) {
+        toast({
+          title: t("disciplineFine.capWarningTitle"),
+          description: t("disciplineFine.capWarningDesc", { names: fineCapSkipped.join(", ") }),
+        });
+      }
+
       const { error: insertError } = await supabase.from("payroll").insert(payrollRecords);
       if (insertError) throw insertError;
+      await linkFineRefunds(periodId, [...fineRefunds.values()].flatMap((r) => r.ids));
 
       // Schedule loan installments for this period (NOT yet paid).
       // They will be marked "paid" and decrement loan counters only when payroll is finalized.
@@ -1749,6 +1801,7 @@ const Payroll = () => {
 
     const { generatePayslipPDF } = await import("@/lib/payslipPdfGenerator");
     await generatePayslipPDF({
+      ...pickFineFields(item as FineSlipFields),
       employee_name: item.employee_name || "-",
       nik: item.nik || "-",
       jabatan: item.jabatan || "-",
@@ -2402,6 +2455,10 @@ const Payroll = () => {
               <Users className="h-3.5 w-3.5" />
               {t("unpaidWage.preview.button")}
             </Button>
+            <Button variant="outline" size="sm" onClick={() => setFinePreviewOpen(true)} disabled={period?.status === "finalized"} className="gap-1.5">
+              <Gavel className="h-3.5 w-3.5" />
+              {t("disciplineFine.preview.button")}
+            </Button>
             <Button variant="outline" size="sm" onClick={openDeductionDialog} disabled={period?.status === "finalized"} className="gap-1.5">
               <FileText className="h-3.5 w-3.5" /> {t("payrollPage.actions.deductions")}
             </Button>
@@ -2790,6 +2847,8 @@ const Payroll = () => {
                   <span className="text-muted-foreground text-xs">{t("payrollPage.detail.jkm")}</span>
                   <span className="text-right text-xs">{formatRupiah(detailItem.bpjs_jkm_employer)}</span>
                 </div>
+
+                <FineDetailSection row={detailItem as unknown as FineSlipFields & { id: string }} />
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <span className="text-base font-bold">{t("payrollPage.detail.thp")}</span>
@@ -3567,6 +3626,7 @@ const Payroll = () => {
       </Tabs>
 
       <AbsencePreviewDialog open={absencePreviewOpen} onOpenChange={setAbsencePreviewOpen} month={selectedMonth} year={selectedYear} />
+      <FinePreviewDialog open={finePreviewOpen} onOpenChange={setFinePreviewOpen} month={selectedMonth} year={selectedYear} />
       <UnlockPayrollDialog
         open={showUnlockDialog}
         onOpenChange={setShowUnlockDialog}

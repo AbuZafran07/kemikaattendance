@@ -304,6 +304,10 @@ export interface PayrollInput {
   // Upah tidak dibayar (PP 2027): potongan mangkir + izin tanpa upah + koreksi mangkir.
   // Mengurangi bruto & netto (dasar PPh 21), TIDAK mengurangi dasar BPJS. Lihat src/lib/absence.ts.
   unpaidWageDeduction?: number;
+  // Denda disiplin (PP 2027 Pasal 8) & pengembalian denda dari keberatan yang disetujui:
+  // dipotong/ditambahkan pada take home pay SETELAH PPh 21 — bukan bruto, dasar BPJS, THR, atau lembur.
+  fineDeduction?: number;
+  fineRefund?: number;
   // TER support
   month?: number; // 1-12
   year?: number;
@@ -459,8 +463,9 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     pph21Mode = "progressive";
   }
 
-  // THP = Netto - PPh21 - Pinjaman - Potongan Lain (no rounding, keep decimal like Excel)
-  const takeHomePay = nettoIncome - pph21Monthly - loanDeduction - otherDeduction;
+  // THP = Netto - PPh21 - Pinjaman - Potongan Lain - Denda + Pengembalian denda (no rounding, keep decimal like Excel)
+  const takeHomePay = nettoIncome - pph21Monthly - loanDeduction - otherDeduction
+    - (Number(input.fineDeduction) || 0) + (Number(input.fineRefund) || 0);
 
   return {
     basic_salary: basicSalary,

@@ -2498,5 +2498,109 @@
     "dashboardTitle": "Severance & long-service reserve",
     "dashboardDesc": "{{count}} permanent employees, as of {{date}}",
     "dashboardLink": "View details"
+  },
+  "disciplineFine": {
+    "banner": "Enable only after the 2027–2029 Company Regulation is ratified by the Manpower Office. Fines apply when the \"Fines enabled\" parameter is Yes on the payroll period end date.",
+    "capWarningTitle": "Some fines were not deducted",
+    "capWarningDesc": "Total deductions exceed the allowed share of paid wages; the remaining fine was not deducted for: {{names}}.",
+    "refundLine": "Discipline fine refund",
+    "deductionLine": "Discipline fine ({{count}} incidents)",
+    "type": {
+      "telat": "Late",
+      "tidak_absen_pulang": "No check-out",
+      "pulang_cepat": "Left early without permission"
+    },
+    "excluded": {
+      "alasan_disetujui": "reason approved",
+      "darurat": "emergency",
+      "alasan_menunggu": "reason awaiting decision",
+      "diizinkan": "approved request"
+    },
+    "objection": {
+      "action": "Object",
+      "title": "Fine objection",
+      "placeholder": "Explain your objection (at least 10 characters)",
+      "hint": "Objections can be submitted within the allowed working days after the payslip is issued. If approved, the fine is refunded in the next payroll period.",
+      "submit": "Submit objection",
+      "sent": "Objection submitted, awaiting admin decision",
+      "failed": "Objection could not be submitted",
+      "status": {
+        "pending": "Objection pending",
+        "approved": "Objection approved",
+        "rejected": "Objection rejected"
+      }
+    },
+    "errors": {
+      "BATAS_KEBERATAN_LEWAT": "The objection deadline ({{days}} working days after the payslip was issued) has passed.",
+      "SLIP_TIDAK_DITEMUKAN": "Payslip not found.",
+      "SLIP_BELUM_TERBIT": "Payslip not issued yet (payroll not finalized).",
+      "KEJADIAN_TANPA_DENDA": "This incident has no fine.",
+      "KEBERATAN_SUDAH_DIAJUKAN": "An objection for this incident was already submitted.",
+      "HANYA_ADMIN": "Only admin accounts can decide objections.",
+      "CATATAN_WAJIB": "Notes are required when rejecting.",
+      "KEBERATAN_TIDAK_MENUNGGU": "This objection was already decided.",
+      "KATEGORI_TIDAK_DIKENAL": "Unknown category.",
+      "ALASAN_PENDEK": "The objection reason must be at least 10 characters.",
+      "raw": "{{message}}"
+    },
+    "preview": {
+      "button": "Preview fines",
+      "title": "Discipline fine preview for this period",
+      "description": "Incidents per employee before generating payroll. The cap on total deductions from paid wages is applied at generation.",
+      "loading": "Calculating incidents…",
+      "disabled": "Discipline fines are disabled: incidents below are a preview only and will not be deducted.",
+      "range": "Counted {{start}} to {{end}}",
+      "empty": "No discipline incidents in this period.",
+      "employee": "Employee",
+      "count": "Incidents",
+      "total": "Fine",
+      "events": "Details",
+      "pending": "{{count}} late reasons still awaiting a decision",
+      "howToFix": "Correct via late reason approval (mark as emergency when there is proof), forgotten attendance requests, or permits, then regenerate."
+    },
+    "admin": {
+      "title": "Discipline Fines & Welfare Fund",
+      "subtitle": "Employee fine objections and the employee welfare fund summary.",
+      "objectionsTab": "Objections",
+      "objectionsDesc": "Approved objections are refunded in the next payroll period.",
+      "empty": "No objections yet.",
+      "col": {
+        "employee": "Employee",
+        "event": "Incident",
+        "amount": "Fine",
+        "reason": "Objection reason",
+        "status": "Status"
+      },
+      "refunded": "Refunded",
+      "refundNext": "Refunded in next payroll",
+      "approve": "Approve",
+      "reject": "Reject",
+      "adminOnly": "Only admin accounts can decide objections.",
+      "rejectTitle": "Reject objection",
+      "rejectNotes": "Rejection reason (required)",
+      "decideFailed": "Decision could not be saved",
+      "approved": "Objection approved",
+      "rejected": "Objection rejected"
+    },
+    "welfare": {
+      "tab": "Welfare Fund",
+      "title": "Employee Welfare Fund",
+      "desc": "Total discipline fines per finalized payroll period minus refunds, with a running balance.",
+      "export": "Export Excel",
+      "empty": "No fines in finalized payroll yet.",
+      "col": {
+        "period": "Period",
+        "employees": "Employees fined",
+        "fines": "Fines",
+        "refunds": "Refunds",
+        "net": "Net",
+        "balance": "Running balance"
+      }
+    },
+    "emergency": {
+      "label": "Emergency / force majeure",
+      "noAttachment": "no proof attached yet",
+      "failed": "Category could not be saved"
+    }
   }
 }

@@ -1,4 +1,6 @@
 import { getTaxableBruto, getPphLabel, splitBpjsKtEmployee, type BPJSRatesConfig } from "@/lib/payrollCalculation";
+import { pickFineFields, type FineSlipFields } from "@/lib/disciplineFine";
+import { FineDetailSection } from "@/components/payroll/FineDetailSection";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -126,6 +128,7 @@ const EmployeePayrollHistory = () => {
 
     const { generatePayslipPDF } = await import("@/lib/payslipPdfGenerator");
     await generatePayslipPDF({
+      ...pickFineFields(item as FineSlipFields),
       employee_name: profile?.full_name || "-",
       nik: profile?.nik || "-",
       jabatan: profile?.jabatan || "-",
@@ -376,6 +379,8 @@ const EmployeePayrollHistory = () => {
                 <span className="text-muted-foreground text-xs">JKM (0.3%)</span>
                 <span className="text-right text-xs">{formatRupiah(detailItem.bpjs_jkm_employer)}</span>
               </div>
+
+              <FineDetailSection row={detailItem as FineSlipFields & { id: string }} allowObjection />
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <span className="text-base font-bold">{t("empPayroll.takeHome")}</span>

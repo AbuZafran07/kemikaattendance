@@ -2034,7 +2034,11 @@
         "hybrid": "Hybrid"
       },
       "fromYears": "Masa kerja mulai (tahun)",
-      "wageMonths": "Bulan upah"
+      "wageMonths": "Bulan upah",
+      "fromMonth": "Dari bulan ke-",
+      "toMonth": "Sampai bulan ke-",
+      "percentPaid": "Upah dibayar (%)",
+      "payScheduleHint": "Kosongkan \"sampai bulan ke-\" pada baris terakhir untuk \"seterusnya\". Bulan di luar tabel dibayar 100%."
     },
     "errors": {
       "AKSES_DITOLAK": "Hanya admin atau HR yang boleh mengubah parameter kebijakan.",
@@ -2202,6 +2206,26 @@
         "long_leave_split_max": {
           "label": "Istirahat panjang: maksimal pengambilan (kali)",
           "desc": "Istirahat panjang boleh dipecah sebanyak ini"
+        },
+        "maternity_months": {
+          "label": "Cuti melahirkan (bulan)",
+          "desc": "Lama cuti melahirkan dasar (UU 27/2026 Ps 120–124, UU 4/2024)"
+        },
+        "maternity_extension_months": {
+          "label": "Perpanjangan cuti melahirkan (bulan)",
+          "desc": "Bila kondisi khusus, wajib surat dokter"
+        },
+        "maternity_pay_schedule": {
+          "label": "Upah selama cuti melahirkan",
+          "desc": "Persentase upah tetap per bulan ke-n sejak mulai cuti; dipakai payroll"
+        },
+        "miscarriage_days": {
+          "label": "Istirahat keguguran (hari kalender)",
+          "desc": "Lama default; boleh sesuai surat dokter/bidan"
+        },
+        "menstrual_days": {
+          "label": "Istirahat haid (hari per siklus)",
+          "desc": "Hari pertama dan kedua haid, upah penuh"
         }
       },
       "fine": {
@@ -2350,7 +2374,8 @@
     "line": {
       "mangkir": "Potongan tidak masuk kerja ({{days}} hari)",
       "izin_tanpa_upah": "Izin tanpa upah ({{days}} hari, {{hours}} jam)",
-      "koreksi_mangkir": "Koreksi mangkir periode {{period}} ({{days}} hari)"
+      "koreksi_mangkir": "Koreksi mangkir periode {{period}} ({{days}} hari)",
+      "cuti_melahirkan": "Penyesuaian upah cuti melahirkan bulan ke-{{months}} ({{percents}})"
     },
     "preview": {
       "button": "Pratinjau mangkir",
@@ -2653,6 +2678,44 @@
     "report": {
       "remaining": "Sisa Istirahat Panjang (hari)",
       "expires": "Batas Ambil Istirahat Panjang"
+    }
+  },
+  "womenLeave": {
+    "gender": {
+      "label": "Jenis kelamin",
+      "unset": "Belum diisi",
+      "L": "Laki-laki",
+      "P": "Perempuan",
+      "hint": "Cuti melahirkan, keguguran, dan haid hanya muncul untuk karyawati."
+    },
+    "type": {
+      "cuti_melahirkan": "Cuti Melahirkan",
+      "istirahat_keguguran": "Istirahat Keguguran",
+      "istirahat_haid": "Istirahat Haid"
+    },
+    "maternity": {
+      "mode": "Jenis pengajuan",
+      "base": "Cuti melahirkan ({{n}} bulan)",
+      "extension": "Perpanjangan ({{n}} bulan, wajib surat dokter)",
+      "baseHint": "Tanggal selesai otomatis sesuai lama cuti melahirkan. Tidak memotong cuti tahunan.",
+      "extensionHint": "Perpanjangan bersambung dari cuti melahirkan yang sudah disetujui. Lampirkan surat dokter."
+    },
+    "miscarriageHint": "Default {{n}} hari kalender, boleh disesuaikan dengan surat dokter/bidan (wajib dilampirkan). Upah penuh.",
+    "menstrualHint": "Maksimal {{n}} hari per siklus, cukup pernyataan. Upah penuh.",
+    "totalCalendar": "Total: {{n}} hari kalender. Tidak memotong cuti tahunan dan tidak dihitung mangkir.",
+    "attachmentLabel": "Surat dokter/bidan",
+    "errors": {
+      "maternityMax": "Cuti melahirkan maksimal {{n}} bulan. Ajukan perpanjangan dengan surat dokter bila diperlukan.",
+      "extensionMax": "Perpanjangan cuti melahirkan maksimal {{n}} bulan.",
+      "menstrualMax": "Istirahat haid maksimal {{n}} hari per siklus.",
+      "attachment": "Lampirkan surat dokter/bidan.",
+      "KHUSUS_KARYAWATI": "Jenis cuti ini hanya untuk karyawati. Hubungi HR bila data jenis kelamin belum sesuai.",
+      "CUTI_UU27_BELUM_BERLAKU": "Jenis cuti ini belum berlaku untuk tanggal tersebut.",
+      "CUTI_MELAHIRKAN_INDUK_TIDAK_VALID": "Cuti melahirkan yang diperpanjang tidak ditemukan atau belum disetujui.",
+      "PERPANJANGAN_HARUS_BERSAMBUNG": "Perpanjangan harus dimulai sehari setelah cuti melahirkan berakhir.",
+      "PERPANJANGAN_SUDAH_DIAJUKAN": "Perpanjangan cuti melahirkan ini sudah diajukan.",
+      "PERPANJANGAN_TIDAK_BERLAKU": "Belum ada cuti melahirkan yang disetujui untuk diperpanjang.",
+      "ISTIRAHAT_HAID_BERURUTAN": "Istirahat haid untuk siklus ini sudah diajukan."
     }
   }
 }

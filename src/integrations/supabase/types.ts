@@ -1758,6 +1758,7 @@ export type Database = {
           id: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           long_leave_entitlement_id: string | null
+          maternity_parent_id: string | null
           reason: string
           rejection_reason: string | null
           sick_letter: string | null
@@ -1785,6 +1786,7 @@ export type Database = {
           id?: string
           leave_type: Database["public"]["Enums"]["leave_type"]
           long_leave_entitlement_id?: string | null
+          maternity_parent_id?: string | null
           reason: string
           rejection_reason?: string | null
           sick_letter?: string | null
@@ -1811,6 +1813,7 @@ export type Database = {
           id?: string
           leave_type?: Database["public"]["Enums"]["leave_type"]
           long_leave_entitlement_id?: string | null
+          maternity_parent_id?: string | null
           reason?: string
           rejection_reason?: string | null
           sick_letter?: string | null
@@ -2075,7 +2078,11 @@ export type Database = {
           bruto_basis: string
           bruto_income: number
           created_at: string
+          cuti_melahirkan_detail: Json
           deduction_notes: string | null
+          denda_disiplin: number
+          denda_disiplin_detail: Json
+          hari_cuti_melahirkan_75: number
           hari_izin_tanpa_upah: number
           hari_koreksi_mangkir: number
           hari_mangkir: number
@@ -2091,9 +2098,11 @@ export type Database = {
           other_deduction: number
           overtime_hours: number
           overtime_total: number
+          pengembalian_denda: number
           pengembalian_employee: number
           period_id: string
           pkp: number
+          potongan_cuti_melahirkan: number
           potongan_izin_tanpa_upah: number
           potongan_mangkir: number
           pph21_mode: string
@@ -2110,9 +2119,6 @@ export type Database = {
           tunjangan_operasional: number
           tunjangan_perjalanan_dinas: number
           user_id: string
-          denda_disiplin: number
-          denda_disiplin_detail: Json
-          pengembalian_denda: number
         }
         ComputedFields: never
         Insert: {
@@ -2130,7 +2136,11 @@ export type Database = {
           bruto_basis?: string
           bruto_income?: number
           created_at?: string
+          cuti_melahirkan_detail?: Json
           deduction_notes?: string | null
+          denda_disiplin?: number
+          denda_disiplin_detail?: Json
+          hari_cuti_melahirkan_75?: number
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
@@ -2146,9 +2156,11 @@ export type Database = {
           other_deduction?: number
           overtime_hours?: number
           overtime_total?: number
+          pengembalian_denda?: number
           pengembalian_employee?: number
           period_id: string
           pkp?: number
+          potongan_cuti_melahirkan?: number
           potongan_izin_tanpa_upah?: number
           potongan_mangkir?: number
           pph21_mode?: string
@@ -2165,9 +2177,6 @@ export type Database = {
           tunjangan_operasional?: number
           tunjangan_perjalanan_dinas?: number
           user_id: string
-          denda_disiplin?: number
-          denda_disiplin_detail?: Json
-          pengembalian_denda?: number
         }
         Update: {
           allowance?: number
@@ -2184,7 +2193,11 @@ export type Database = {
           bruto_basis?: string
           bruto_income?: number
           created_at?: string
+          cuti_melahirkan_detail?: Json
           deduction_notes?: string | null
+          denda_disiplin?: number
+          denda_disiplin_detail?: Json
+          hari_cuti_melahirkan_75?: number
           hari_izin_tanpa_upah?: number
           hari_koreksi_mangkir?: number
           hari_mangkir?: number
@@ -2200,9 +2213,11 @@ export type Database = {
           other_deduction?: number
           overtime_hours?: number
           overtime_total?: number
+          pengembalian_denda?: number
           pengembalian_employee?: number
           period_id?: string
           pkp?: number
+          potongan_cuti_melahirkan?: number
           potongan_izin_tanpa_upah?: number
           potongan_mangkir?: number
           pph21_mode?: string
@@ -2219,9 +2234,6 @@ export type Database = {
           tunjangan_operasional?: number
           tunjangan_perjalanan_dinas?: number
           user_id?: string
-          denda_disiplin?: number
-          denda_disiplin_detail?: Json
-          pengembalian_denda?: number
         }
         Relationships: [
           {
@@ -2739,6 +2751,7 @@ export type Database = {
           email: string
           fcm_token: string | null
           full_name: string
+          gender: string | null
           id: string
           jabatan: string
           join_date: string
@@ -2781,6 +2794,7 @@ export type Database = {
           email: string
           fcm_token?: string | null
           full_name: string
+          gender?: string | null
           id: string
           jabatan: string
           join_date?: string
@@ -2822,6 +2836,7 @@ export type Database = {
           email?: string
           fcm_token?: string | null
           full_name?: string
+          gender?: string | null
           id?: string
           jabatan?: string
           join_date?: string

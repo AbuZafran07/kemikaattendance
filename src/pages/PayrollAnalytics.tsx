@@ -50,7 +50,7 @@ const fetchYearPayrollData = async (year: number) => {
   const periodMonthMap = new Map(periods.map(p => [p.id, p.month]));
 
   const { data: payrolls } = await supabase
-    .from("payroll").select("period_id, user_id, bruto_income, bruto_basis, basic_salary, allowance, bpjs_kes_employer, bpjs_jht_employer, bpjs_jp_employer, bpjs_jkk_employer, bpjs_jkm_employer, pph21_monthly, take_home_pay, overtime_total, overtime_hours, potongan_mangkir, potongan_izin_tanpa_upah, koreksi_mangkir")
+    .from("payroll").select("period_id, user_id, bruto_income, bruto_basis, basic_salary, allowance, bpjs_kes_employer, bpjs_jht_employer, bpjs_jp_employer, bpjs_jkk_employer, bpjs_jkm_employer, pph21_monthly, take_home_pay, overtime_total, overtime_hours, potongan_mangkir, potongan_izin_tanpa_upah, koreksi_mangkir, potongan_cuti_melahirkan")
     .in("period_id", periodIds);
 
   if (!payrolls) return null;

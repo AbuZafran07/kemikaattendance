@@ -133,3 +133,14 @@ describe('baris slip', () => {
     expect(formatPayrollPeriodLabel('2027-01')).toBe('Januari 2027');
   });
 });
+
+test('baris slip penyesuaian upah cuti melahirkan bulan ke-5–6 (75%)', async () => {
+  const { getUnpaidWageLines: lines, unpaidWageLineLabel: label } = await import('./absence');
+  const [l] = lines({
+    potongan_cuti_melahirkan: 1_650_000, hari_cuti_melahirkan_75: 22,
+    cuti_melahirkan_detail: [{ month: 5, percent: 75, days: 8, amount: 600_000 }, { month: 6, percent: 75, days: 14, amount: 1_050_000 }],
+  });
+  expect(l).toMatchObject({ kind: 'cuti_melahirkan', amount: -1_650_000, days: 22, months: '5–6', percents: '75%' });
+  expect(label(l)).toBe('Penyesuaian upah cuti melahirkan bulan ke-5–6 (75%)');
+  expect(lines({ potongan_mangkir: 0 })).toEqual([]);
+});

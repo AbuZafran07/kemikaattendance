@@ -2034,7 +2034,11 @@
         "hybrid": "Hybrid"
       },
       "fromYears": "Service from (years)",
-      "wageMonths": "Months of wage"
+      "wageMonths": "Months of wage",
+      "fromMonth": "From month",
+      "toMonth": "To month",
+      "percentPaid": "Pay (%)",
+      "payScheduleHint": "Leave \"to month\" empty on the last row for \"onwards\". Months outside the table are paid 100%."
     },
     "errors": {
       "AKSES_DITOLAK": "Only admin or HR can change policy parameters.",
@@ -2202,6 +2206,26 @@
         "long_leave_split_max": {
           "label": "Long leave: maximum splits",
           "desc": "Long leave can be split into this many parts"
+        },
+        "maternity_months": {
+          "label": "Maternity leave (months)",
+          "desc": "Base maternity leave length (Law 27/2026 Art. 120–124, Law 4/2024)"
+        },
+        "maternity_extension_months": {
+          "label": "Maternity leave extension (months)",
+          "desc": "For special conditions, doctor's letter required"
+        },
+        "maternity_pay_schedule": {
+          "label": "Pay during maternity leave",
+          "desc": "Percentage of fixed wage per month since leave start; used by payroll"
+        },
+        "miscarriage_days": {
+          "label": "Miscarriage leave (calendar days)",
+          "desc": "Default length; can follow the doctor's or midwife's letter"
+        },
+        "menstrual_days": {
+          "label": "Menstrual leave (days per cycle)",
+          "desc": "First and second day, full pay"
         }
       },
       "fine": {
@@ -2350,7 +2374,8 @@
     "line": {
       "mangkir": "Unexcused absence deduction ({{days}} days)",
       "izin_tanpa_upah": "Unpaid leave ({{days}} days, {{hours}} hours)",
-      "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)"
+      "koreksi_mangkir": "Absence correction for period {{period}} ({{days}} days)",
+      "cuti_melahirkan": "Maternity leave pay adjustment, month {{months}} ({{percents}})"
     },
     "preview": {
       "button": "Preview absences",
@@ -2653,6 +2678,44 @@
     "report": {
       "remaining": "Long Leave Remaining (days)",
       "expires": "Long Leave Deadline"
+    }
+  },
+  "womenLeave": {
+    "gender": {
+      "label": "Gender",
+      "unset": "Not set",
+      "L": "Male",
+      "P": "Female",
+      "hint": "Maternity, miscarriage, and menstrual leave appear only for female employees."
+    },
+    "type": {
+      "cuti_melahirkan": "Maternity leave",
+      "istirahat_keguguran": "Miscarriage leave",
+      "istirahat_haid": "Menstrual leave"
+    },
+    "maternity": {
+      "mode": "Request type",
+      "base": "Maternity leave ({{n}} months)",
+      "extension": "Extension ({{n}} months, doctor's letter required)",
+      "baseHint": "End date follows the maternity leave length. Does not reduce annual leave.",
+      "extensionHint": "The extension continues an approved maternity leave. Attach a doctor's letter."
+    },
+    "miscarriageHint": "Default {{n}} calendar days, can follow the doctor's or midwife's letter (required). Full pay.",
+    "menstrualHint": "At most {{n}} days per cycle, a statement is enough. Full pay.",
+    "totalCalendar": "Total: {{n}} calendar days. Does not reduce annual leave and is not counted as absence.",
+    "attachmentLabel": "Doctor's or midwife's letter",
+    "errors": {
+      "maternityMax": "Maternity leave is at most {{n}} months. Request an extension with a doctor's letter if needed.",
+      "extensionMax": "A maternity leave extension is at most {{n}} months.",
+      "menstrualMax": "Menstrual leave is at most {{n}} days per cycle.",
+      "attachment": "Attach a doctor's or midwife's letter.",
+      "KHUSUS_KARYAWATI": "This leave type is only for female employees. Contact HR if your gender data is wrong.",
+      "CUTI_UU27_BELUM_BERLAKU": "This leave type does not apply on that date yet.",
+      "CUTI_MELAHIRKAN_INDUK_TIDAK_VALID": "The maternity leave to extend was not found or is not approved.",
+      "PERPANJANGAN_HARUS_BERSAMBUNG": "The extension must start the day after maternity leave ends.",
+      "PERPANJANGAN_SUDAH_DIAJUKAN": "This maternity leave has already been extended.",
+      "PERPANJANGAN_TIDAK_BERLAKU": "There is no approved maternity leave to extend.",
+      "ISTIRAHAT_HAID_BERURUTAN": "Menstrual leave for this cycle has already been requested."
     }
   }
 }

@@ -135,6 +135,7 @@ const Employees = () => {
     contract_type: "permanent",
     probation_end_date: "",
     wage_grade: "",
+    gender: "",
     npwp: "",
     bank_name: "",
     bank_account_number: "",
@@ -490,6 +491,7 @@ const Employees = () => {
           contract_type: editFormData.contract_type,
           probation_end_date: editFormData.contract_type === "contract" ? null : editFormData.probation_end_date || null,
           wage_grade: editFormData.wage_grade || null,
+          gender: editFormData.gender || null,
           annual_leave_quota: editFormData.leave_active ? (Number(editFormData.annual_leave_quota) || 12) : 0,
           remaining_leave: editFormData.leave_active ? (Number(editFormData.remaining_leave) || 0) : 0,
           npwp: result.data.npwp || null,
@@ -558,6 +560,7 @@ const Employees = () => {
       contract_type: employee.contract_type || "permanent",
       probation_end_date: employee.probation_end_date || "",
       wage_grade: employee.wage_grade || "",
+      gender: employee.gender || "",
       npwp: employee.npwp || "",
       bank_name: employee.bank_name || "",
       bank_account_number: employee.bank_account_number || "",
@@ -614,6 +617,7 @@ const Employees = () => {
       contract_type: "permanent",
       probation_end_date: "",
       wage_grade: "",
+      gender: "",
       npwp: "",
       bank_name: "",
       bank_account_number: "",
@@ -1288,6 +1292,21 @@ const Employees = () => {
                     value={editFormData.basic_salary}
                     onChange={(e) => setEditFormData({ ...editFormData, basic_salary: e.target.value })}
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit_gender">{t("womenLeave.gender.label")}</Label>
+                  <Select
+                    value={editFormData.gender || "none"}
+                    onValueChange={(value) => setEditFormData({ ...editFormData, gender: value === "none" ? "" : value })}
+                  >
+                    <SelectTrigger id="edit_gender"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("womenLeave.gender.unset")}</SelectItem>
+                      <SelectItem value="L">{t("womenLeave.gender.L")}</SelectItem>
+                      <SelectItem value="P">{t("womenLeave.gender.P")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">{t("womenLeave.gender.hint")}</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit_wage_grade">{t("wageScale.grade.label")}</Label>

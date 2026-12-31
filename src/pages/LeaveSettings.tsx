@@ -12,6 +12,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useTranslation } from "react-i18next";
 import { useLeaveRuleParameters } from "@/hooks/useLeaveRuleParameters";
+import { getPolicyParameter } from "@/lib/policyParameterData";
+import { todayWib } from "@/lib/contractPolicyData";
 
 interface LeavePolicyConfig {
   annual_leave_quota: number;
@@ -33,6 +35,13 @@ export default function LeaveSettings() {
   const leaveRules = useLeaveRuleParameters();
   // Mulai PP 2027 kuota & batas pengajuan diatur di Pusat Pengaturan Parameter.
   const paramsActive = !!leaveRules;
+  // Izin umum berbayar tidak berlaku sejak leave.general_permission_disabled_from (PP Pasal 15–16).
+  const [permissionDisabledFrom, setPermissionDisabledFrom] = useState<string | null>(null);
+  useEffect(() => {
+    getPolicyParameter<string>("leave.general_permission_disabled_from", todayWib())
+      .then((v) => setPermissionDisabledFrom(typeof v === "string" ? v : null))
+      .catch(() => setPermissionDisabledFrom(null));
+  }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [closeYear, setCloseYear] = useState(new Date().getFullYear());
@@ -230,18 +239,23 @@ export default function LeaveSettings() {
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="permission_quota">Izin (hari)</Label>
+                    <Label htmlFor="permission_quota">
+                      {permissionDisabledFrom ? t("leaveEligibility.settings.label", { date: permissionDisabledFrom }) : "Izin (hari)"}
+                    </Label>
                     <Input
                       id="permission_quota"
                       type="number"
                       min="0"
                       max="30"
+                      disabled={!!permissionDisabledFrom}
                       value={config.permission_quota}
                       onChange={(e) =>
                         setConfig({ ...config, permission_quota: parseInt(e.target.value) || 0 })
                       }
                     />
-                    <p className="text-xs text-muted-foreground">Kuota maksimal izin per tahun</p>
+                    <p className="text-xs text-muted-foreground">
+                      {permissionDisabledFrom ? t("leaveEligibility.settings.hint") : "Kuota maksimal izin per tahun"}
+                    </p>
                   </div>
                 </div>
               </CardContent>

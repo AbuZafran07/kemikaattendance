@@ -17,6 +17,23 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { differenceInDays, parseISO } from "date-fns";
 import logger from "@/lib/logger";
+import { useTranslation } from "react-i18next";
+import { getAllowedLeaveTypes, reasonRequiredError, type EmployeeLeaveType } from "@/lib/leaveEligibility";
+import { useLeaveEligibilityBase } from "@/hooks/useLeaveEligibility";
+import { LeaveEligibilityNotice } from "@/components/leave/LeaveEligibilityNotice";
+
+// Jenis yang bisa diubah di dialog ini (tanpa isian tambahan); tetap dibatasi hak karyawan (prompt 10).
+const EDITABLE_TYPES: EmployeeLeaveType[] = ["cuti_tahunan", "izin", "sakit", "lupa_absen"];
+const EDIT_LABEL: Record<string, string> = { cuti_tahunan: "Cuti Tahunan", izin: "Izin", sakit: "Sakit", lupa_absen: "Lupa Absen" };
+
+const describeEditError = (message: string): string | null => {
+  const annual = message.match(/CUTI_TAHUNAN_BELUM_TIMBUL_(\d{4}-\d{2}-\d{2})/);
+  if (annual) return `Hak cuti tahunan Anda baru aktif mulai ${annual[1]} (Peraturan Perusahaan Pasal 11).`;
+  if (message.includes("IZIN_UMUM_TIDAK_BERLAKU")) {
+    return "Izin umum tidak berlaku lagi. Gunakan cuti tahunan, izin khusus, atau izin tanpa upah sesuai Peraturan Perusahaan Pasal 15–16.";
+  }
+  return null;
+};
 
 interface LeaveRequest {
   id: string;
@@ -50,6 +67,7 @@ export const EditLeaveRequestDialog = ({
   onUpdated,
 }: EditLeaveRequestDialogProps) => {
   const { profile } = useAuth();
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [leaveType, setLeaveType] = useState(request.leave_type);
   const [startDate, setStartDate] = useState(request.start_date);
@@ -58,6 +76,15 @@ export const EditLeaveRequestDialog = ({
   const [delegatedTo, setDelegatedTo] = useState(request.delegated_to || "");
   const [delegationNotes, setDelegationNotes] = useState(request.delegation_notes || "");
   const [colleagues, setColleagues] = useState<Colleague[]>([]);
+  const eligibilityBase = useLeaveEligibilityBase(profile, startDate);
+  const eligibility = useMemo(() => eligibilityBase ? getAllowedLeaveTypes({
+    ...eligibilityBase, unpaidLeave: null, longLeaveUsable: false, specialLeaveTypeCount: 0,
+  }) : null, [eligibilityBase]);
+  const typeOptions = (eligibility?.allowed ?? []).filter((type) => EDITABLE_TYPES.includes(type));
+  // Jenis yang tidak lagi sesuai hak dikosongkan sehingga karyawan wajib memilih ulang.
+  useEffect(() => {
+    if (eligibility && leaveType && !typeOptions.includes(leaveType as EmployeeLeaveType)) setLeaveType("");
+  }, [eligibility, leaveType, typeOptions]);
 
   useEffect(() => {
     const fetchColleagues = async () => {
@@ -86,6 +113,11 @@ export const EditLeaveRequestDialog = ({
     }
     if (leaveType !== "lupa_absen" && (!delegatedTo || !delegationNotes.trim())) {
       toast.error("Pendelegasian tugas wajib diisi");
+      return;
+    }
+    const reasonError = reasonRequiredError(leaveType, reason);
+    if (reasonError) {
+      toast.error(t(reasonError));
       return;
     }
 
@@ -117,7 +149,8 @@ export const EditLeaveRequestDialog = ({
       onOpenChange(false);
     } catch (error) {
       logger.error("Error updating leave request:", error);
-      toast.error("Gagal memperbarui pengajuan");
+      const message = String((error as { message?: string })?.message ?? "");
+      toast.error(describeEditError(message) ?? "Gagal memperbarui pengajuan");
     } finally {
       setLoading(false);
     }
@@ -135,17 +168,15 @@ export const EditLeaveRequestDialog = ({
         <div className="grid gap-4 py-4">
           <div className="space-y-2">
             <Label htmlFor="leave-type">Jenis Cuti</Label>
-            <Select value={leaveType} onValueChange={setLeaveType}>
+            <Select value={leaveType} onValueChange={setLeaveType} disabled={!eligibility}>
               <SelectTrigger>
                 <SelectValue placeholder="Pilih jenis cuti" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="cuti_tahunan">Cuti Tahunan</SelectItem>
-                <SelectItem value="izin">Izin</SelectItem>
-                <SelectItem value="sakit">Sakit</SelectItem>
-                <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
+                {typeOptions.map((type) => <SelectItem key={type} value={type}>{EDIT_LABEL[type]}</SelectItem>)}
               </SelectContent>
             </Select>
+            {eligibility && <LeaveEligibilityNotice eligibility={eligibility} />}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -181,7 +212,7 @@ export const EditLeaveRequestDialog = ({
               id="reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Masukkan alasan pengajuan..."
+              placeholder={t("leaveEligibility.reasonPlaceholder")}
               rows={3}
             />
           </div>

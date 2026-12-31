@@ -220,6 +220,10 @@ export const PolicyValueEditor = ({ draft, onChange, allowedValues, disabled }: 
           <p className="text-xs text-muted-foreground">{e("taxBracketsHint")}</p>
         </div>
       );
+    case "date":
+      return (
+        <Input type="date" value={draft.text} disabled={disabled} onChange={(ev) => onChange({ ...draft, text: ev.target.value })} />
+      );
   }
 };
 

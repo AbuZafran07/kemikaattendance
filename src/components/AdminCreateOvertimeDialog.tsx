@@ -7,7 +7,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
+import { Loader2, AlertTriangle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useTranslation } from "react-i18next";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
 
 interface AdminCreateOvertimeDialogProps {
@@ -24,6 +26,19 @@ const AdminCreateOvertimeDialog = ({ open, onOpenChange, onCreated }: AdminCreat
   const [overtimeDate, setOvertimeDate] = useState("");
   const [hours, setHours] = useState("1");
   const [reason, setReason] = useState("");
+  const { t } = useTranslation();
+  // Jabatan tanpa upah lembur (PP Pasal 10 ayat 6): admin tetap bisa mencatat sebagai kompensasi khusus
+  // atas persetujuan Direksi, dengan catatan wajib.
+  const [isExempt, setIsExempt] = useState(false);
+  const [specialNote, setSpecialNote] = useState("");
+
+  useEffect(() => {
+    if (!selectedUserId || !overtimeDate) { setIsExempt(false); return; }
+    let cancelled = false;
+    supabase.rpc("is_overtime_exempt", { p_user: selectedUserId, p_date: overtimeDate })
+      .then(({ data }) => { if (!cancelled) setIsExempt(data === true); });
+    return () => { cancelled = true; };
+  }, [selectedUserId, overtimeDate]);
 
   useEffect(() => {
     if (open) {
@@ -37,6 +52,7 @@ const AdminCreateOvertimeDialog = ({ open, onOpenChange, onCreated }: AdminCreat
     setOvertimeDate("");
     setHours("1");
     setReason("");
+    setSpecialNote("");
   };
 
   const fetchEmployees = async () => {
@@ -59,6 +75,11 @@ const AdminCreateOvertimeDialog = ({ open, onOpenChange, onCreated }: AdminCreat
       return;
     }
 
+    if (isExempt && specialNote.trim().length < 10) {
+      toast({ title: t("overtimeExempt.adminNoteRequired"), variant: "destructive" });
+      return;
+    }
+
     setLoading(true);
     try {
       const currentUser = (await supabase.auth.getUser()).data.user;
@@ -71,6 +92,8 @@ const AdminCreateOvertimeDialog = ({ open, onOpenChange, onCreated }: AdminCreat
         approved_by: currentUser?.id,
         approved_at: new Date().toISOString(),
         approval_notes: "Dibuat langsung oleh Admin",
+        special_compensation: isExempt,
+        special_compensation_note: isExempt ? specialNote.trim() : null,
       }).select("id").single();
 
       if (error) throw error;
@@ -83,7 +106,7 @@ const AdminCreateOvertimeDialog = ({ open, onOpenChange, onCreated }: AdminCreat
           performed_by: currentUser.id,
           target_user_id: selectedUserId,
           notes: "Dibuat langsung oleh Admin",
-          details: { overtime_date: overtimeDate, hours: numHours },
+          details: { overtime_date: overtimeDate, hours: numHours, special_compensation: isExempt },
         });
       }
 
@@ -134,6 +157,18 @@ const AdminCreateOvertimeDialog = ({ open, onOpenChange, onCreated }: AdminCreat
             <Label>Alasan</Label>
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan lembur..." />
           </div>
+          {isExempt && (
+            <>
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="text-xs">{t("overtimeExempt.adminWarning")}</AlertDescription>
+              </Alert>
+              <div>
+                <Label>{t("overtimeExempt.adminNoteLabel")}</Label>
+                <Textarea value={specialNote} onChange={(e) => setSpecialNote(e.target.value)} placeholder={t("overtimeExempt.adminNotePlaceholder")} />
+              </div>
+            </>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>Batal</Button>
             <Button onClick={handleSubmit} disabled={loading}>

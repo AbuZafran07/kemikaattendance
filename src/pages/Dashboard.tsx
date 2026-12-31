@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { loadExemptOvertimeRequestIds } from "@/lib/overtimeEligibilityData";
 import { notifyAdmins } from "@/lib/notifications";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -318,9 +319,11 @@ const Dashboard = () => {
     }));
 
     // Combine overtime requests with profiles
+    const exemptOvertimeIds = await loadExemptOvertimeRequestIds(overtimeData || []);
     const overtimeWithProfiles = (overtimeData || []).map(request => ({
       ...request,
-      profiles: profilesMap.get(request.user_id) || null
+      profiles: profilesMap.get(request.user_id) || null,
+      exemptReview: exemptOvertimeIds.has(request.id),
     }));
 
     // Combine business travel requests with profiles

@@ -2374,6 +2374,10 @@
           "label": "Directors get employee rights",
           "desc": "Yes: directors keep long leave, automatic annual leave, severance and other employee rights as today. No: treated like commissioners (not employees). Change according to the shareholders' decision."
         }
+      },
+      "overtime.exempt_positions": {
+        "label": "Positions without overtime pay (Company Regulation Art. 10(6))",
+        "desc": "Positions not entitled to overtime pay. Applied per position on the overtime date. Adding a position requires the Board of Directors decree number in the note."
       }
     }
   },
@@ -2913,5 +2917,21 @@
       "label": "General permission (not valid since {{date}})",
       "hint": "Company Regulation Articles 15–16: personal matters use annual leave or unpaid leave; paid permission is special leave only."
     }
+  },
+  "overtimeExempt": {
+    "employeeInfo": "Your position is not entitled to overtime pay under Company Regulation Article 10(6). Work outside working hours is recorded as activity, without overtime pay.",
+    "payrollUnpaidTitle": "Overtime not paid (exempt position)",
+    "payrollUnpaid": "{{name}}: {{hours}} overtime hours not paid because the position is exempt (Company Regulation Art. 10(6)).",
+    "reviewBadge": "Position without overtime pay — review",
+    "specialBadge": "Directors' special compensation",
+    "adminWarning": "This employee's position is not entitled to overtime pay (Company Regulation Art. 10(6)). It is paid only as special compensation approved by the Directors.",
+    "adminNoteLabel": "Special compensation note (required)",
+    "adminNotePlaceholder": "E.g. Directors' approval dated …, reason …",
+    "adminNoteRequired": "Enter a special compensation note of at least 10 characters",
+    "skRequired": "Adding positions ({{positions}}) requires the Board of Directors decree number in the note.",
+    "wageRule": "PP 35/2021 Article 27: positions without overtime must receive higher wages.",
+    "wageIssue": "Fixed wage of {{jabatan}} is not higher than the highest fixed wage of a position still entitled to overtime ({{entitled}}).",
+    "jabatanEffectiveFrom": "New position effective from",
+    "jabatanEffectiveHint": "Used for per-date overtime rules: overtime before this date follows the previous position."
   }
 }

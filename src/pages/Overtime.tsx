@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { loadExemptOvertimeRequestIds } from "@/lib/overtimeEligibilityData";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -122,9 +123,11 @@ const Overtime = () => {
     );
 
     // Combine overtime requests with profiles
+    const exemptIds = await loadExemptOvertimeRequestIds(overtimeData);
     const combinedData = overtimeData.map(request => ({
       ...request,
-      profiles: profilesMap.get(request.user_id) || null
+      profiles: profilesMap.get(request.user_id) || null,
+      exemptReview: exemptIds.has(request.id),
     }));
 
     logger.debug("Overtime requests fetched:", combinedData);
@@ -357,7 +360,15 @@ const Overtime = () => {
                         </TableCell>
                         <TableCell>{request.hours} {t("common.hours")}</TableCell>
                         <TableCell className="max-w-xs truncate">{request.reason}</TableCell>
-                        <TableCell>{getStatusBadge(request.status)}</TableCell>
+                        <TableCell>
+                          {getStatusBadge(request.status)}
+                          {request.exemptReview && request.status === "pending" && (
+                            <Badge variant="destructive" className="mt-1 block w-fit">{t("overtimeExempt.reviewBadge")}</Badge>
+                          )}
+                          {request.special_compensation && (
+                            <Badge variant="outline" className="mt-1 block w-fit">{t("overtimeExempt.specialBadge")}</Badge>
+                          )}
+                        </TableCell>
                         {isAdmin && (
                           <TableCell>
                             <div className="flex gap-2">

@@ -30,6 +30,9 @@ import { loadPolicyEffectiveConfig, type PolicyParameterSnapshot } from "@/lib/p
 import { isFixedAttendanceAllowanceActive, withFixedAttendanceForDate } from "@/lib/fixedAttendanceAllowance";
 import { formatPolicyValue, fromDraft, toDraft, type PolicyDraft } from "@/lib/policyValueDraft";
 import { usePolicyErrorMessage, usePolicyValueLabels } from "@/components/policy/policyText";
+import { useDepartmentJabatan } from "@/hooks/useDepartmentJabatan";
+import { OVERTIME_EXEMPT_KEY, addedPositions, exemptWageViolations, noteHasSkNumber, parseExemptPositions } from "@/lib/overtimeEligibility";
+import { loadJabatanWageData, type JabatanWageData } from "@/lib/overtimeEligibilityData";
 
 export type PolicyVersionDialogMode = { type: "create" } | { type: "edit"; version: PolicyParameterVersion };
 
@@ -97,6 +100,19 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
     };
   }, [open, definition?.value_kind, umkData]);
 
+  // Jabatan tanpa upah lembur: pilihan dari daftar jabatan (bukan teks bebas) + data upah untuk cek PP 35/2021 Pasal 27.
+  const isExemptPositions = definition?.key === OVERTIME_EXEMPT_KEY;
+  const { jabatanOptions } = useDepartmentJabatan();
+  const [jabatanData, setJabatanData] = useState<JabatanWageData | null>(null);
+  useEffect(() => {
+    if (!open || !isExemptPositions || jabatanData) return;
+    let cancelled = false;
+    loadJabatanWageData()
+      .then((d) => { if (!cancelled) setJabatanData(d); })
+      .catch(() => { if (!cancelled) setJabatanData({ jabatanInUse: [], rows: [] }); });
+    return () => { cancelled = true; };
+  }, [open, isExemptPositions, jabatanData]);
+
   const value = draft ? fromDraft(draft) : null;
   const validationError = definition && draft ? validatePolicyValue(definition, value) : null;
 
@@ -125,7 +141,15 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
 
   const noteMissing = !note.trim();
   const planError = plan?.error ?? null;
-  const canSave = !saving && !validationError && !noteMissing && !planError && isIsoDate(effectiveFrom);
+  const exemptOptions = isExemptPositions
+    ? [...new Set([...jabatanOptions, ...(jabatanData?.jabatanInUse ?? []), ...(draft.kind === "string_list" ? draft.values : [])])].sort()
+    : null;
+  const newlyExempt = isExemptPositions && !validationError ? addedPositions(previousValue, value) : [];
+  const skMissing = newlyExempt.length > 0 && !noteHasSkNumber(note);
+  const exemptWageIssues = isExemptPositions && !validationError && jabatanData
+    ? exemptWageViolations(jabatanData.rows, parseExemptPositions(value))
+    : [];
+  const canSave = !saving && !validationError && !noteMissing && !skMissing && !planError && isIsoDate(effectiveFrom);
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -181,7 +205,7 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
             <PolicyValueEditor
               draft={draft}
               onChange={setDraft}
-              allowedValues={definition.allowed_values}
+              allowedValues={exemptOptions ?? definition.allowed_values}
               disabled={saving}
             />
             {validationError && <p className="text-xs text-destructive">{t(`policyParams.errors.${validationError}`)}</p>}
@@ -197,6 +221,9 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
               onChange={(e) => setNote(e.target.value)}
             />
             {noteMissing && <p className="text-xs text-muted-foreground">{t("policyParams.noteRequired")}</p>}
+            {skMissing && (
+              <p className="text-xs text-destructive">{t("overtimeExempt.skRequired", { positions: newlyExempt.join(", ") })}</p>
+            )}
           </div>
 
           <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm space-y-1">
@@ -236,6 +263,14 @@ export const PolicyVersionDialog = ({ open, onOpenChange, definition, mode, snap
                   </p>
                 ))}
                 <p className="text-xs text-muted-foreground">{t("policyParams.preview.umkNote")}</p>
+              </div>
+            )}
+            {exemptWageIssues.length > 0 && (
+              <div className="pt-1 space-y-0.5 text-amber-700 dark:text-amber-300">
+                <p className="font-medium">{t("overtimeExempt.wageRule")}</p>
+                {exemptWageIssues.map((w) => (
+                  <p key={w.jabatan}>{t("overtimeExempt.wageIssue", { jabatan: w.jabatan, entitled: w.entitledJabatan })}</p>
+                ))}
               </div>
             )}
             {planError && <p className="text-destructive">{t(`policyParams.errors.${planError}`)}</p>}

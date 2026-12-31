@@ -22,6 +22,8 @@ import { notifyAdmins, NotificationTemplates, formatDateForNotification } from "
 import { useTranslation } from "react-i18next";
 import { getPolicyParameter } from "@/lib/policyParameterData";
 import { maxHolidayOvertimeHours } from "@/lib/payrollCalculation";
+import { todayWib } from "@/lib/contractPolicyData";
+import { OVERTIME_EXEMPT_ERROR } from "@/lib/overtimeEligibility";
 
 const OvertimeRequest = () => {
   const navigate = useNavigate();
@@ -108,6 +110,16 @@ const OvertimeRequest = () => {
     return () => { cancelled = true; };
   }, [overtimeDate]);
 
+  // PP Pasal 10 ayat 6: jabatan dikecualikan (per tanggal lembur) tidak bisa mengajukan lembur. Server juga menolak.
+  const [isExempt, setIsExempt] = useState(false);
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    supabase.rpc("is_overtime_exempt", { p_user: profile.id, p_date: overtimeDate || todayWib() })
+      .then(({ data }) => { if (!cancelled) setIsExempt(data === true); });
+    return () => { cancelled = true; };
+  }, [profile?.id, overtimeDate]);
+
   useEffect(() => {
     const errors: string[] = [];
     if (!overtimeDate || totalHours <= 0) { setValidationErrors([]); return; }
@@ -141,6 +153,10 @@ const OvertimeRequest = () => {
       toast({ title: t("overtimeRequest.invalidHoursTitle"), description: t("overtimeRequest.invalidHoursDesc"), variant: "destructive" });
       return;
     }
+    if (isExempt) {
+      toast({ title: t("overtimeRequest.validationFail"), description: t("overtimeExempt.employeeInfo"), variant: "destructive" });
+      return;
+    }
     if (validationErrors.length > 0) {
       toast({ title: t("overtimeRequest.validationFail"), description: validationErrors[0], variant: "destructive" });
       return;
@@ -165,7 +181,8 @@ const OvertimeRequest = () => {
       navigate("/employee");
     } catch (error: any) {
       console.error("Error submitting overtime:", error);
-      toast({ title: t("overtimeRequest.failTitle"), description: error.message || "", variant: "destructive" });
+      const msg = String(error?.message ?? "");
+      toast({ title: t("overtimeRequest.failTitle"), description: msg.includes(OVERTIME_EXEMPT_ERROR) ? t("overtimeExempt.employeeInfo") : msg, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
     }
@@ -226,6 +243,13 @@ const OvertimeRequest = () => {
                     {t("overtimeRequest.limitInfo", { day: policy.max_hours_per_day, week: policy.max_hours_per_week, month: policy.max_hours_per_month })}
                   </AlertDescription>
                 </Alert>
+
+                {isExempt && (
+                  <Alert variant="destructive" className="mb-4">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription className="text-xs">{t("overtimeExempt.employeeInfo")}</AlertDescription>
+                  </Alert>
+                )}
 
                 <Form {...form}>
                   <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -319,7 +343,7 @@ const OvertimeRequest = () => {
                     <Button
                       type="submit"
                       className="w-full"
-                      disabled={isSubmitting || totalHours <= 0 || validationErrors.length > 0}
+                      disabled={isSubmitting || isExempt || totalHours <= 0 || validationErrors.length > 0}
                     >
                       {isSubmitting ? t("overtimeRequest.submitting") : t("overtimeRequest.submit")}
                     </Button>

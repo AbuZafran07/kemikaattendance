@@ -2374,6 +2374,10 @@
           "label": "Direksi mendapat hak pekerja",
           "desc": "Ya: Direksi tetap mendapat istirahat panjang, cuti tahunan otomatis, pesangon, dan hak pekerja lain seperti saat ini. Tidak: diperlakukan sama dengan Komisaris (bukan pekerja). Ubah sesuai keputusan RUPS."
         }
+      },
+      "overtime.exempt_positions": {
+        "label": "Jabatan tanpa upah lembur (PP Pasal 10 ayat 6)",
+        "desc": "Jabatan yang tidak berhak atas upah lembur. Berlaku per jabatan pada tanggal lembur. Tambahan jabatan wajib mencantumkan nomor SK Direksi di catatan."
       }
     }
   },
@@ -2913,5 +2917,21 @@
       "label": "Izin umum (tidak berlaku sejak {{date}})",
       "hint": "Peraturan Perusahaan Pasal 15–16: keperluan pribadi memakai cuti tahunan atau izin tanpa upah; izin berupah hanya izin khusus."
     }
+  },
+  "overtimeExempt": {
+    "employeeInfo": "Jabatan Anda tidak berhak atas upah lembur sesuai Peraturan Perusahaan Pasal 10 ayat 6. Kerja di luar jam kerja dicatat sebagai kegiatan, tanpa upah lembur.",
+    "payrollUnpaidTitle": "Lembur tidak dibayar (jabatan dikecualikan)",
+    "payrollUnpaid": "{{name}}: {{hours}} jam lembur tidak dibayar karena jabatan dikecualikan (PP Pasal 10 ayat 6).",
+    "reviewBadge": "Jabatan tanpa upah lembur — tinjau ulang",
+    "specialBadge": "Kompensasi khusus Direksi",
+    "adminWarning": "Jabatan karyawan ini tidak berhak atas upah lembur (PP Pasal 10 ayat 6). Lembur hanya dibayar sebagai kompensasi khusus yang disetujui Direksi.",
+    "adminNoteLabel": "Catatan kompensasi khusus (wajib)",
+    "adminNotePlaceholder": "Contoh: persetujuan Direksi tanggal …, alasan …",
+    "adminNoteRequired": "Isi catatan kompensasi khusus minimal 10 karakter",
+    "skRequired": "Penambahan jabatan ({{positions}}) wajib mencantumkan nomor SK Direksi di catatan.",
+    "wageRule": "Syarat PP 35/2021 Pasal 27: jabatan tanpa lembur harus menerima upah lebih tinggi.",
+    "wageIssue": "Upah tetap {{jabatan}} tidak lebih tinggi dari upah tetap tertinggi jabatan yang masih berhak lembur ({{entitled}}).",
+    "jabatanEffectiveFrom": "Jabatan baru berlaku mulai",
+    "jabatanEffectiveHint": "Dipakai untuk aturan lembur per tanggal: lembur sebelum tanggal ini mengikuti jabatan lama."
   }
 }

@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useTranslation } from "react-i18next";
 import { CalendarDays, Clock, Plane, MapPin } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -19,6 +20,8 @@ interface OvertimeRequest {
   overtime_date: string;
   hours: number;
   reason: string;
+  /** Jabatan pada tanggal lembur tidak berhak upah lembur (PP Pasal 10 ayat 6). */
+  exemptReview?: boolean;
   profiles?: {
     full_name: string;
   };
@@ -43,6 +46,7 @@ interface PendingRequestsProps {
 }
 
 const PendingRequests = ({ leaveRequests, overtimeRequests, businessTravelRequests = [] }: PendingRequestsProps) => {
+  const { t } = useTranslation();
   const formatLeaveType = (type: string) => {
     const types: Record<string, string> = {
       cuti_tahunan: "Cuti Tahunan",
@@ -140,6 +144,11 @@ const PendingRequests = ({ leaveRequests, overtimeRequests, businessTravelReques
                       <Badge variant="outline" className="text-xs">
                         {request.hours} jam
                       </Badge>
+                      {request.exemptReview && (
+                        <Badge variant="destructive" className="text-xs mt-1 block">
+                          {t("overtimeExempt.reviewBadge")}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 ))

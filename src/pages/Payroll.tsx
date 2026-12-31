@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { splitPayableOvertime } from "@/lib/overtimeEligibility";
 import { pickFineFields, type FineSlipFields } from "@/lib/disciplineFine";
 import { FineDetailSection } from "@/components/payroll/FineDetailSection";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -948,9 +949,20 @@ const Payroll = () => {
       const endDateStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(endDate.getDate()).padStart(2, "0")}`;
 
       // Fetch overtime with date for PP 35 day-type calculation
-      const { data: overtimeData } = await supabase
-        .from("overtime_requests").select("user_id, hours, overtime_date")
-        .eq("status", "approved").gte("overtime_date", startDate).lte("overtime_date", endDateStr);
+      // PP Pasal 10 ayat 6: lembur jabatan dikecualikan (per jabatan pada tanggal lembur) tidak dibayar,
+      // kecuali dicatat admin sebagai kompensasi khusus. Payroll final tidak dihitung ulang.
+      const { data: overtimeRows, error: overtimeError } = await supabase
+        .rpc("get_overtime_exemptions", { p_from: startDate, p_to: endDateStr });
+      if (overtimeError) throw overtimeError;
+      const { payable: overtimeData, unpaidHoursByUser } = splitPayableOvertime(
+        (overtimeRows || []).filter((r) => r.status === "approved").map((r) => ({ ...r, hours: Number(r.hours) || 0 })),
+      );
+      const unpaidOvertimeLines = emps
+        .filter((e) => (unpaidHoursByUser.get(e.id) ?? 0) > 0)
+        .map((e) => t("overtimeExempt.payrollUnpaid", { name: e.full_name ?? e.id, hours: unpaidHoursByUser.get(e.id) }));
+      if (unpaidOvertimeLines.length > 0) {
+        toast({ title: t("overtimeExempt.payrollUnpaidTitle"), description: unpaidOvertimeLines.join(" ") });
+      }
 
       // Fetch holidays and work_days_per_week for day-type detection
       const { data: holidaySettings } = await supabase

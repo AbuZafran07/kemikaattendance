@@ -62,6 +62,8 @@ import { findGrade, getWageScaleWarnings, wageBaseline, type WageWarning } from 
 import { loadBpjsConfig, loadWageScalePolicy, type WageScalePolicy } from "@/lib/wageScaleData";
 import { EMPLOYMENT_RELATIONS, employmentRelationOf, hasEmployeeRights } from "@/lib/employmentRelation";
 import { getPolicyParameter } from "@/lib/policyParameterData";
+import { OVERTIME_EXEMPT_KEY, exemptWageViolations, parseExemptPositions } from "@/lib/overtimeEligibility";
+import { loadJabatanWageData } from "@/lib/overtimeEligibilityData";
 import type { BPJSRatesConfig } from "@/lib/payrollCalculation";
 
 const Employees = () => {
@@ -140,6 +142,7 @@ const Employees = () => {
     wage_grade: "",
     gender: "",
     employment_relation: "pekerja",
+    jabatan_effective_from: "",
     npwp: "",
     bank_name: "",
     bank_account_number: "",
@@ -201,6 +204,23 @@ const Employees = () => {
       ...wageScalePolicy,
       previous: withPrevious && prevWage > 0 ? wageBaseline(prevWage, Number(editingEmployee.basic_salary) || 0) : null,
     });
+  };
+  const warnExemptWageScale = async (jabatan: string) => {
+    try {
+      const [positions, data] = await Promise.all([
+        getPolicyParameter(OVERTIME_EXEMPT_KEY, todayWib()),
+        loadJabatanWageData(),
+      ]);
+      const issues = exemptWageViolations(data.rows, parseExemptPositions(positions))
+        .filter((w) => w.jabatan === jabatan || w.entitledJabatan === jabatan);
+      if (issues.length === 0) return;
+      toast({
+        title: t("overtimeExempt.wageRule"),
+        description: issues.map((w) => t("overtimeExempt.wageIssue", { jabatan: w.jabatan, entitled: w.entitledJabatan })).join(" "),
+      });
+    } catch {
+      // peringatan saja
+    }
   };
   const formatIdr = (n: unknown) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(n) || 0);
   const wageWarningText = (w: WageWarning) => t(w.key, {
@@ -502,6 +522,10 @@ const Employees = () => {
           wage_grade: editFormData.wage_grade || null,
           gender: editFormData.gender || null,
           employment_relation: editFormData.employment_relation || "pekerja",
+          // Riwayat jabatan (aturan lembur per tanggal): tanggal berlaku jabatan baru, default hari ini.
+          ...(result.data.jabatan !== editingEmployee.jabatan
+            ? { jabatan_effective_from: editFormData.jabatan_effective_from || todayWib() }
+            : {}),
           annual_leave_quota: editFormData.leave_active ? (Number(editFormData.annual_leave_quota) || 12) : 0,
           remaining_leave: editFormData.leave_active ? (Number(editFormData.remaining_leave) || 0) : 0,
           npwp: result.data.npwp || null,
@@ -513,6 +537,9 @@ const Employees = () => {
         .eq('id', editingEmployee.id);
 
       if (error) throw error;
+
+      // PP 35/2021 Pasal 27: jabatan tanpa lembur harus berupah lebih tinggi (peringatan, tidak memblokir).
+      warnExemptWageScale(result.data.jabatan);
 
       // Peringatan skala upah tidak memblokir penyimpanan.
       const savedWarnings = editWageWarnings(true);
@@ -572,6 +599,7 @@ const Employees = () => {
       wage_grade: employee.wage_grade || "",
       gender: employee.gender || "",
       employment_relation: employmentRelationOf(employee),
+      jabatan_effective_from: "",
       npwp: employee.npwp || "",
       bank_name: employee.bank_name || "",
       bank_account_number: employee.bank_account_number || "",
@@ -630,6 +658,7 @@ const Employees = () => {
       wage_grade: "",
       gender: "",
       employment_relation: "pekerja",
+      jabatan_effective_from: "",
       npwp: "",
       bank_name: "",
       bank_account_number: "",
@@ -1187,6 +1216,18 @@ const Employees = () => {
                       ))}
                     </SelectContent>
                   </Select>
+                  {editingEmployee && editFormData.jabatan !== editingEmployee.jabatan && (
+                    <div className="space-y-1">
+                      <Label htmlFor="edit_jabatan_effective_from" className="text-xs">{t("overtimeExempt.jabatanEffectiveFrom")}</Label>
+                      <Input
+                        id="edit_jabatan_effective_from"
+                        type="date"
+                        value={editFormData.jabatan_effective_from || todayWib()}
+                        onChange={(e) => setEditFormData({ ...editFormData, jabatan_effective_from: e.target.value })}
+                      />
+                      <p className="text-xs text-muted-foreground">{t("overtimeExempt.jabatanEffectiveHint")}</p>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit_departemen">Departemen *</Label>

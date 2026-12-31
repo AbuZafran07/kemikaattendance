@@ -2069,6 +2069,8 @@ export type Database = {
           overtime_date: string
           reason: string
           rejection_reason: string | null
+          special_compensation: boolean
+          special_compensation_note: string | null
           status: Database["public"]["Enums"]["leave_status"]
           updated_at: string
           user_id: string
@@ -2084,6 +2086,8 @@ export type Database = {
           overtime_date: string
           reason: string
           rejection_reason?: string | null
+          special_compensation?: boolean
+          special_compensation_note?: string | null
           status?: Database["public"]["Enums"]["leave_status"]
           updated_at?: string
           user_id: string
@@ -2098,6 +2102,8 @@ export type Database = {
           overtime_date?: string
           reason?: string
           rejection_reason?: string | null
+          special_compensation?: boolean
+          special_compensation_note?: string | null
           status?: Database["public"]["Enums"]["leave_status"]
           updated_at?: string
           user_id?: string
@@ -2783,6 +2789,34 @@ export type Database = {
           },
         ]
       }
+      position_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          effective_from: string
+          id: string
+          jabatan: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          effective_from: string
+          id?: string
+          jabatan?: string | null
+          user_id: string
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          effective_from?: string
+          id?: string
+          jabatan?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           account_status: string
@@ -2806,6 +2840,7 @@ export type Database = {
           gender: string | null
           id: string
           jabatan: string
+          jabatan_effective_from: string | null
           join_date: string
           nik: string
           notes: string | null
@@ -2850,6 +2885,7 @@ export type Database = {
           gender?: string | null
           id: string
           jabatan: string
+          jabatan_effective_from: string | null
           join_date?: string
           nik: string
           notes?: string | null
@@ -2893,6 +2929,7 @@ export type Database = {
           gender?: string | null
           id?: string
           jabatan?: string
+          jabatan_effective_from?: string | null
           join_date?: string
           nik?: string
           notes?: string | null
@@ -3691,6 +3728,19 @@ export type Database = {
         Args: { p_month: string; p_user_id: string }
         Returns: number
       }
+      get_overtime_exemptions: {
+        Args: { p_from?: string; p_to?: string }
+        Returns: {
+          exempt: boolean
+          hours: number
+          jabatan: string
+          overtime_date: string
+          request_id: string
+          special_compensation: boolean
+          status: string
+          user_id: string
+        }[]
+      }
       get_non_worker_ids: { Args: { p_date?: string }; Returns: string[] }
       get_office_locations: { Args: Record<PropertyKey, never>; Returns: Json }
       get_payroll_wage_bases: {
@@ -3735,6 +3785,10 @@ export type Database = {
       }
       is_non_worker: {
         Args: { p_date?: string; p_user_id: string }
+        Returns: boolean
+      }
+      is_overtime_exempt: {
+        Args: { p_date: string; p_user: string }
         Returns: boolean
       }
       is_vehicle_manager: { Args: { p_uid: string }; Returns: boolean }

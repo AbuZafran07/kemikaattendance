@@ -34,6 +34,9 @@ import {
   canRequestWomenLeave, endAfterDays, isWomenLeaveType, maternityEndDate, maternityExtensionRange, translateWomenLeaveError,
   type MaternityBase,
 } from "@/lib/womenLeave";
+import { getAllowedLeaveTypes, reasonRequiredError, type EmployeeLeaveType } from "@/lib/leaveEligibility";
+import { useLeaveEligibilityBase } from "@/hooks/useLeaveEligibility";
+import { LeaveEligibilityNotice } from "@/components/leave/LeaveEligibilityNotice";
 
 interface Holiday {
   id: string;
@@ -100,6 +103,14 @@ const describeLeaveSubmitError = (error: unknown): string => {
   if (quotaMatch) return `Kuota izin tanpa upah tahun ini tidak cukup. Sisa: ${quotaMatch[1]} hari.`;
   const known = Object.keys(UNPAID_LEAVE_ERRORS).find((code) => message.includes(code));
   if (known) return UNPAID_LEAVE_ERRORS[known];
+  const annualNotYet = message.match(/CUTI_TAHUNAN_BELUM_TIMBUL_(\d{4}-\d{2}-\d{2})/);
+  if (annualNotYet) {
+    const date = new Date(`${annualNotYet[1]}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+    return `Hak cuti tahunan Anda baru aktif mulai ${date} (Peraturan Perusahaan Pasal 11). Gunakan izin khusus atau izin tanpa upah.`;
+  }
+  if (message.includes("IZIN_UMUM_TIDAK_BERLAKU")) {
+    return "Izin umum tidak berlaku lagi. Gunakan cuti tahunan, izin khusus, atau izin tanpa upah sesuai Peraturan Perusahaan Pasal 15–16.";
+  }
   const expiredMatch = message.match(/SALDO_CUTI_TAHUN_SUDAH_TUTUP_(\d+)/);
   if (expiredMatch) {
     return `Saldo cuti tahun ${expiredMatch[1]} sudah ditutup (hangus). Hubungi HR jika ini tidak sesuai.`;
@@ -130,7 +141,6 @@ const LeaveRequest = () => {
     { year: number; days: number; available: number; expired: boolean; sufficient: boolean }[] | null
   >(null);
 
-  const isAnnualLeaveInactive = profile?.annual_leave_quota === 0 && profile?.remaining_leave === 0;
   // Istirahat panjang (UU 27/2026 Ps 118): hak & konfirmasi gugurnya cuti tahunan sebelum kirim.
   const longLeave = useLongLeave(profile?.id);
   const [forfeitConfirm, setForfeitConfirm] = useState<{ year: number; days: number; data: LeaveRequestFormData } | null>(null);
@@ -158,6 +168,7 @@ const LeaveRequest = () => {
   const specialLeaveTypeId = form.watch("specialLeaveTypeId");
   const startDate = form.watch("startDate");
   const endDate = form.watch("endDate");
+  const reasonValue = form.watch("reason");
   const selectedSpecialType = specialLeaveTypes.find((t) => t.id === specialLeaveTypeId);
 
   // Fetch used quotas for validation
@@ -283,6 +294,25 @@ const LeaveRequest = () => {
   const sickRulesActive = Boolean(sickStatus?.active);
   const needsSickLetterFile = leaveType === "sakit" && sickRulesActive && sickLetter === "with_letter";
   const isHourlyUnpaid = leaveType === "izin_tanpa_upah" && unpaidMode === "hour";
+
+  // Pilihan jenis sesuai hak (PP Pasal 11, 15, 16) — satu sumber kebenaran: getAllowedLeaveTypes.
+  const eligibilityBase = useLeaveEligibilityBase(profile, startDate);
+  const eligibility = useMemo(() => eligibilityBase ? getAllowedLeaveTypes({
+    ...eligibilityBase,
+    permissionRemaining: policy.permission_quota - usedQuotas.permission,
+    unpaidLeave: unpaidStatus?.active ? { active: true, remaining: unpaidStatus.remaining_days ?? 0 } : null,
+    longLeaveUsable: !!longLeave?.usableToday,
+    specialLeaveTypeCount: specialLeaveTypes.length,
+  }) : null, [eligibilityBase, policy.permission_quota, usedQuotas.permission, unpaidStatus, longLeave?.usableToday, specialLeaveTypes.length]);
+  const isAnnualLeaveInactive = eligibility ? !eligibility.allowed.includes("cuti_tahunan") : false;
+  const annualNotYetInfo = eligibility?.infos.find((i) => i.key === "annualNotYet");
+  const permissionAllowed = !!eligibility?.allowed.includes("izin");
+  // Jenis yang sudah dipilih tetapi tidak lagi sesuai hak (mis. tanggal mulai berubah) dikosongkan.
+  useEffect(() => {
+    if (leaveType && eligibility && !eligibility.allowed.includes(leaveType as EmployeeLeaveType)) {
+      form.setValue("leaveType", undefined as unknown as LeaveRequestFormData["leaveType"]);
+    }
+  }, [leaveType, eligibility, form]);
   const unpaidHours = Number(unpaidHoursInput) || 0;
 
   // Izin per jam: satu tanggal saja.
@@ -444,9 +474,12 @@ const LeaveRequest = () => {
     }
 
     // Check quota based on leave type
+    const reasonError = reasonRequiredError(leaveType, form.getValues("reason") || "");
+    if (reasonError) errors.push(t(reasonError));
+
     if (leaveType === "cuti_tahunan") {
       if (isAnnualLeaveInactive) {
-        errors.push("Cuti tahunan belum aktif. Masa kerja Anda belum genap 1 tahun.");
+        errors.push("Cuti tahunan belum tersedia untuk Anda.");
       } else {
         const remainingQuota = policy.annual_leave_quota - usedQuotas.annual;
         if (totalDays > remainingQuota) {
@@ -490,7 +523,7 @@ const LeaveRequest = () => {
     }
 
     setValidationErrors(errors);
-  }, [leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus, longLeave, t, womenLeaveAllowed, womenParams, isMaternityExtension, maternityExtension, needsWomenAttachment]);
+  }, [form, reasonValue, leaveType, startDate, endDate, totalDays, policy, minNoticeDays, usedQuotas, isAnnualLeaveInactive, selectedSpecialType, attachmentFile, unpaidStatus, unpaidMode, unpaidHours, sickRulesActive, sickLetter, sickStatus, longLeave, t, womenLeaveAllowed, womenParams, isMaternityExtension, maternityExtension, needsWomenAttachment]);
 
   // Saldo cuti sebenarnya (per tahun kalender tanggal cuti, sumber kebenaran server) —
   // terpisah dari pengecekan kuota kebijakan di atas, supaya pengajuan yang melintasi
@@ -550,6 +583,27 @@ const LeaveRequest = () => {
   };
 
   const quotaInfo = getQuotaInfo();
+
+  const leaveOptionLabel = (type: EmployeeLeaveType): string => {
+    switch (type) {
+      case "cuti_tahunan":
+        return `Cuti Tahunan (Sisa: ${eligibilityBase?.annualRemaining ?? quotaInfo.annual.remaining} hari)`;
+      case "izin":
+        return `Izin (Sisa: ${quotaInfo.permission.remaining} hari)`;
+      case "sakit":
+        return sickRulesActive ? "Sakit" : `Sakit (Sisa: ${quotaInfo.sick.remaining} hari)`;
+      case "lupa_absen":
+        return "Lupa Absen";
+      case "izin_khusus":
+        return "Izin Khusus (pernikahan, duka, dll)";
+      case "istirahat_panjang":
+        return t("longLeave.option", { n: longLeave?.remaining ?? 0 });
+      case "izin_tanpa_upah":
+        return `Izin Tanpa Upah — untuk keperluan pribadi (dipotong upah) · Sisa ${unpaidStatus?.remaining_days ?? 0}/${unpaidStatus?.quota_days ?? 0} hari`;
+      default:
+        return t(`womenLeave.type.${type}`);
+    }
+  };
 
   const onSubmit = async (data: LeaveRequestFormData) => {
     if (validationErrors.length === 0 && !yearBreakdownError && data.leaveType === "istirahat_panjang"
@@ -669,11 +723,13 @@ const LeaveRequest = () => {
             ) : (
               <>
                 {/* Quota Info */}
-                {isAnnualLeaveInactive && (
-                  <Alert variant="destructive" className="mb-4">
+                {annualNotYetInfo && (
+                  <Alert className="mb-4">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                      Cuti tahunan belum aktif karena masa kerja belum genap 1 tahun. Anda masih dapat mengajukan cuti sakit, izin, atau lupa absen.
+                      {t("leaveEligibility.info.annualNotYet", {
+                        date: new Date(`${annualNotYetInfo.values.date}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }),
+                      })}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -694,7 +750,9 @@ const LeaveRequest = () => {
                         ) : (
                           <span>Sakit: <strong>{quotaInfo.sick.remaining}</strong>/{quotaInfo.sick.total} hari</span>
                         )}
-                        <span>Izin: <strong>{quotaInfo.permission.remaining}</strong>/{quotaInfo.permission.total} hari</span>
+                        {permissionAllowed && (
+                          <span>Izin: <strong>{quotaInfo.permission.remaining}</strong>/{quotaInfo.permission.total} hari</span>
+                        )}
                       </div>
                     </div>
                   </AlertDescription>
@@ -708,43 +766,19 @@ const LeaveRequest = () => {
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>Jenis Cuti</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value}>
+                          <Select onValueChange={field.onChange} value={field.value ?? ""} disabled={!eligibility}>
                             <FormControl>
                               <SelectTrigger>
-                                <SelectValue placeholder="Pilih jenis cuti" />
+                                <SelectValue placeholder={eligibility ? "Pilih jenis cuti" : "Memuat pilihan sesuai hak Anda..."} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="cuti_tahunan" disabled={isAnnualLeaveInactive}>
-                                Cuti Tahunan {isAnnualLeaveInactive ? "(Belum Aktif)" : `(Sisa: ${quotaInfo.annual.remaining} hari)`}
-                              </SelectItem>
-                              <SelectItem value="izin">
-                                Izin (Sisa: {quotaInfo.permission.remaining} hari)
-                              </SelectItem>
-                              <SelectItem value="sakit">
-                                {sickRulesActive ? "Sakit" : `Sakit (Sisa: ${quotaInfo.sick.remaining} hari)`}
-                              </SelectItem>
-                              <SelectItem value="lupa_absen">Lupa Absen</SelectItem>
-                              <SelectItem value="izin_khusus">Izin Khusus (pernikahan, duka, dll)</SelectItem>
-                              {womenLeaveAllowed && (
-                                <>
-                                  <SelectItem value="cuti_melahirkan">{t("womenLeave.type.cuti_melahirkan")}</SelectItem>
-                                  <SelectItem value="istirahat_keguguran">{t("womenLeave.type.istirahat_keguguran")}</SelectItem>
-                                  <SelectItem value="istirahat_haid">{t("womenLeave.type.istirahat_haid")}</SelectItem>
-                                </>
-                              )}
-                              {longLeave?.usableToday && (
-                                <SelectItem value="istirahat_panjang">
-                                  {t("longLeave.option", { n: longLeave.remaining })}
-                                </SelectItem>
-                              )}
-                              {unpaidStatus?.active && (
-                                <SelectItem value="izin_tanpa_upah">
-                                  Izin Tanpa Upah (Sisa: {unpaidStatus.remaining_days}/{unpaidStatus.quota_days} hari)
-                                </SelectItem>
-                              )}
+                              {(eligibility?.allowed ?? []).map((type) => (
+                                <SelectItem key={type} value={type}>{leaveOptionLabel(type)}</SelectItem>
+                              ))}
                             </SelectContent>
                           </Select>
+                          {eligibility && <LeaveEligibilityNotice eligibility={eligibility} />}
                           <FormMessage />
                         </FormItem>
                       )}
@@ -902,6 +936,12 @@ const LeaveRequest = () => {
                             </SelectItem>
                           </SelectContent>
                         </Select>
+                        {sickLetter === "without_letter" && eligibility?.sickWithoutLetterUnpaid && (
+                          <Alert variant="destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertDescription className="text-xs">{t("leaveEligibility.sickWithoutLetterUnpaid")}</AlertDescription>
+                          </Alert>
+                        )}
                         {sickLetter === "with_letter" && (
                           <div className="flex items-center gap-2">
                             <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -990,7 +1030,7 @@ const LeaveRequest = () => {
                           <FormControl>
                             <Textarea
                               rows={4}
-                              placeholder="Tuliskan keterangan cuti, izin, sakit, atau jam kehadiran jika lupa absen..."
+                              placeholder={t("leaveEligibility.reasonPlaceholder")}
                               {...field}
                             />
                           </FormControl>

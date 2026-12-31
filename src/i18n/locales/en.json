@@ -2078,7 +2078,8 @@
       "JENIS_TIDAK_DIKENAL": "Unknown value type.",
       "unknown": "Failed to save the parameter.",
       "MAKS_2_DESIMAL": "At most 2 decimal places (cents).",
-      "LAPISAN_TERAKHIR_TANPA_BATAS": "The last row must have no upper limit (leave \"gross up to\" empty)."
+      "LAPISAN_TERAKHIR_TANPA_BATAS": "The last row must have no upper limit (leave \"gross up to\" empty).",
+      "HARUS_TANGGAL": "Must be a valid date (YYYY-MM-DD)."
     },
     "payrollWarning": {
       "title": "Policy parameters are incomplete for this period",
@@ -2250,6 +2251,10 @@
         "long_sick_pay_schedule": {
           "label": "Pay during long-term illness",
           "desc": "Percentage of fixed wage per month since the illness episode began (Company Regulation Art. 12(6)); used by payroll"
+        },
+        "general_permission_disabled_from": {
+          "label": "General permission not valid from",
+          "desc": "Paid general permission cannot be requested for a start date on or after this date (Company Regulation Articles 15–16). Old requests remain in history."
         }
       },
       "fine": {
@@ -2872,5 +2877,41 @@
     "direksi": "Director",
     "komisaris": "Commissioner (not an employee)",
     "hint": "Commissioners get no statutory employee rights (long leave, automatic annual leave, absence/fines/warning letters, severance, PKWT compensation). Directors follow Policy Settings → Directors & Commissioners."
+  },
+  "leaveEligibility": {
+    "summary": "Options matching your entitlement: {{types}}.",
+    "types": {
+      "cuti_tahunan": "annual leave",
+      "izin": "permission",
+      "izin_khusus": "special leave",
+      "sakit": "sick leave",
+      "izin_tanpa_upah": "unpaid leave",
+      "lupa_absen": "missed check-in",
+      "istirahat_panjang": "long leave",
+      "cuti_melahirkan": "maternity leave",
+      "istirahat_keguguran": "miscarriage leave",
+      "istirahat_haid": "menstrual leave"
+    },
+    "info": {
+      "annualNotYet": "Your annual leave entitlement starts on {{date}}.",
+      "annualExhausted": "Your {{year}} annual leave balance is used up.",
+      "genderMissing": "Ask HR to complete your gender to see certain leave types.",
+      "unpaidExhausted": "This year's unpaid leave quota is used up.",
+      "nonWorker": "This account is not an employee account and does not use leave requests."
+    },
+    "sickWithoutLetterUnpaid": "Sick leave without a doctor's note will count as unpaid leave because you have no annual leave balance yet.",
+    "reasonPlaceholder": "Short note (required for unpaid leave and missed check-in)",
+    "errors": {
+      "reasonMin": "A note of at least 10 characters is required for unpaid leave and missed check-in."
+    },
+    "admin": {
+      "warning": "This type does not match the employee's entitlement (service length, general permission no longer valid, or gender). Admins can still create it as a correction.",
+      "noteLabel": "Admin note (reason for correction)",
+      "noteRequired": "Enter an admin note of at least 10 characters because this type is outside the employee's entitlement."
+    },
+    "settings": {
+      "label": "General permission (not valid since {{date}})",
+      "hint": "Company Regulation Articles 15–16: personal matters use annual leave or unpaid leave; paid permission is special leave only."
+    }
   }
 }

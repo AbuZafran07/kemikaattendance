@@ -18,7 +18,8 @@ export type PolicyValueKind =
   | "severance_table"
   | "tenure_months"
   | "pay_schedule"
-  | "tax_brackets";
+  | "tax_brackets"
+  | "date";
 
 export interface PolicyParameterDefinition {
   key: string;
@@ -269,6 +270,8 @@ export function validatePolicyValue(
       }
       return prev === null ? null : "LAPISAN_TERAKHIR_TANPA_BATAS";
     }
+    case "date":
+      return isIsoDate(value) ? null : "HARUS_TANGGAL";
     default:
       return "JENIS_TIDAK_DIKENAL";
   }

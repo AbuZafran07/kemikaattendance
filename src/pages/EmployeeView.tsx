@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef } from "react";
+import { useLeaveEligibilityBase } from "@/hooks/useLeaveEligibility";
+import { useTranslation } from "react-i18next";
+import { annualLeaveActiveFrom } from "@/lib/leaveEligibility";
 import logger from "@/lib/logger";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -124,6 +127,11 @@ const EmployeeView = () => {
   }>({ open: false, type: "terlambat", durationText: "" });
   const lateReasonResolverRef = useRef<((reason: string | null) => void) | null>(null);
   const { signOut, profile, user } = useAuth();
+  const { t } = useTranslation();
+  // Cuti tahunan baru timbul setelah leave.first_entitlement_months bulan (PP Pasal 11).
+  const leaveBase = useLeaveEligibilityBase(profile);
+  const annualActive = annualLeaveActiveFrom(profile?.join_date ?? null, leaveBase?.firstEntitlementMonths ?? null);
+  const annualNotYetDate = leaveBase && annualActive && leaveBase.today < annualActive ? annualActive : null;
   const { toast } = useToast();
   const navigate = useNavigate();
   useEffect(() => {
@@ -1010,9 +1018,15 @@ const EmployeeView = () => {
                     <span className="text-sm text-muted-foreground">Cuti</span>
                     <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </div>
-                  <p className="text-lg font-bold text-primary">
-                    {stats.leaveBalance}/{stats.leaveTotal}
-                  </p>
+                  {annualNotYetDate ? (
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {t("leaveEligibility.info.annualNotYet", { date: new Date(`${annualNotYetDate}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) })}
+                    </p>
+                  ) : (
+                    <p className="text-lg font-bold text-primary">
+                      {stats.leaveBalance}/{stats.leaveTotal}
+                    </p>
+                  )}
                 </div>
               </div>
               <div

@@ -2078,7 +2078,8 @@
       "JENIS_TIDAK_DIKENAL": "Jenis nilai tidak dikenal.",
       "unknown": "Gagal menyimpan parameter.",
       "MAKS_2_DESIMAL": "Maksimal 2 angka desimal (sen).",
-      "LAPISAN_TERAKHIR_TANPA_BATAS": "Baris terakhir harus tanpa batas atas (kosongkan \"bruto sampai\")."
+      "LAPISAN_TERAKHIR_TANPA_BATAS": "Baris terakhir harus tanpa batas atas (kosongkan \"bruto sampai\").",
+      "HARUS_TANGGAL": "Harus tanggal yang valid (YYYY-MM-DD)."
     },
     "payrollWarning": {
       "title": "Parameter kebijakan belum lengkap untuk periode ini",
@@ -2250,6 +2251,10 @@
         "long_sick_pay_schedule": {
           "label": "Upah selama sakit berkepanjangan",
           "desc": "Persentase upah tetap per bulan ke-n sejak mulai episode sakit (PP Kemika Pasal 12 ayat 6); dipakai payroll"
+        },
+        "general_permission_disabled_from": {
+          "label": "Izin umum tidak berlaku sejak",
+          "desc": "Izin umum berbayar tidak bisa diajukan untuk tanggal mulai pada/sesudah tanggal ini (PP Pasal 15–16). Pengajuan lama tetap tampil di riwayat."
         }
       },
       "fine": {
@@ -2872,5 +2877,41 @@
     "direksi": "Direksi",
     "komisaris": "Komisaris (bukan pekerja)",
     "hint": "Komisaris tidak mendapat hak normatif pekerja (istirahat panjang, cuti tahunan otomatis, mangkir/denda/SP, pesangon, kompensasi PKWT). Direksi mengikuti Pengaturan Kebijakan → Direksi & Komisaris."
+  },
+  "leaveEligibility": {
+    "summary": "Pilihan sesuai hak Anda: {{types}}.",
+    "types": {
+      "cuti_tahunan": "cuti tahunan",
+      "izin": "izin",
+      "izin_khusus": "izin khusus",
+      "sakit": "sakit",
+      "izin_tanpa_upah": "izin tanpa upah",
+      "lupa_absen": "lupa absen",
+      "istirahat_panjang": "istirahat panjang",
+      "cuti_melahirkan": "cuti melahirkan",
+      "istirahat_keguguran": "istirahat keguguran",
+      "istirahat_haid": "istirahat haid"
+    },
+    "info": {
+      "annualNotYet": "Hak cuti tahunan Anda aktif mulai {{date}}.",
+      "annualExhausted": "Sisa cuti tahunan {{year}} sudah habis.",
+      "genderMissing": "Lengkapi data jenis kelamin di HR untuk jenis cuti tertentu.",
+      "unpaidExhausted": "Kuota izin tanpa upah tahun ini sudah habis.",
+      "nonWorker": "Akun ini bukan akun pekerja, sehingga tidak memakai pengajuan cuti."
+    },
+    "sickWithoutLetterUnpaid": "Sakit tanpa surat dokter akan dihitung izin tanpa upah karena Anda belum/tidak memiliki sisa cuti tahunan.",
+    "reasonPlaceholder": "Keterangan singkat (wajib untuk izin tanpa upah dan lupa absen)",
+    "errors": {
+      "reasonMin": "Keterangan wajib diisi minimal 10 karakter untuk izin tanpa upah dan lupa absen."
+    },
+    "admin": {
+      "warning": "Jenis ini tidak sesuai hak karyawan (masa kerja, izin umum yang sudah tidak berlaku, atau jenis kelamin). Admin tetap bisa membuatnya untuk koreksi.",
+      "noteLabel": "Catatan admin (alasan koreksi)",
+      "noteRequired": "Isi catatan admin minimal 10 karakter karena jenis ini di luar hak karyawan."
+    },
+    "settings": {
+      "label": "Izin umum (tidak berlaku sejak {{date}})",
+      "hint": "Peraturan Perusahaan Pasal 15–16: keperluan pribadi memakai cuti tahunan atau izin tanpa upah; izin berupah hanya izin khusus."
+    }
   }
 }

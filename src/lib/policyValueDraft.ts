@@ -23,7 +23,8 @@ export type PolicyDraft =
   | { kind: "severance_table"; rows: SeveranceDraftRow[] }
   | { kind: "tenure_months"; rows: TenureRow[] }
   | { kind: "pay_schedule"; rows: PayScheduleRow[] }
-  | { kind: "tax_brackets"; rows: TaxBracketRow[] };
+  | { kind: "tax_brackets"; rows: TaxBracketRow[] }
+  | { kind: "date"; text: string };
 
 /** Teks angka → number. Menerima "700.000", "700000", "1,75"; kosong → null. */
 export function parseDraftNumber(text: string, decimal = false): number | null {
@@ -105,6 +106,8 @@ export function toDraft(kind: PolicyValueKind, value: unknown): PolicyDraft {
           return { up_to: str(o.up_to), rate: decStr(o.rate) };
         }),
       };
+    case "date":
+      return { kind, text: typeof value === "string" ? value : "" };
   }
 }
 
@@ -161,6 +164,8 @@ export function fromDraft(draft: PolicyDraft): unknown {
         up_to: r.up_to.trim() ? parseDraftNumber(r.up_to) : null,
         rate: parseDraftNumber(r.rate, true),
       }));
+    case "date":
+      return draft.text.trim() || null;
   }
 }
 
@@ -230,5 +235,7 @@ export function formatPolicyValue(
           return `${o.up_to == null ? "seterusnya" : `≤${rupiah(Number(o.up_to))}`}: ${o.rate}%`;
         })
         .join("; ");
+    case "date":
+      return typeof value === "string" ? value : String(value);
   }
 }

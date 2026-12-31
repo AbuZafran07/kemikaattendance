@@ -12,6 +12,14 @@ import { differenceInCalendarDays } from "date-fns";
 import { logApprovalAction } from "@/lib/approvalAuditLog";
 import { getSpecialLeaveEndDate } from "@/lib/specialLeaveDates";
 import { useOvertimePolicy } from "@/hooks/usePolicySettings";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useTranslation } from "react-i18next";
+import { getAllowedLeaveTypes, isLeaveTypeAllowed, type EmployeeLeaveType } from "@/lib/leaveEligibility";
+import { useLeaveEligibilityBase } from "@/hooks/useLeaveEligibility";
+
+// Jenis yang aturannya bisa dinilai dari profil (masa kerja, tanggal izin umum, jenis kelamin).
+// Kuota izin tanpa upah / istirahat panjang tetap divalidasi trigger masing-masing.
+const RULE_CHECKED_TYPES: EmployeeLeaveType[] = ["cuti_tahunan", "izin", "cuti_melahirkan", "istirahat_keguguran", "istirahat_haid"];
 
 interface AdminCreateLeaveDialogProps {
   open: boolean;
@@ -25,6 +33,8 @@ interface EmployeeRow {
   nik: string;
   departemen: string;
   jabatan: string;
+  join_date: string | null;
+  gender: string | null;
 }
 
 interface SpecialLeaveType {
@@ -39,6 +49,8 @@ interface SpecialLeaveType {
 
 const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLeaveDialogProps) => {
   const { toast } = useToast();
+  const { t } = useTranslation();
+  const [adminNote, setAdminNote] = useState("");
   const { policy: overtimePolicy } = useOvertimePolicy();
   const [loading, setLoading] = useState(false);
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
@@ -69,12 +81,13 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
     setDelegatedTo("");
     setDelegationNotes("");
     setSpecialLeaveTypeId("");
+    setAdminNote("");
   };
 
   const fetchEmployees = async () => {
     const { data } = await supabase
       .from("profiles")
-      .select("id, full_name, nik, departemen, jabatan")
+      .select("id, full_name, nik, departemen, jabatan, join_date, gender")
       .eq("status", "Active")
       .order("full_name");
     if (data) setEmployees(data);
@@ -115,6 +128,15 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
     [employees, selectedUserId]
   );
 
+  // Admin/HR boleh memilih semua jenis (koreksi), tetapi diberi peringatan bila tidak sesuai hak karyawan
+  // dan wajib mengisi catatan admin (prompt 10).
+  const eligibilityBase = useLeaveEligibilityBase(selectedEmployee ?? null, startDate);
+  const eligibility = useMemo(() => eligibilityBase ? getAllowedLeaveTypes({
+    ...eligibilityBase, unpaidLeave: { active: true, remaining: 1 }, longLeaveUsable: true, specialLeaveTypeCount: 1,
+  }) : null, [eligibilityBase]);
+  const outsideRights = !!eligibility && RULE_CHECKED_TYPES.includes(leaveType as EmployeeLeaveType)
+    && !isLeaveTypeAllowed(leaveType, eligibility);
+
   // Reset delegation when employee changes (department might differ)
   useEffect(() => {
     setDelegatedTo("");
@@ -134,6 +156,11 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
     }
     if (leaveType !== "lupa_absen" && (!delegatedTo || !delegationNotes.trim())) {
       toast({ title: "Pendelegasian tugas wajib diisi", description: "Pilih karyawan pengganti dan tuliskan detail tugas", variant: "destructive" });
+      return;
+    }
+
+    if (outsideRights && adminNote.trim().length < 10) {
+      toast({ title: t("leaveEligibility.admin.noteRequired"), variant: "destructive" });
       return;
     }
 
@@ -163,7 +190,7 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
         status: "approved" as any,
         approved_by: currentUser?.id,
         approved_at: new Date().toISOString(),
-        approval_notes: "Dibuat langsung oleh Admin",
+        approval_notes: outsideRights ? `Dibuat langsung oleh Admin (di luar hak): ${adminNote.trim()}` : "Dibuat langsung oleh Admin",
         delegated_to: leaveType === "lupa_absen" ? null : delegatedTo || null,
         delegation_notes: leaveType === "lupa_absen" ? null : delegationNotes.trim() || null,
         special_leave_type_id: leaveType === "izin_khusus" ? specialLeaveTypeId : null,
@@ -178,8 +205,8 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
           action_type: "created_by_admin",
           performed_by: currentUser.id,
           target_user_id: selectedUserId,
-          notes: "Dibuat langsung oleh Admin",
-          details: { leave_type: leaveType, start_date: startDate, end_date: endDate, total_days: totalDays },
+          notes: outsideRights ? `Di luar hak karyawan: ${adminNote.trim()}` : "Dibuat langsung oleh Admin",
+          details: { leave_type: leaveType, start_date: startDate, end_date: endDate, total_days: totalDays, outside_rights: outsideRights },
         });
       }
 
@@ -236,6 +263,15 @@ const AdminCreateLeaveDialog = ({ open, onOpenChange, onCreated }: AdminCreateLe
               </SelectContent>
             </Select>
           </div>
+          {outsideRights && (
+            <div className="space-y-2">
+              <Alert variant="destructive">
+                <AlertDescription className="text-xs">{t("leaveEligibility.admin.warning")}</AlertDescription>
+              </Alert>
+              <Label>{t("leaveEligibility.admin.noteLabel")} <span className="text-destructive">*</span></Label>
+              <Textarea value={adminNote} onChange={(e) => setAdminNote(e.target.value)} rows={2} />
+            </div>
+          )}
           {leaveType === "izin_khusus" && (
             <div>
               <Label>Jenis Izin Khusus</Label>
